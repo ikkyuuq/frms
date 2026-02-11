@@ -1,6 +1,4 @@
-# FMS - Flood Management System
-
-Unified monorepo for the Flood Management System.
+# FRMS - Flood Risk Monitoring And Emergency Response System
 
 ## Structure
 

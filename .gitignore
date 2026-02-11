@@ -9,6 +9,7 @@
 .env.production
 apps/*/.env
 apps/*/.env.local
+opencode.json
 
 # =============================================================================
 # GO (Server)

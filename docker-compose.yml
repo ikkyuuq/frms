@@ -1,0 +1,58 @@
+# FMS - Unified Docker Compose
+# Starts all services for local development
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: fms-postgres
+    environment:
+      POSTGRES_USER: fms
+      POSTGRES_PASSWORD: fms_password
+      POSTGRES_DB: fms
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fms -d fms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis (for session/cache if needed)
+  redis:
+    image: redis:7-alpine
+    container_name: fms-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # Go Server (built locally)
+  # server:
+  #   build:
+  #     context: ./apps/server
+  #     dockerfile: Dockerfile
+  #   container_name: fms-server
+  #   environment:
+  #     DATABASE_URL: postgres://fms:fms_password@postgres:5432/fms?sslmode=disable
+  #     REDIS_URL: redis:6379
+  #   ports:
+  #     - "8080:8080"
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   volumes:
+  #     - ./apps/server:/app
+  #   command: air -c .air.toml
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  default:
+    name: fms-network

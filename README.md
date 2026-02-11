@@ -43,7 +43,7 @@ This monorepo uses **shared environment variables** across all apps:
 cp .env.example .env
 
 # Edit .env and fill in your values
-nano .env  # or use your editor
+[nvim, vim, nano, code] .env  # or use your editor
 ```
 
 ### Shared Variables (in root `.env`)
@@ -82,14 +82,6 @@ apps/web/.env                  # Web overrides (optional)
 apps/mobile/.env               # Mobile overrides (optional)
 ```
 
-### Variable Mapping by Platform
-
-| Shared Variable | Server | Web (Vite) | Mobile |
-|-----------------|--------|------------|---------|
-| `FIREBASE_API_KEY` | `FIREBASE_API_KEY` | `VITE_FIREBASE_API_KEY` | `FIREBASE_API_KEY` |
-| `API_BASE_URL` | `API_BASE_URL` | `VITE_API_BASE_URL` | `API_BASE_URL` |
-| `MAPBOX_ACCESS_TOKEN` | `MAPBOX_ACCESS_TOKEN` | `VITE_MAPBOX_TOKEN` | `MAPBOX_ACCESS_TOKEN` |
-
 ## Development
 
 ### Prerequisites
@@ -114,6 +106,13 @@ cp .env.example .env
 3. **Start database:**
 ```bash
 make db-start
+```
+
+### Install dependencies
+
+```bash
+# Install all dependencies for all services
+make install
 ```
 
 ### Running Services

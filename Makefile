@@ -9,7 +9,7 @@ help:
 	@echo ""
 	@echo "Available commands:"
 	@echo "  make install       - Install all dependencies"
-	@echo "  make dev           - Start all services for development"
+	@echo "  make dev           - Show instructions for starting all services"
 	@echo "  make dev-server    - Start Go server only"
 	@echo "  make dev-web       - Start Web app only"
 	@echo "  make dev-mobile    - Start Mobile app only"
@@ -38,10 +38,9 @@ install:
 # Database operations
 db-start:
 	@echo "🐘 Starting PostgreSQL..."
-	docker-compose up -d postgres redis
+	docker-compose up -d postgres
 	@echo ""
 	@echo "PostgreSQL: localhost:5432"
-	@echo "Redis: localhost:6379"
 
 db-stop:
 	@echo "🛑 Stopping PostgreSQL..."
@@ -55,24 +54,26 @@ db-reset:
 	@echo "🔄 Resetting database..."
 	cd apps/server && make migrate-down && make migrate-up
 
+# Environment sync
+sync-env:
+	@echo "🔄 Syncing environment files..."
+	@tools/scripts/sync-env.sh
+
 # Development servers
-dev-server:
+dev-server: sync-env
 	@echo "🚀 Starting Go server..."
 	cd apps/server && make run
 
-dev-web:
+dev-web: sync-env
 	@echo "🌐 Starting Web app..."
 	cd apps/web && bun dev || npm run dev
 
-dev-mobile:
+dev-mobile: sync-env
 	@echo "📱 Starting Mobile app..."
-	@tools/scripts/setup-mobile-env.sh
 	cd apps/mobile && flutter run
 
 # Run all (in separate terminals - you'll need to run these manually)
 dev:
-	@echo "🏃 Starting all services..."
-	@echo ""
 	@echo "Open 3 terminals and run:"
 	@echo "  Terminal 1: make dev-server"
 	@echo "  Terminal 2: make dev-web"

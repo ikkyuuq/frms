@@ -1,0 +1,108 @@
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { userService } from "@/services/user";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { ShieldCheck, Loader2, CheckCircle } from "lucide-react";
+import type { UserRole } from "@/types/user";
+
+export default function AdminUsersPage() {
+  const [userId, setUserId] = useState("");
+  const [role, setRole] = useState<UserRole>("member_authority");
+  const [success, setSuccess] = useState(false);
+
+  const assignRole = useMutation({
+    mutationFn: () => userService.assignRole(userId, role),
+    onSuccess: () => {
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    },
+  });
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">User Management</h1>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-primary-600" />
+            Assign Role
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              assignRole.mutate();
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="mb-1 block text-sm font-medium">User ID</label>
+              <Input
+                placeholder="Enter user UUID"
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium">Role</label>
+              <Select
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+              >
+                <option value="user">User</option>
+                <option value="member_authority">Member Authority</option>
+                <option value="admin_authority">Admin Authority</option>
+                <option value="super_admin">Super Admin</option>
+              </Select>
+            </div>
+            <div className="flex items-center gap-3">
+              <Button type="submit" disabled={assignRole.isPending || !userId}>
+                {assignRole.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                Assign Role
+              </Button>
+              {success && (
+                <Badge variant="success">
+                  <CheckCircle className="mr-1 h-3 w-3" /> Updated
+                </Badge>
+              )}
+              {assignRole.isError && (
+                <p className="text-sm text-alert-600">
+                  {(assignRole.error as Error).message}
+                </p>
+              )}
+            </div>
+          </form>
+
+          <div className="mt-6 rounded-lg border border-gray-100 p-4 dark:border-zinc-800">
+            <h3 className="mb-2 text-sm font-medium">Role Hierarchy</h3>
+            <div className="space-y-2 text-sm text-gray-500 dark:text-zinc-400">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">user</Badge>
+                <span>Basic user — trigger emergencies, view data</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="info">member_authority</Badge>
+                <span>Field responder — accept, update status, resolve</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="default">admin_authority</Badge>
+                <span>Team admin — assign, dispatch, manage teams</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="warning">super_admin</Badge>
+                <span>System admin — create/delete teams, assign roles</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

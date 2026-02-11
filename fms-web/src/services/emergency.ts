@@ -1,0 +1,63 @@
+import { apiFetch } from "@/config/api";
+import type { Emergency, DashboardStats } from "@/types/emergency";
+
+export const emergencyService = {
+  list: () => apiFetch<Emergency[]>("/emergency"),
+
+  get: (id: string) => apiFetch<Emergency>(`/emergency/${id}`),
+
+  getMine: () => apiFetch<Emergency>("/emergency/mine"),
+
+  trigger: (payload: {
+    type: string;
+    number_of_people: number;
+    message?: string;
+    location: { latitude: number; longitude: number };
+  }) =>
+    apiFetch<Emergency>("/emergency/trigger", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cancel: () => apiFetch<void>("/emergency/cancel", { method: "POST" }),
+
+  // Accept on behalf of authority (admin only)
+  acceptAsAuthority: (id: string, authority_id: string) =>
+    apiFetch<Emergency>(`/emergency/${id}/accept`, {
+      method: "POST",
+      body: JSON.stringify({ authority_id }),
+    }),
+
+  // Assign team to already accepted emergency
+  assignTeam: (id: string, team_id: string) =>
+    apiFetch<Emergency>(`/emergency/${id}/assign`, {
+      method: "POST",
+      body: JSON.stringify({ team_id }),
+    }),
+
+  // Cancel authority acceptance and return to pending (admin only)
+  cancelAcceptance: (id: string) =>
+    apiFetch<Emergency>(`/emergency/${id}/cancel-acceptance`, {
+      method: "POST",
+    }),
+
+  updateStatus: (id: string, status: string) =>
+    apiFetch<Emergency>(`/emergency/${id}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }),
+
+  resolve: (id: string, notes?: string) =>
+    apiFetch<Emergency>(`/emergency/${id}/resolve`, {
+      method: "POST",
+      body: JSON.stringify(notes ? { notes } : {}),
+    }),
+
+  addNote: (id: string, note: string) =>
+    apiFetch<void>(`/emergency/${id}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+
+  dashboard: () => apiFetch<DashboardStats>("/emergency/dashboard"),
+};

@@ -1,0 +1,38 @@
+package model
+
+import "time"
+
+// Authority represents a command center or administrative unit.
+// Super admins create authorities and assign admin_authority users to manage them.
+// Each authority can have multiple teams under it.
+type Authority struct {
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Description      string    `json:"description,omitempty"`
+	AdminUserID      *string   `json:"admin_user_id,omitempty"` // The admin_authority user managing this authority
+	CenterLatitude   *float64  `json:"center_latitude,omitempty"`
+	CenterLongitude  *float64  `json:"center_longitude,omitempty"`
+	ResponseRadiusKm float64   `json:"response_radius_km"`
+	ContactEmail     string    `json:"contact_email,omitempty"`
+	ContactPhone     string    `json:"contact_phone,omitempty"`
+	IsActive         bool      `json:"is_active"`
+	TeamCount        int       `json:"team_count,omitempty"` // computed
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// AuthorityWithAdmin includes the admin user details
+type AuthorityWithAdmin struct {
+	Authority
+	Admin *User `json:"admin,omitempty"`
+}
+
+// EmergencyAuthorityAssignment tracks which authority is responsible for an emergency
+type EmergencyAuthorityAssignment struct {
+	ID          string    `json:"id"`
+	EmergencyID string    `json:"emergency_id"`
+	AuthorityID string    `json:"authority_id"`
+	AssignedBy  *string   `json:"assigned_by,omitempty"`
+	AssignedAt  time.Time `json:"assigned_at"`
+	IsActive    bool      `json:"is_active"`
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<resources>
+    <string name="app_name">FMS</string>
+
+    <!-- Facebook Login Configuration -->
+    <string name="facebook_app_id">4252937984973060</string>
+    <string name="facebook_client_token">51c4d0c66e1d018dc8f7c1e39726e543</string>
+</resources>

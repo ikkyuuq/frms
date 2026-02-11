@@ -1,0 +1,251 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/fms/fms-server/internal/model"
+	"github.com/fms/fms-server/internal/repository"
+	"github.com/fms/fms-server/internal/util"
+)
+
+type AuthorityService struct {
+	authorityRepo *repository.AuthorityRepository
+	userRepo      *repository.UserRepository
+	teamRepo      *repository.TeamRepository
+}
+
+func NewAuthorityService(
+	authorityRepo *repository.AuthorityRepository,
+	userRepo *repository.UserRepository,
+	teamRepo *repository.TeamRepository,
+) *AuthorityService {
+	return &AuthorityService{
+		authorityRepo: authorityRepo,
+		userRepo:      userRepo,
+		teamRepo:      teamRepo,
+	}
+}
+
+func (s *AuthorityService) CreateAuthority(ctx context.Context, authority *model.Authority) error {
+	log := util.GetLogger()
+
+	if authority.Name == "" {
+		return fmt.Errorf("authority name is required")
+	}
+
+	// If admin_user_id is provided, verify the user exists and has admin_authority role
+	if authority.AdminUserID != nil && *authority.AdminUserID != "" {
+		user, err := s.userRepo.FindByID(ctx, *authority.AdminUserID)
+		if err != nil {
+			return fmt.Errorf("admin user not found: %w", err)
+		}
+		if !user.HasRole(model.UserRoleAdminAuthority) {
+			return fmt.Errorf("assigned admin must have admin_authority role")
+		}
+	}
+
+	if err := s.authorityRepo.Create(ctx, authority); err != nil {
+		log.Error().Err(err).Msg("Failed to create authority")
+		return err
+	}
+
+	log.Info().Str("authority_id", authority.ID).Str("name", authority.Name).Msg("Authority created")
+	return nil
+}
+
+func (s *AuthorityService) GetAuthority(ctx context.Context, id string) (*model.Authority, error) {
+	return s.authorityRepo.FindByID(ctx, id)
+}
+
+func (s *AuthorityService) GetAuthorityByAdmin(ctx context.Context, adminUserID string) (*model.Authority, error) {
+	return s.authorityRepo.FindByAdminUser(ctx, adminUserID)
+}
+
+func (s *AuthorityService) ListAuthorities(ctx context.Context, activeOnly bool) ([]model.Authority, error) {
+	return s.authorityRepo.FindAll(ctx, activeOnly)
+}
+
+func (s *AuthorityService) UpdateAuthority(ctx context.Context, authority *model.Authority) error {
+	log := util.GetLogger()
+
+	// If admin_user_id is changing, verify the new admin
+	if authority.AdminUserID != nil && *authority.AdminUserID != "" {
+		user, err := s.userRepo.FindByID(ctx, *authority.AdminUserID)
+		if err != nil {
+			return fmt.Errorf("admin user not found: %w", err)
+		}
+		if !user.HasRole(model.UserRoleAdminAuthority) {
+			return fmt.Errorf("assigned admin must have admin_authority role")
+		}
+	}
+
+	if err := s.authorityRepo.Update(ctx, authority); err != nil {
+		log.Error().Err(err).Str("authority_id", authority.ID).Msg("Failed to update authority")
+		return err
+	}
+
+	log.Info().Str("authority_id", authority.ID).Msg("Authority updated")
+	return nil
+}
+
+func (s *AuthorityService) DeleteAuthority(ctx context.Context, id string) error {
+	log := util.GetLogger()
+
+	if err := s.authorityRepo.Delete(ctx, id); err != nil {
+		log.Error().Err(err).Str("authority_id", id).Msg("Failed to delete authority")
+		return err
+	}
+
+	log.Info().Str("authority_id", id).Msg("Authority deleted")
+	return nil
+}
+
+// AssignAdmin assigns a user to manage an authority.
+// If the user doesn't have admin_authority role, they will be auto-promoted.
+func (s *AuthorityService) AssignAdmin(ctx context.Context, authorityID, adminUserID string) error {
+	log := util.GetLogger()
+
+	// Verify user exists
+	user, err := s.userRepo.FindByID(ctx, adminUserID)
+	if err != nil {
+		return fmt.Errorf("user not found: %w", err)
+	}
+
+	// If user doesn't have admin_authority role, auto-promote them
+	if !user.HasRole(model.UserRoleAdminAuthority) {
+		log.Info().
+			Str("user_id", adminUserID).
+			Str("current_role", string(user.Role)).
+			Str("new_role", string(model.UserRoleAdminAuthority)).
+			Msg("Auto-promoting user to admin_authority for authority management")
+
+		user.Role = model.UserRoleAdminAuthority
+		if err := s.userRepo.Update(ctx, user); err != nil {
+			return fmt.Errorf("failed to promote user to admin_authority: %w", err)
+		}
+	}
+
+	authority, err := s.authorityRepo.FindByID(ctx, authorityID)
+	if err != nil {
+		return fmt.Errorf("authority not found: %w", err)
+	}
+
+	authority.AdminUserID = &adminUserID
+	if err := s.authorityRepo.Update(ctx, authority); err != nil {
+		log.Error().Err(err).Str("authority_id", authorityID).Str("admin_user_id", adminUserID).Msg("Failed to assign admin")
+		return err
+	}
+
+	log.Info().Str("authority_id", authorityID).Str("admin_user_id", adminUserID).Msg("Admin assigned to authority")
+	return nil
+}
+
+// RemoveAdmin removes a user from managing an authority and demotes them to 'user' role
+// if they are not admin of any other authority.
+func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) error {
+	log := util.GetLogger()
+
+	authority, err := s.authorityRepo.FindByID(ctx, authorityID)
+	if err != nil {
+		return fmt.Errorf("authority not found: %w", err)
+	}
+
+	if authority.AdminUserID == nil {
+		return fmt.Errorf("authority has no admin to remove")
+	}
+
+	removedAdminID := *authority.AdminUserID
+
+	// Remove admin from authority
+	authority.AdminUserID = nil
+	if err := s.authorityRepo.Update(ctx, authority); err != nil {
+		log.Error().Err(err).Str("authority_id", authorityID).Msg("Failed to remove admin from authority")
+		return err
+	}
+
+	// Check if this user is admin of any other authority
+	otherAuthorities, err := s.authorityRepo.FindAll(ctx, true)
+	if err != nil {
+		log.Error().Err(err).Str("user_id", removedAdminID).Msg("Failed to check other authorities")
+		return nil // Don't fail the removal, just log the error
+	}
+
+	isAdminElsewhere := false
+	for _, auth := range otherAuthorities {
+		if auth.AdminUserID != nil && *auth.AdminUserID == removedAdminID {
+			isAdminElsewhere = true
+			break
+		}
+	}
+
+	// Only demote if they're not admin of any other authority and not a super_admin
+	if !isAdminElsewhere {
+		user, err := s.userRepo.FindByID(ctx, removedAdminID)
+		if err != nil {
+			log.Error().Err(err).Str("user_id", removedAdminID).Msg("Failed to find user for demotion")
+			return nil // Don't fail the removal
+		}
+
+		// Don't demote super_admins
+		if user.Role == model.UserRoleAdminAuthority {
+			log.Info().
+				Str("user_id", removedAdminID).
+				Str("old_role", string(user.Role)).
+				Str("new_role", string(model.UserRoleUser)).
+				Msg("Auto-demoting user to user role after authority admin removal")
+
+			user.Role = model.UserRoleUser
+			if err := s.userRepo.Update(ctx, user); err != nil {
+				log.Error().Err(err).Str("user_id", removedAdminID).Msg("Failed to demote user")
+				return nil // Don't fail the removal
+			}
+		}
+	}
+
+	log.Info().Str("authority_id", authorityID).Str("removed_admin_id", removedAdminID).Msg("Admin removed from authority")
+	return nil
+}
+
+// GetTeams returns all teams under an authority
+func (s *AuthorityService) GetTeams(ctx context.Context, authorityID string) ([]model.Team, error) {
+	return s.teamRepo.FindByAuthority(ctx, authorityID)
+}
+
+// IsAdminOfAuthority checks if a user is the admin of a specific authority
+func (s *AuthorityService) IsAdminOfAuthority(ctx context.Context, userID, authorityID string) (bool, error) {
+	authority, err := s.authorityRepo.FindByID(ctx, authorityID)
+	if err != nil {
+		return false, err
+	}
+	if authority == nil {
+		return false, nil
+	}
+	if authority.AdminUserID == nil {
+		return false, nil
+	}
+	return *authority.AdminUserID == userID, nil
+}
+
+// CanAdminManageTeam checks if an admin can manage a specific team (team must be under their authority)
+func (s *AuthorityService) CanAdminManageTeam(ctx context.Context, adminUserID, teamID string) (bool, error) {
+	// Get admin's authority
+	authority, err := s.authorityRepo.FindByAdminUser(ctx, adminUserID)
+	if err != nil {
+		return false, err
+	}
+	if authority == nil {
+		return false, nil
+	}
+
+	// Get team and check if it belongs to admin's authority
+	team, err := s.teamRepo.FindByID(ctx, teamID)
+	if err != nil {
+		return false, err
+	}
+	if team == nil || team.AuthorityID == nil {
+		return false, nil
+	}
+
+	return *team.AuthorityID == authority.ID, nil
+}

@@ -1,0 +1,225 @@
+package client
+
+import (
+	"context"
+
+	firebase "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/auth"
+	"firebase.google.com/go/v4/db"
+	"firebase.google.com/go/v4/messaging"
+	"github.com/fms/fms-server/internal/config"
+	"github.com/fms/fms-server/internal/util"
+	"google.golang.org/api/option"
+)
+
+type Firebase struct {
+	app *firebase.App
+}
+
+type MessagingClient struct {
+	client *messaging.Client
+}
+
+type AuthClient struct {
+	client *auth.Client
+}
+
+type DatabaseClient struct {
+	client *db.Client
+}
+
+func NewFirebaseApp(ctx context.Context, cfg *config.FirebaseConfig) *Firebase {
+	log := util.GetLogger()
+	config := firebase.Config{ProjectID: cfg.ProjectID, DatabaseURL: cfg.DatabaseURL}
+	opt := option.WithCredentialsFile(cfg.CredentialsPath)
+
+	app, err := firebase.NewApp(ctx, &config, opt)
+	if err != nil {
+		log.Fatal().Err(err).Msg("Error initializing firebase app")
+	}
+
+	return &Firebase{app}
+}
+
+func (c *Firebase) NewMessagingClient(ctx context.Context) (*MessagingClient, error) {
+	log := util.GetLogger()
+	client, err := c.app.Messaging(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("Error initializing messaging client")
+		return nil, err
+	}
+	return &MessagingClient{client}, nil
+}
+
+func (c *Firebase) NewAuthClient(ctx context.Context) (*AuthClient, error) {
+	log := util.GetLogger()
+	client, err := c.app.Auth(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("Error initializing auth client")
+		return nil, err
+	}
+	return &AuthClient{client}, nil
+}
+
+func (c *Firebase) NewDatabaseClient(ctx context.Context) (*DatabaseClient, error) {
+	log := util.GetLogger()
+	client, err := c.app.Database(ctx)
+	if err != nil {
+		log.Error().Err(err).Msg("Error initializing database client")
+		return nil, err
+	}
+	return &DatabaseClient{client}, nil
+}
+
+func (c *AuthClient) VerifyIDToken(ctx context.Context, idToken string) (*auth.Token, error) {
+	token, err := c.client.VerifyIDToken(ctx, idToken)
+	if err != nil {
+		return nil, err
+	}
+	return token, nil
+}
+
+func (c *DatabaseClient) Set(ctx context.Context, path string, value interface{}) error {
+	ref := c.client.NewRef(path)
+	if err := ref.Set(ctx, value); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *DatabaseClient) Remove(ctx context.Context, path string) error {
+	ref := c.client.NewRef(path)
+	if err := ref.Delete(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *MessagingClient) SendNotification(ctx context.Context, token string, title string, body string) error {
+	_, err := c.client.Send(ctx, &messaging.Message{
+		// Notification payload - triggers system notification display
+		Notification: &messaging.Notification{
+			Title: title,
+			Body:  body,
+		},
+		// Data payload - available to the app for custom handling
+		Data: map[string]string{
+			"title":        title,
+			"body":         body,
+			"click_action": "FLUTTER_NOTIFICATION_CLICK",
+		},
+		// Android-specific configuration
+		Android: &messaging.AndroidConfig{
+			Priority: "high",
+			Notification: &messaging.AndroidNotification{
+				ChannelID: "flood_alerts",
+				Priority:  messaging.PriorityHigh,
+				Sound:     "default",
+			},
+		},
+		// iOS-specific configuration
+		APNS: &messaging.APNSConfig{
+			Payload: &messaging.APNSPayload{
+				Aps: &messaging.Aps{
+					Alert: &messaging.ApsAlert{
+						Title: title,
+						Body:  body,
+					},
+					Sound:            "default",
+					ContentAvailable: true,
+				},
+			},
+		},
+		Token: token,
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *MessagingClient) SendBroadcastNotification(ctx context.Context, title string, body string) error {
+	err := c.SendTopicNotification(ctx, "broadcast", title, body)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *MessagingClient) SendMulticastNotification(ctx context.Context, tokens []string, title string, body string) error {
+	_, err := c.client.SendEachForMulticast(ctx, &messaging.MulticastMessage{
+		Notification: &messaging.Notification{
+			Title: title,
+			Body:  body,
+		},
+		Data: map[string]string{
+			"title":        title,
+			"body":         body,
+			"click_action": "FLUTTER_NOTIFICATION_CLICK",
+		},
+		Android: &messaging.AndroidConfig{
+			Priority: "high",
+			Notification: &messaging.AndroidNotification{
+				ChannelID: "flood_alerts",
+				Priority:  messaging.PriorityHigh,
+				Sound:     "default",
+			},
+		},
+		APNS: &messaging.APNSConfig{
+			Payload: &messaging.APNSPayload{
+				Aps: &messaging.Aps{
+					Alert: &messaging.ApsAlert{
+						Title: title,
+						Body:  body,
+					},
+					Sound:            "default",
+					ContentAvailable: true,
+				},
+			},
+		},
+		Tokens: tokens,
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *MessagingClient) SendTopicNotification(ctx context.Context, topic string, title string, body string) error {
+	_, err := c.client.Send(ctx, &messaging.Message{
+		Notification: &messaging.Notification{
+			Title: title,
+			Body:  body,
+		},
+		Data: map[string]string{
+			"title":        title,
+			"body":         body,
+			"click_action": "FLUTTER_NOTIFICATION_CLICK",
+		},
+		Android: &messaging.AndroidConfig{
+			Priority: "high",
+			Notification: &messaging.AndroidNotification{
+				ChannelID: "flood_alerts",
+				Priority:  messaging.PriorityHigh,
+				Sound:     "default",
+			},
+		},
+		APNS: &messaging.APNSConfig{
+			Payload: &messaging.APNSPayload{
+				Aps: &messaging.Aps{
+					Alert: &messaging.ApsAlert{
+						Title: title,
+						Body:  body,
+					},
+					Sound:            "default",
+					ContentAvailable: true,
+				},
+			},
+		},
+		Topic: topic,
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}

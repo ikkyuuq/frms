@@ -1,0 +1,36 @@
+package client
+
+import (
+	"context"
+
+	"github.com/fms/fms-server/internal/config"
+	"github.com/fms/fms-server/internal/util"
+	"github.com/sendgrid/sendgrid-go"
+	"github.com/sendgrid/sendgrid-go/helpers/mail"
+)
+
+type SendGridClient struct {
+	client *sendgrid.Client
+	from   *mail.Email
+}
+
+func NewSendGridClient(cfg *config.SendGridConfig) *SendGridClient {
+	return &SendGridClient{
+		client: sendgrid.NewSendClient(cfg.APIKey),
+		from:   mail.NewEmail(cfg.FromName, cfg.FromAddress),
+	}
+}
+
+func (s *SendGridClient) SendEmail(ctx context.Context, to *mail.Email, subject, content string) error {
+	log := util.GetLogger()
+
+	htmlContent := "<strong>" + content + "</strong>"
+	message := mail.NewSingleEmail(s.from, subject, to, content, htmlContent)
+
+	_, err := s.client.Send(message)
+	if err != nil {
+		log.Error().Err(err).Str("to", to.Address).Str("subject", subject).Msg("Failed to send email")
+		return err
+	}
+	return nil
+}

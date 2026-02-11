@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "820954450991",
+    "firebase_url": "https://frms-1231f-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "frms-1231f",
+    "storage_bucket": "frms-1231f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:820954450991:android:152dc0d4e04ff543158ada",
+        "android_client_info": {
+          "package_name": "com.example.fms"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "820954450991-qrvudthj8nmq6uh2u7eci38r4frmc06m.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.fms",
+            "certificate_hash": "131d6dfeeeb75fb5f1edc6047b1143677bfc9a80"
+          }
+        },
+        {
+          "client_id": "820954450991-1g4ijlhvarugfovia1tm0i99hcgjmco4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDm36061xPngzI6hElHJ8yu3iUFCUCpH7g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "820954450991-1g4ijlhvarugfovia1tm0i99hcgjmco4.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "820954450991-jdgi8el0mf5tr4rughaablkfescfnr15.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.fms"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

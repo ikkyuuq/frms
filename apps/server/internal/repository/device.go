@@ -1,0 +1,404 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/fms/fms-server/internal/model"
+	"github.com/fms/fms-server/internal/util"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type DeviceRepository struct {
+	db *pgxpool.Pool
+}
+
+func NewDeviceRepository(db *pgxpool.Pool) *DeviceRepository {
+	return &DeviceRepository{db: db}
+}
+
+// Create a new device
+func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) error {
+	log := util.GetLogger()
+
+	query := `
+		INSERT INTO devices (device_id, location, status, metadata)
+		VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5)
+		RETURNING id, created_at, updated_at
+	`
+
+	metadataJSON, err := json.Marshal(device.Metadata)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to marshal metadata")
+		return fmt.Errorf("failed to marshal metadata: %w", err)
+	}
+
+	err = r.db.QueryRow(
+		ctx,
+		query,
+		device.DeviceID,
+		device.Location.Longitude,
+		device.Location.Latitude,
+		device.Status,
+		metadataJSON,
+	).Scan(&device.ID, &device.CreatedAt, &device.UpdatedAt)
+
+	if err != nil {
+		log.Error().Err(err).Str("device_id", device.DeviceID).Msg("Failed to create device")
+		return fmt.Errorf("failed to create device: %w", err)
+	}
+
+	return nil
+}
+
+// FindAll finds all devices
+func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT
+			id,
+			device_id,
+			ST_Y(location) as latitude,
+			ST_X(location) as longitude,
+			status,
+			metadata,
+			created_at,
+			updated_at,
+			last_seen_at
+		FROM devices
+		ORDER BY created_at DESC
+	`
+
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to query devices")
+		return nil, fmt.Errorf("failed to query devices: %w", err)
+	}
+	defer rows.Close()
+
+	var devices []model.Device
+	for rows.Next() {
+		var device model.Device
+		var metadataJSON []byte
+
+		err := rows.Scan(
+			&device.ID,
+			&device.DeviceID,
+			&device.Location.Latitude,
+			&device.Location.Longitude,
+			&device.Status,
+			&metadataJSON,
+			&device.CreatedAt,
+			&device.UpdatedAt,
+			&device.LastSeenAt,
+		)
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to scan device")
+			return nil, fmt.Errorf("failed to scan device: %w", err)
+		}
+
+		if len(metadataJSON) > 0 {
+			if err := json.Unmarshal(metadataJSON, &device.Metadata); err != nil {
+				log.Error().Err(err).Msg("Failed to unmarshal metadata")
+				return nil, fmt.Errorf("failed to unmarshal metadata: %w", err)
+			}
+		}
+
+		devices = append(devices, device)
+	}
+
+	return devices, nil
+}
+
+// FindByID finds a device by its UUID
+func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Device, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT
+			id,
+			device_id,
+			ST_Y(location) as latitude,
+			ST_X(location) as longitude,
+			status,
+			metadata,
+			created_at,
+			updated_at,
+			last_seen_at
+		FROM devices
+		WHERE id = $1
+	`
+
+	var device model.Device
+	var metadataJSON []byte
+
+	err := r.db.QueryRow(ctx, query, id).Scan(
+		&device.ID,
+		&device.DeviceID,
+		&device.Location.Latitude,
+		&device.Location.Longitude,
+		&device.Status,
+		&metadataJSON,
+		&device.CreatedAt,
+		&device.UpdatedAt,
+		&device.LastSeenAt,
+	)
+
+	if err != nil {
+		log.Warn().Err(err).Str("id", id).Msg("Failed to find device")
+		return nil, fmt.Errorf("failed to find device: %w", err)
+	}
+
+	if len(metadataJSON) > 0 {
+		if err := json.Unmarshal(metadataJSON, &device.Metadata); err != nil {
+			log.Error().Err(err).Str("id", id).Msg("Failed to unmarshal metadata")
+			return nil, fmt.Errorf("failed to unmarshal metadata: %w", err)
+		}
+	}
+
+	return &device, nil
+}
+
+// FindByDeviceID find a device by its device_id (e.g., LORA-NODE-001)
+func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) (*model.Device, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT
+			id,
+			device_id,
+			ST_Y(location) as latitude,
+			ST_X(location) as longitude,
+			status,
+			metadata,
+			created_at,
+			updated_at,
+			last_seen_at
+		FROM devices
+		WHERE device_id = $1
+	`
+
+	var device model.Device
+	var metadataJSON []byte
+
+	err := r.db.QueryRow(ctx, query, deviceID).Scan(
+		&device.ID,
+		&device.DeviceID,
+		&device.Location.Latitude,
+		&device.Location.Longitude,
+		&device.Status,
+		&metadataJSON,
+		&device.CreatedAt,
+		&device.UpdatedAt,
+		&device.LastSeenAt,
+	)
+
+	if err != nil {
+		log.Debug().Err(err).Str("device_id", deviceID).Msg("Device not found by DeviceID")
+		return nil, fmt.Errorf("failed to find device: %w", err)
+	}
+
+	if len(metadataJSON) > 0 {
+		if err := json.Unmarshal(metadataJSON, &device.Metadata); err != nil {
+			log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to unmarshal metadata")
+			return nil, fmt.Errorf("failed to unmarshal metadata: %w", err)
+		}
+	}
+
+	return &device, nil
+}
+
+func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload *model.StatusPayload) error {
+	log := util.GetLogger()
+
+	query := `
+		UPDATE devices
+		SET
+			status = $1,
+			location = ST_SetSRID(ST_MakePoint($2, $3), 4326),
+			metadata = $4,
+			updated_at = NOW()
+		WHERE id = $5
+	`
+
+	metadataJSON, err := json.Marshal(payload.Metadata)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to marshal metadata")
+		return fmt.Errorf("failed to marshal metadata: %w", err)
+	}
+
+	_, err = r.db.Exec(ctx, query, payload.Status, payload.Location.Longitude, payload.Location.Latitude, metadataJSON, id)
+	if err != nil {
+		log.Error().Err(err).Str("id", id).Msg("Failed to update device status")
+		return fmt.Errorf("failed to update device status: %w", err)
+	}
+
+	return nil
+}
+
+// NewReading inserts a new reading values
+func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.DeviceReading) error {
+	log := util.GetLogger()
+
+	query := `
+		INSERT INTO device_readings (
+			device_id,
+			timestamp,
+			temperature,
+			humidity,
+			pressure,
+			water_level,
+			rain_detected,
+			raw_data
+		)
+		VALUES (
+			(SELECT id FROM devices WHERE device_id = $1),
+			$2, $3, $4, $5, $6, $7, $8
+		)
+		RETURNING id, created_at
+	`
+
+	rawDataJSON, err := json.Marshal(reading.RawData)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to marshal raw_data")
+		return fmt.Errorf("failed to marshal raw_data: %w", err)
+	}
+
+	err = r.db.QueryRow(
+		ctx,
+		query,
+		reading.DeviceID,
+		reading.Timestamp,
+		reading.Temperature,
+		reading.Humidity,
+		reading.Pressure,
+		reading.WaterLevel,
+		reading.RainDetected,
+		rawDataJSON,
+	).Scan(&reading.ID, &reading.CreatedAt)
+
+	if err != nil {
+		log.Error().Err(err).Str("device_id", reading.DeviceID).Msg("Failed to create device reading")
+		return fmt.Errorf("failed to create device reading: %w", err)
+	}
+
+	return nil
+}
+
+// GetReadings N readings for a device
+func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, limit int) ([]model.DeviceReading, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT
+			dr.id,
+			d.device_id,
+			dr.timestamp,
+			dr.temperature,
+			dr.humidity,
+			dr.pressure,
+			dr.water_level,
+			dr.rain_detected,
+			dr.raw_data,
+			dr.created_at
+		FROM device_readings dr
+		JOIN devices d ON dr.device_id = d.id
+		WHERE d.device_id = $1
+		ORDER BY dr.timestamp DESC
+		LIMIT $2
+	`
+
+	rows, err := r.db.Query(ctx, query, deviceID, limit)
+	if err != nil {
+		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query device readings")
+		return nil, fmt.Errorf("failed to query device readings: %w", err)
+	}
+	defer rows.Close()
+
+	var readings []model.DeviceReading
+	for rows.Next() {
+		var reading model.DeviceReading
+		var rawDataJSON []byte
+
+		err := rows.Scan(
+			&reading.ID,
+			&reading.DeviceID,
+			&reading.Timestamp,
+			&reading.Temperature,
+			&reading.Humidity,
+			&reading.Pressure,
+			&reading.WaterLevel,
+			&reading.RainDetected,
+			&rawDataJSON,
+			&reading.CreatedAt,
+		)
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to scan reading")
+			return nil, fmt.Errorf("failed to scan reading: %w", err)
+		}
+
+		if len(rawDataJSON) > 0 {
+			if err := json.Unmarshal(rawDataJSON, &reading.RawData); err != nil {
+				log.Error().Err(err).Msg("Failed to unmarshal raw_data")
+				return nil, fmt.Errorf("failed to unmarshal raw_data: %w", err)
+			}
+		}
+
+		readings = append(readings, reading)
+	}
+
+	return readings, nil
+}
+
+// GetLatestReading the most recent reading for a device
+func (r *DeviceRepository) GetLatestReading(ctx context.Context, deviceID string) (*model.DeviceReading, error) {
+	log := util.GetLogger()
+
+	readings, err := r.GetReadings(ctx, deviceID, 1)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(readings) == 0 {
+		log.Debug().Str("device_id", deviceID).Msg("No readings found for device")
+		return nil, fmt.Errorf("no readings found for device %s", deviceID)
+	}
+
+	return &readings[0], nil
+}
+
+// GetRecentWaterLevels returns recent water level readings for trend analysis
+// Returns readings ordered from newest to oldest
+func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID string, limit int) ([]float64, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT dr.water_level
+		FROM device_readings dr
+		JOIN devices d ON dr.device_id = d.id
+		WHERE d.device_id = $1
+		ORDER BY dr.timestamp DESC
+		LIMIT $2
+	`
+
+	rows, err := r.db.Query(ctx, query, deviceID, limit)
+	if err != nil {
+		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query water levels")
+		return nil, fmt.Errorf("failed to query water levels: %w", err)
+	}
+	defer rows.Close()
+
+	var levels []float64
+	for rows.Next() {
+		var level float64
+		if err := rows.Scan(&level); err != nil {
+			log.Error().Err(err).Msg("Failed to scan water level")
+			return nil, fmt.Errorf("failed to scan water level: %w", err)
+		}
+		levels = append(levels, level)
+	}
+
+	return levels, nil
+}

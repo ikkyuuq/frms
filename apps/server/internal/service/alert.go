@@ -43,7 +43,7 @@ func (s *AlertService) MonitorReadings(ctx context.Context, readings *model.Devi
 	// Check water level threshold
 	threshold := device.Metadata.WaterLevelThreshold
 	if threshold > 0 && readings.WaterLevel >= threshold {
-		severity := s.calculateSeverity(readings.WaterLevel, threshold)
+		severity := util.CalculateSeverity(readings.WaterLevel, threshold)
 		s.processAlert(ctx, device, model.AlertEventFlood, severity, "Water level threshold exceeded")
 	} else {
 		if threshold > 0 {
@@ -118,8 +118,8 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 	}
 
 	// Alert is active/pending -> check severity
-	existingLevel := severityLevel(latestAlert.Severity)
-	newLevel := severityLevel(severity)
+	existingLevel := util.SeverityLevel(latestAlert.Severity)
+	newLevel := util.SeverityLevel(severity)
 
 	if newLevel > existingLevel {
 		// ESCALATION: higher severity -> resolve old, create new immediately
@@ -211,31 +211,6 @@ func (s *AlertService) autoResolve(ctx context.Context, deviceID string, event m
 			log.Info().Str("alert_id", latestAlert.ID).Str("event", string(event)).Msg("Alert auto-resolved")
 		}
 	}
-}
-
-// calculateSeverity determines alert severity based on water level ratio to threshold.
-func (s *AlertService) calculateSeverity(waterLevel, threshold float64) model.AlertSeverity {
-	ratio := waterLevel / threshold
-	switch {
-	case ratio >= 1.5:
-		return model.AlertSeverityCritical
-	case ratio >= 1.25:
-		return model.AlertSeverityDanger
-	case ratio >= 1.1:
-		return model.AlertSeverityWarning
-	default:
-		return model.AlertSeverityInfo
-	}
-}
-
-func severityLevel(s model.AlertSeverity) int {
-	levels := map[model.AlertSeverity]int{
-		model.AlertSeverityInfo:     1,
-		model.AlertSeverityWarning:  2,
-		model.AlertSeverityDanger:   3,
-		model.AlertSeverityCritical: 4,
-	}
-	return levels[s]
 }
 
 // Query methods

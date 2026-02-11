@@ -170,17 +170,22 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 
 	// Parse timestamp or use current time
 	var timestamp time.Time
-	if telemetry.Timestamp != "" {
-		timestamp, err = time.Parse(time.RFC3339, telemetry.Timestamp)
+	if telemetry.Timestamp != nil {
+		timestamp, err = time.Parse(time.RFC3339, telemetry.Timestamp.String())
 		if err != nil {
 			log.Warn().
 				Err(err).
-				Str("timestamp", telemetry.Timestamp).
+				Str("timestamp", telemetry.Timestamp.String()).
 				Msg("Invalid timestamp format, using current time")
 			timestamp = time.Now()
 		}
 	} else {
 		timestamp = time.Now()
+		telemetry.Timestamp = &timestamp
+	}
+
+	if telemetry.Severity == "" {
+		telemetry.Severity = util.CalculateSeverity(telemetry.WaterLevel, device.Metadata.WaterLevelThreshold)
 	}
 
 	// Create device reading

@@ -66,6 +66,7 @@ dev-web:
 
 dev-mobile:
 	@echo "📱 Starting Mobile app..."
+	@tools/scripts/setup-mobile-env.sh
 	cd apps/mobile && flutter run
 
 # Run all (in separate terminals - you'll need to run these manually)

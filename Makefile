@@ -54,21 +54,16 @@ db-reset:
 	@echo "🔄 Resetting database..."
 	cd apps/server && make migrate-down && make migrate-up
 
-# Environment sync
-sync-env:
-	@echo "🔄 Syncing environment files..."
-	@tools/scripts/sync-env.sh
-
 # Development servers
-dev-server: sync-env
+dev-server:
 	@echo "🚀 Starting Go server..."
 	cd apps/server && make run
 
-dev-web: sync-env
+dev-web:
 	@echo "🌐 Starting Web app..."
 	cd apps/web && bun dev || npm run dev
 
-dev-mobile: sync-env
+dev-mobile:
 	@echo "📱 Starting Mobile app..."
 	cd apps/mobile && flutter run
 

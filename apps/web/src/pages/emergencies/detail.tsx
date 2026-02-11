@@ -21,7 +21,6 @@ import {
   MapPin,
   Users,
   Loader2,
-  Navigation,
   Shield,
   Building2,
   Check,
@@ -140,15 +139,15 @@ export default function EmergencyDetailPage() {
       icon: React.ReactNode;
       status: ItemStatus;
     }> = [
-      {
-        id: "created",
-        title: "Emergency Reported",
-        description: em.message || "Emergency reported via system",
-        timestamp: formatRelativeTime(em.created_at),
-        icon: <AlertCircle className="h-4 w-4" />,
-        status: "completed" as const,
-      },
-    ];
+        {
+          id: "created",
+          title: "Emergency Reported",
+          description: em.message || "Emergency reported via system",
+          timestamp: formatRelativeTime(em.created_at),
+          icon: <AlertCircle className="h-4 w-4" />,
+          status: "completed" as const,
+        },
+      ];
 
     if (em.status !== "pending" && em.authority_id) {
       items.push({
@@ -287,9 +286,9 @@ export default function EmergencyDetailPage() {
             <div className={cn(
               "h-1.5 w-full",
               em.priority === "critical" ? "bg-alert-500" :
-              em.status === "pending" ? "bg-warning-500" :
-              em.status === "resolved" ? "bg-success-500" :
-              "bg-primary-500"
+                em.status === "pending" ? "bg-warning-500" :
+                  em.status === "resolved" ? "bg-success-500" :
+                    "bg-primary-500"
             )} />
             <CardContent className="p-5">
               <div className="flex items-start justify-between gap-4">
@@ -306,7 +305,7 @@ export default function EmergencyDetailPage() {
                     )}
                   </div>
                   <p className="mt-2 text-sm text-gray-500 dark:text-zinc-400">
-                    Reported {formatRelativeTime(em.created_at)} • Expires {new Date(em.expires_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    Reported {formatRelativeTime(em.created_at)} • Expires {new Date(em.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 dark:bg-zinc-800">

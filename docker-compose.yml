@@ -23,13 +23,13 @@ services:
       retries: 5
 
   # Redis (for session/cache if needed)
-  redis:
-    image: redis:7-alpine
-    container_name: fms-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: fms-redis
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
 
   # Go Server (built locally)
   # server:

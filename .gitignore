@@ -1,0 +1,97 @@
+# =============================================================================
+# FMS - Root .gitignore
+# =============================================================================
+
+# Environment files (NEVER commit these!)
+.env
+.env.local
+.env.development
+.env.production
+apps/*/.env
+apps/*/.env.local
+
+# =============================================================================
+# GO (Server)
+# =============================================================================
+# Binaries
+apps/server/bin/
+apps/server/*.exe
+apps/server/*.dll
+apps/server/*.so
+apps/server/*.dylib
+apps/server/*.test
+apps/server/*.out
+
+# Go workspace
+apps/server/vendor/
+
+# =============================================================================
+# NODE / BUN (Web)
+# =============================================================================
+apps/web/node_modules/
+apps/web/dist/
+apps/web/dist-ssr/
+apps/web/*.local
+apps/web/.vite/
+
+# =============================================================================
+# FLUTTER (Mobile)
+# =============================================================================
+# Build outputs
+apps/mobile/build/
+apps/mobile/.dart_tool/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/.packages
+apps/mobile/pubspec.lock
+
+# iOS
+apps/mobile/ios/Flutter/ephemeral/
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/ios/Flutter/Flutter.framework/
+apps/mobile/ios/Flutter/Flutter.podspec
+
+# Android
+apps/mobile/android/app/debug/
+apps/mobile/android/app/profile/
+apps/mobile/android/app/release/
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/captures/
+
+# Web
+apps/mobile/web/.dart_tool/
+
+# macOS
+apps/mobile/macos/Flutter/ephemeral/
+apps/mobile/macos/Pods/
+
+# Windows
+apps/mobile/windows/flutter/ephemeral/
+
+# Linux
+apps/mobile/linux/flutter/ephemeral/
+
+# =============================================================================
+# IDE / EDITOR
+# =============================================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# =============================================================================
+# LOGS
+# =============================================================================
+*.log
+logs/
+
+# =============================================================================
+# TEMPORARY
+# =============================================================================
+tmp/
+temp/
+*.tmp

@@ -11,6 +11,9 @@ apps/*/.env
 apps/*/.env.local
 opencode.json
 
+# Sensitive credentials
+apps/*/android/app/google-services.json
+
 # =============================================================================
 # GO (Server)
 # =============================================================================

@@ -336,9 +336,9 @@ function AlertBar({
 
   return (
     <div className="absolute top-4 left-4 z-10 max-w-xs">
-      <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+      <div className="rounded-xl border border-gray-200 bg-white p-3 text-gray-900 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
         <div className="mb-2 flex items-center gap-2">
-          <Activity className="h-4 w-4 text-alert-600" />
+          <Activity className="h-4 w-4 text-alert-600 dark:text-alert-400" />
           <span className="text-xs font-semibold">{alerts.length} Active Alert{alerts.length !== 1 ? "s" : ""}</span>
         </div>
         <div className="max-h-40 space-y-1 overflow-y-auto">
@@ -348,12 +348,16 @@ function AlertBar({
               <button
                 key={deviceId}
                 onClick={() => onAlertClick(deviceId)}
-                className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-xs transition-colors hover:bg-gray-50"
+                className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-xs transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800"
               >
                 <span className={cn("h-2 w-2 shrink-0 rounded-full", config?.bg)} />
-                <span className="flex-1 truncate font-medium">{deviceId}</span>
-                {reading.water_level != null && <span className="text-gray-500">{reading.water_level.toFixed(2)}m</span>}
-                <Badge variant={config?.badgeVariant ?? "info"} className="text-[10px]">{severity}</Badge>
+                <span className="flex-1 truncate font-medium text-gray-900 dark:text-zinc-100">{deviceId}</span>
+                {reading.water_level != null && (
+                  <span className="text-gray-500 dark:text-zinc-400">{reading.water_level.toFixed(2)}m</span>
+                )}
+                <Badge variant={config?.badgeVariant ?? "info"} className="text-[10px]">
+                  {severity}
+                </Badge>
               </button>
             );
           })}

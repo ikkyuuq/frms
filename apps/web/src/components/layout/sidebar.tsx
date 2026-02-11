@@ -21,7 +21,7 @@ interface SidebarProps {
 }
 
 const navItems = [
-  { to: "/", icon: Home, label: "Home", minRole: null },
+  { to: "/", icon: Home, label: "Dashboard", minRole: null },
   { to: "/map", icon: Map, label: "Map", minRole: null },
   { to: "/dashboard", icon: CloudSun, label: "Weather", minRole: null },
   { to: "/emergencies", icon: AlertTriangle, label: "Emergencies", minRole: "member_authority" as const },

@@ -10,7 +10,7 @@ interface AuthGuardProps {
 }
 
 export function AuthGuard({ children, minRole }: AuthGuardProps) {
-  const { user, loading } = useAuth();
+  const { user, loading, firebaseUser } = useAuth();
 
   if (loading) {
     return (
@@ -21,6 +21,10 @@ export function AuthGuard({ children, minRole }: AuthGuardProps) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
+
+  if (firebaseUser?.email && !firebaseUser.emailVerified) {
+    return <Navigate to="/login" replace />;
+  }
 
   if (minRole && !hasRole(user, minRole)) {
     return <Navigate to="/" replace />;

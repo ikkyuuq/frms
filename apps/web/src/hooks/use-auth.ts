@@ -4,10 +4,13 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInWithPhoneNumber,
+  RecaptchaVerifier,
+  type ConfirmationResult,
   signOut as firebaseSignOut,
   type User as FirebaseUser,
 } from "firebase/auth";
-import { auth, googleProvider, messaging, deleteToken } from "@/config/firebase";
+import { auth, googleProvider, facebookProvider, messaging, deleteToken } from "@/config/firebase";
 import { apiFetch } from "@/config/api";
 import { authService } from "@/services/auth";
 import type { User } from "@/types/user";
@@ -21,8 +24,14 @@ interface AuthState {
 
 interface AuthContextType extends AuthState {
   signInWithGoogle: () => Promise<void>;
+  signInWithFacebook: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string) => Promise<void>;
+  startPhoneSignIn: (
+    phoneNumber: string,
+    verifier: RecaptchaVerifier,
+  ) => Promise<ConfirmationResult>;
+  confirmPhoneCode: (confirmation: ConfirmationResult, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -81,6 +90,19 @@ export function useAuthProvider(): AuthContextType {
     }
   }, []);
 
+  const signInWithFacebook = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      await signInWithPopup(auth, facebookProvider);
+    } catch (err) {
+      setState((s) => ({
+        ...s,
+        loading: false,
+        error: err instanceof Error ? err.message : "Facebook sign-in failed",
+      }));
+    }
+  }, []);
+
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       setState((s) => ({ ...s, loading: true, error: null }));
@@ -112,6 +134,39 @@ export function useAuthProvider(): AuthContextType {
     },
     [],
   );
+
+  const startPhoneSignIn = useCallback(
+    async (phoneNumber: string, verifier: RecaptchaVerifier) => {
+      setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const confirmation = await signInWithPhoneNumber(auth, phoneNumber, verifier);
+        setState((s) => ({ ...s, loading: false, error: null }));
+        return confirmation;
+      } catch (err) {
+        setState((s) => ({
+          ...s,
+          loading: false,
+          error: err instanceof Error ? err.message : "Phone sign-in failed",
+        }));
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const confirmPhoneCode = useCallback(async (confirmation: ConfirmationResult, code: string) => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      await confirmation.confirm(code);
+    } catch (err) {
+      setState((s) => ({
+        ...s,
+        loading: false,
+        error: err instanceof Error ? err.message : "Code verification failed",
+      }));
+      throw err;
+    }
+  }, []);
 
   const signOut = useCallback(async () => {
     try {
@@ -156,7 +211,17 @@ export function useAuthProvider(): AuthContextType {
     }
   }, []);
 
-  return { ...state, signInWithGoogle, signInWithEmail, registerWithEmail, signOut, refreshUser };
+  return {
+    ...state,
+    signInWithGoogle,
+    signInWithFacebook,
+    signInWithEmail,
+    registerWithEmail,
+    startPhoneSignIn,
+    confirmPhoneCode,
+    signOut,
+    refreshUser,
+  };
 }
 
 export function useAuth(): AuthContextType {

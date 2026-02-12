@@ -3,9 +3,12 @@ import { Outlet } from "react-router";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { cn } from "@/lib/utils";
+import { useLocationPermission } from "@/hooks/use-location-permission";
 
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
+
+  useLocationPermission();
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950">

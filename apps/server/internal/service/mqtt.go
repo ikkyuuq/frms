@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -15,6 +16,21 @@ import (
 	"github.com/fms/fms-server/internal/repository"
 	"github.com/fms/fms-server/internal/util"
 )
+
+// decodeCACert attempts to decode base64, returns original if not base64 or on error
+func decodeCACert(ca string) []byte {
+	if ca == "" {
+		return nil
+	}
+	// Check if it looks like base64 (single line, no PEM headers visible)
+	if !strings.Contains(ca, "BEGIN CERTIFICATE") {
+		decoded, err := base64.StdEncoding.DecodeString(ca)
+		if err == nil {
+			return decoded
+		}
+	}
+	return []byte(ca)
+}
 
 type MQTTService struct {
 	client       mqtt.Client
@@ -46,7 +62,13 @@ func (s *MQTTService) Start(ctx context.Context) error {
 	opts.SetClientID(clientID)
 	opts.SetUsername(s.config.Username)
 	opts.SetPassword(s.config.Password)
-	opts.SetTLSConfig(util.LoadTLSConfig(s.config.CAPath))
+	ca := decodeCACert(s.config.CA)
+	if ca != nil {
+		log.Info().Msg("Loading TLS configuration with custom CA")
+	} else {
+		log.Info().Msg("Loading TLS configuration with system CA pool")
+	}
+	opts.SetTLSConfig(util.LoadTLSConfig(ca))
 
 	log.Debug().
 		Str("broker", s.config.BrokerURL).

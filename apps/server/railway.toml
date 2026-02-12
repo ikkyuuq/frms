@@ -1,0 +1,13 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+preDeployCommand = "sh -c 'if command -v migrate >/dev/null 2>&1; then migrate -path ./migrations -database \"$DATABASE_URL\" up; else echo \"Installing
+migrate...\" && go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest && migrate -path ./migrations -database \"$DATABASE_URL\
+" up; fi'"
+startCommand = "./server"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3

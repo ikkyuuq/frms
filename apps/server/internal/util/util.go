@@ -3,8 +3,6 @@ package util
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"log"
-	"os"
 
 	"github.com/fms/fms-server/internal/model"
 )
@@ -34,18 +32,17 @@ func SeverityLevel(s model.AlertSeverity) int {
 	return levels[s]
 }
 
-func LoadTLSConfig(caFile string) *tls.Config {
-	// load tls config
-	var tlsConfig tls.Config
-	tlsConfig.InsecureSkipVerify = false
-	if caFile != "" {
-		certpool := x509.NewCertPool()
-		ca, err := os.ReadFile(caFile)
-		if err != nil {
-			log.Fatal(err.Error())
-		}
+func LoadTLSConfig(ca []byte) *tls.Config {
+	tlsConfig := &tls.Config{
+		InsecureSkipVerify: false,
+	}
+
+	if ca != nil {
+		// Only add custom CA if provided
+		certpool, _ := x509.SystemCertPool()
 		certpool.AppendCertsFromPEM(ca)
 		tlsConfig.RootCAs = certpool
 	}
-	return &tlsConfig
+
+	return tlsConfig
 }

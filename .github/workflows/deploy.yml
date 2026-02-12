@@ -52,10 +52,9 @@ jobs:
         with:
           bun-version: latest
       - run: cd apps/web && bun install && bun run build
-      - uses: cloudflare/pages-action@v1
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: frms
-          directory: apps/web/dist
-          branch: prod
+          command: pages deploy apps/web/dist --project-name=frms --branch=prod

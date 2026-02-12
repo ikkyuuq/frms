@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"strings"
 	"time"
 
@@ -35,21 +36,21 @@ func NewMQTTService(deviceRepo *repository.DeviceRepository, alertService *Alert
 // Start connects to the MQTT broker and subscribes to sensor topics
 func (s *MQTTService) Start(ctx context.Context) error {
 	log := util.GetLogger()
+	connectAddress := fmt.Sprintf("%s://%s:%s", s.config.Protocol, s.config.BrokerURL, s.config.Port)
+	seed := rand.NewSource(time.Now().Unix())
+	clientID := fmt.Sprintf("server-mqtt-client-%d", seed.Int63())
 
 	// Set up MQTT client options
 	opts := mqtt.NewClientOptions()
-	opts.AddBroker(s.config.BrokerURL)
-	opts.SetClientID(s.config.ClientID)
-	if s.config.Username != "" {
-		opts.SetUsername(s.config.Username)
-	}
-	if s.config.Password != "" {
-		opts.SetPassword(s.config.Password)
-	}
+	opts.AddBroker(connectAddress)
+	opts.SetClientID(clientID)
+	opts.SetUsername(s.config.Username)
+	opts.SetPassword(s.config.Password)
+	opts.SetTLSConfig(util.LoadTLSConfig(s.config.CAPath))
 
 	log.Debug().
 		Str("broker", s.config.BrokerURL).
-		Str("client_id", s.config.ClientID).
+		Str("client_id", clientID).
 		Msg("Configuring MQTT client")
 
 	// Set connection callbacks
@@ -98,7 +99,7 @@ func (s *MQTTService) Start(ctx context.Context) error {
 
 	log.Info().
 		Str("broker", s.config.BrokerURL).
-		Str("client_id", s.config.ClientID).
+		Str("client_id", clientID).
 		Msg("MQTT service started successfully")
 
 	// Handle context cancellation

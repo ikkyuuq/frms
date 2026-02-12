@@ -13,6 +13,8 @@ opencode.json
 
 # Sensitive credentials
 apps/*/android/app/google-services.json
+apps/server/frms-1231f-firebase-adminsdk-fbsvc-c87d534fa6.json
+apps/server/emqxsl-ca.crt
 
 # =============================================================================
 # GO (Server)

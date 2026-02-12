@@ -59,11 +59,13 @@ type SendGridConfig struct {
 }
 
 type MQTTConfig struct {
+	Protocol  string
 	BrokerURL string
-	ClientID  string
+	Port      string
 	Username  string
 	Password  string
 	Topic     string
+	CAPath    string
 }
 
 type AppConfig struct {
@@ -109,11 +111,13 @@ func Load() (*Config, error) {
 			FromName:    util.GetEnv("EMAIL_FROM_NAME", "FRMS Alert System"),
 		},
 		MQTT: MQTTConfig{
+			Protocol:  util.GetEnv("MQTT_PROTOCOL", "tcp"),
 			BrokerURL: util.GetEnv("MQTT_BROKER_URL", "tcp://localhost:1883"),
-			ClientID:  util.GetEnv("MQTT_CLIENT_ID", "fms-backend"),
+			Port:      util.GetEnv("MQTT_PORT", "1883"),
 			Username:  util.GetEnv("MQTT_USERNAME", ""),
 			Password:  util.GetEnv("MQTT_PASSWORD", ""),
 			Topic:     util.GetEnv("MQTT_TOPIC", "sensors/+/+"),
+			CAPath:    util.GetEnv("MQTT_CA_PATH", "emqxsl-ca.crt"),
 		},
 		App: AppConfig{
 			Env:     util.GetEnv("APP_ENV", "development"),

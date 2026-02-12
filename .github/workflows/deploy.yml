@@ -68,6 +68,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies and build
+        working-directory: apps/web
         run: bun install && bun run build
 
       - name: Install Railway CLI

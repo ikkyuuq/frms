@@ -44,28 +44,36 @@ jobs:
         uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
-      - run: bun install -g @railway/cli
+
+      - name: Install Railway CLI
+        run: bun install -g @railway/cli
 
       - name: Deploy to Railway
-        run: railway up --service frms
+        run: railway up --service frms-server
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
 
   deploy-web:
-    name: Build & Deploy Web
+    name: Build & Deploy Web to Railway
     needs: test
     runs-on: ubuntu-latest
     environment: prod
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
-      - run: cd apps/web && bun install && bun run build
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/web/dist --project-name=frms --branch=prod
+
+      - name: Install dependencies and build
+        run: bun install && bun run build
+
+      - name: Install Railway CLI
+        run: bun install -g @railway/cli
+
+      - name: Deploy to Railway
+        run: railway up --service frms-web
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}

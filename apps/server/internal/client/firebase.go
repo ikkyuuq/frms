@@ -31,7 +31,7 @@ type DatabaseClient struct {
 func NewFirebaseApp(ctx context.Context, cfg *config.FirebaseConfig) *Firebase {
 	log := util.GetLogger()
 	config := firebase.Config{ProjectID: cfg.ProjectID, DatabaseURL: cfg.DatabaseURL}
-	opt := option.WithCredentialsFile(cfg.CredentialsPath)
+	opt := option.WithCredentialsJSON([]byte(cfg.Credentials))
 
 	app, err := firebase.NewApp(ctx, &config, opt)
 	if err != nil {

@@ -47,9 +47,9 @@ type MapboxConfig struct {
 }
 
 type FirebaseConfig struct {
-	CredentialsPath string
-	ProjectID       string
-	DatabaseURL     string
+	Credentials string
+	ProjectID   string
+	DatabaseURL string
 }
 
 type SendGridConfig struct {
@@ -65,7 +65,7 @@ type MQTTConfig struct {
 	Username  string
 	Password  string
 	Topic     string
-	CAPath    string
+	CA        string
 }
 
 type AppConfig struct {
@@ -101,9 +101,9 @@ func Load() (*Config, error) {
 			AccessToken: util.GetEnv("MAPBOX_ACCESS_TOKEN", ""),
 		},
 		Firebase: FirebaseConfig{
-			CredentialsPath: util.GetEnv("FCM_CREDENTIALS_PATH", ""),
-			ProjectID:       util.GetEnv("FCM_PROJECT_ID", ""),
-			DatabaseURL:     util.GetEnv("FIREBASE_DATABASE_URL", ""),
+			Credentials: util.GetEnv("FCM_CREDENTIALS_JSON", ""),
+			ProjectID:   util.GetEnv("FCM_PROJECT_ID", ""),
+			DatabaseURL: util.GetEnv("FIREBASE_DATABASE_URL", ""),
 		},
 		SendGrid: SendGridConfig{
 			APIKey:      util.GetEnv("SENDGRID_API_KEY", ""),
@@ -111,13 +111,13 @@ func Load() (*Config, error) {
 			FromName:    util.GetEnv("EMAIL_FROM_NAME", "FRMS Alert System"),
 		},
 		MQTT: MQTTConfig{
-			Protocol:  util.GetEnv("MQTT_PROTOCOL", "tcp"),
-			BrokerURL: util.GetEnv("MQTT_BROKER_URL", "tcp://localhost:1883"),
-			Port:      util.GetEnv("MQTT_PORT", "1883"),
+			Protocol:  util.GetEnv("MQTT_PROTOCOL", "ssl"),
+			BrokerURL: util.GetEnv("MQTT_BROKER_URL", "localhost"),
+			Port:      util.GetEnv("MQTT_PORT", "8883"),
 			Username:  util.GetEnv("MQTT_USERNAME", ""),
 			Password:  util.GetEnv("MQTT_PASSWORD", ""),
 			Topic:     util.GetEnv("MQTT_TOPIC", "sensors/+/+"),
-			CAPath:    util.GetEnv("MQTT_CA_PATH", "emqxsl-ca.crt"),
+			CA:        util.GetEnv("MQTT_CA_CONTENT", ""),
 		},
 		App: AppConfig{
 			Env:     util.GetEnv("APP_ENV", "development"),
@@ -136,8 +136,8 @@ func (c *Config) Validate() error {
 	if c.Database.URL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
 	}
-	if c.Firebase.CredentialsPath == "" {
-		return fmt.Errorf("FCM_CREDENTIALS_PATH is required")
+	if c.Firebase.Credentials == "" {
+		return fmt.Errorf("FCM_CREDENTIALS_JSON is required")
 	}
 	if c.Firebase.ProjectID == "" {
 		return fmt.Errorf("FCM_PROJECT_ID is required")

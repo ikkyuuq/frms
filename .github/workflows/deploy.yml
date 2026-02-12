@@ -37,15 +37,19 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Railway CLI
-        run: curl -fsSL https://railway.app/install.sh | sh
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - run: bun install -g @railway/cli
+
       - name: Deploy to Railway
+        run: railway up --service "frms-server"
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: |
-          export PATH="$HOME/.railway/bin:$PATH"
-          railway up --service="frms-prod" --detach
 
   deploy-web:
     name: Build & Deploy Web

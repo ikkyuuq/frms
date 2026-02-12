@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.21'
+          go-version: '1.26'
       - run: cd apps/server/ && go test ./...
 
   migrate:
@@ -25,7 +25,7 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/setup-go@v5
       with:
-        go-version: '1.21'
+        go-version: '1.26'
     - name: Install migrate tool
       run: go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest
     - name: Run migrations

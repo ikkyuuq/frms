@@ -1,0 +1,61 @@
+name: Deploy to production
+
+on:
+  push:
+    branches: [prod]
+
+jobs:
+  test:
+    name: Test Server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+      - run: cd apps/server/ && go test ./...
+
+  migrate:
+    name: Run Datbase Migrations
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-go@v5
+      with:
+        go-version: '1.21'
+    - name: Install migrate tool
+      run: go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+    - name: Run migrations
+      run: migrate -path apps/server/migrations -database "${{ secrets.DATABASE_URL }}" up
+
+  deploy-server:
+    name: Deploy Server to Railway
+    needs: migrate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to Railway
+        uses: bervProject/railway-deploy@main
+        with:
+          railway_token: ${{ secrets.RAILWAY_TOKEN }}
+          service: frms-prod
+
+  deploy-web:
+    name: Build & Deploy Web
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - run: cd apps/web && bun install && bun run build
+      - uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: frms
+          directory: apps/web/dist
+          branch: prod

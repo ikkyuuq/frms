@@ -27,6 +27,7 @@ apps/server/*.so
 apps/server/*.dylib
 apps/server/*.test
 apps/server/*.out
+apps/server/server
 
 # Go workspace
 apps/server/vendor/

@@ -38,12 +38,14 @@ jobs:
     environment: prod
     steps:
       - uses: actions/checkout@v4
+      - name: Install Railway CLI
+        run: curl -fsSL https://railway.app/install.sh | sh
       - name: Deploy to Railway
-        uses: bervProject/railway-deploy@main
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        with:
-          service: "frms-prod"
+        run: |
+          export PATH="$HOME/.railway/bin:$PATH"
+          railway up --service="frms-prod" --detach
 
   deploy-web:
     name: Build & Deploy Web

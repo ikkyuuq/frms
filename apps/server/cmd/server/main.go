@@ -146,6 +146,11 @@ func main() {
 		MaxAge:           300,
 	}))
 
+	// Redirect to the frontend
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, util.GetEnv("REDIRECT_URL", ""), http.StatusMovedPermanently)
+	})
+
 	// Health check
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

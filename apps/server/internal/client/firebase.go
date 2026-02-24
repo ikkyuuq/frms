@@ -95,7 +95,19 @@ func (c *DatabaseClient) Remove(ctx context.Context, path string) error {
 	return nil
 }
 
-func (c *MessagingClient) SendNotification(ctx context.Context, token string, title string, body string) error {
+func (c *MessagingClient) SendNotification(ctx context.Context, token string, title string, body string, extraData ...map[string]string) error {
+	data := map[string]string{
+		"title":        title,
+		"body":         body,
+		"click_action": "FLUTTER_NOTIFICATION_CLICK",
+	}
+	// Merge extra data into the payload (e.g. emergency_id, team_id, type)
+	for _, extra := range extraData {
+		for k, v := range extra {
+			data[k] = v
+		}
+	}
+
 	_, err := c.client.Send(ctx, &messaging.Message{
 		// Notification payload - triggers system notification display
 		Notification: &messaging.Notification{
@@ -103,11 +115,7 @@ func (c *MessagingClient) SendNotification(ctx context.Context, token string, ti
 			Body:  body,
 		},
 		// Data payload - available to the app for custom handling
-		Data: map[string]string{
-			"title":        title,
-			"body":         body,
-			"click_action": "FLUTTER_NOTIFICATION_CLICK",
-		},
+		Data: data,
 		// Android-specific configuration
 		Android: &messaging.AndroidConfig{
 			Priority: "high",
@@ -146,17 +154,25 @@ func (c *MessagingClient) SendBroadcastNotification(ctx context.Context, title s
 	return nil
 }
 
-func (c *MessagingClient) SendMulticastNotification(ctx context.Context, tokens []string, title string, body string) error {
+func (c *MessagingClient) SendMulticastNotification(ctx context.Context, tokens []string, title string, body string, extraData ...map[string]string) error {
+	data := map[string]string{
+		"title":        title,
+		"body":         body,
+		"click_action": "FLUTTER_NOTIFICATION_CLICK",
+	}
+	// Merge extra data into the payload (e.g. emergency_id, team_id, type)
+	for _, extra := range extraData {
+		for k, v := range extra {
+			data[k] = v
+		}
+	}
+
 	_, err := c.client.SendEachForMulticast(ctx, &messaging.MulticastMessage{
 		Notification: &messaging.Notification{
 			Title: title,
 			Body:  body,
 		},
-		Data: map[string]string{
-			"title":        title,
-			"body":         body,
-			"click_action": "FLUTTER_NOTIFICATION_CLICK",
-		},
+		Data: data,
 		Android: &messaging.AndroidConfig{
 			Priority: "high",
 			Notification: &messaging.AndroidNotification{

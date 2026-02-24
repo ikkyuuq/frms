@@ -71,7 +71,9 @@ export function Timeline({ items, className }: TimelineProps) {
                     status === "error" && "bg-alert-100",
                   )}
                 >
-                  <span className={cn("h-4 w-4", styles.icon)}>{item.icon}</span>
+                  <span className={cn("h-4 w-4", styles.icon)}>
+                    {item.icon}
+                  </span>
                 </div>
               ) : (
                 <div className={cn("h-6 w-6 rounded-full", styles.dot)} />
@@ -90,10 +92,14 @@ export function Timeline({ items, className }: TimelineProps) {
                 >
                   {item.title}
                 </h4>
-                <span className="shrink-0 text-xs text-gray-400">{item.timestamp}</span>
+                <span className="shrink-0 text-xs text-gray-400">
+                  {item.timestamp}
+                </span>
               </div>
               {item.description && (
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-zinc-400">{item.description}</p>
+                <p className="mt-0.5 text-xs text-gray-500 dark:text-zinc-400">
+                  {item.description}
+                </p>
               )}
             </div>
           </div>
@@ -109,64 +115,90 @@ interface StepIndicatorProps {
   className?: string;
 }
 
-export function StepIndicator({ steps, currentStep, className }: StepIndicatorProps) {
+export function StepIndicator({
+  steps,
+  currentStep,
+  className,
+}: StepIndicatorProps) {
   return (
     <div className={cn("w-full", className)}>
-      <div className="flex items-start">
-        {steps.map((step, index) => {
-          const isCompleted = index < currentStep;
-          const isCurrent = index === currentStep;
-          const isPending = index > currentStep;
+      {/* Scrollable wrapper for mobile when there are many steps */}
+      <div className="overflow-x-auto scrollbar-none -mx-1 px-1">
+        <div
+          className="flex items-start"
+          style={{ minWidth: `${steps.length * 4.5}rem` }}
+        >
+          {steps.map((step, index) => {
+            const isCompleted = index < currentStep;
+            const isCurrent = index === currentStep;
+            const isPending = index > currentStep;
 
-          return (
-            <div key={index} className="relative flex flex-1 flex-col items-center">
-              {/* Connector line */}
-              {index < steps.length - 1 && (
+            return (
+              <div
+                key={index}
+                className="relative flex flex-1 flex-col items-center"
+              >
+                {/* Connector line */}
+                {index < steps.length - 1 && (
+                  <div
+                    className={cn(
+                      "absolute left-1/2 top-3 h-0.5 w-full",
+                      isCompleted ? "bg-success-500" : "bg-gray-200",
+                    )}
+                  />
+                )}
+
+                {/* Step circle */}
                 <div
                   className={cn(
-                    "absolute left-1/2 top-3 h-0.5 w-full",
-                    isCompleted ? "bg-success-500" : "bg-gray-200",
-                  )}
-                />
-              )}
-
-              {/* Step circle */}
-              <div
-                className={cn(
-                  "relative z-10 flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold transition-colors",
-                  isCompleted && "bg-success-500 text-white",
-                  isCurrent && "bg-primary-600 text-white ring-4 ring-primary-100",
-                  isPending && "bg-gray-200 text-gray-500",
-                )}
-              >
-                {isCompleted ? (
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                ) : (
-                  index + 1
-                )}
-              </div>
-
-              {/* Label */}
-              <div className="mt-2 text-center">
-                <p
-                  className={cn(
-                    "text-xs font-medium",
-                    isCompleted && "text-success-700",
-                    isCurrent && "text-primary-700",
-                    isPending && "text-gray-500",
+                    "relative z-10 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-colors sm:h-6 sm:w-6 sm:text-xs",
+                    isCompleted && "bg-success-500 text-white",
+                    isCurrent &&
+                      "bg-primary-600 text-white ring-2 ring-primary-100 sm:ring-4",
+                    isPending && "bg-gray-200 text-gray-500",
                   )}
                 >
-                  {step.label}
-                </p>
-                {step.description && (
-                  <p className="mt-0.5 text-[10px] text-gray-400">{step.description}</p>
-                )}
+                  {isCompleted ? (
+                    <svg
+                      className="h-3 w-3 sm:h-4 sm:w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M5 13l4 4L19 7"
+                      />
+                    </svg>
+                  ) : (
+                    index + 1
+                  )}
+                </div>
+
+                {/* Label */}
+                <div className="mt-1.5 text-center sm:mt-2">
+                  <p
+                    className={cn(
+                      "text-[10px] font-medium sm:text-xs",
+                      isCompleted && "text-success-700",
+                      isCurrent && "text-primary-700",
+                      isPending && "text-gray-500",
+                    )}
+                  >
+                    {step.label}
+                  </p>
+                  {step.description && (
+                    <p className="mt-0.5 hidden text-[10px] text-gray-400 sm:block">
+                      {step.description}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

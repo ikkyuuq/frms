@@ -13,40 +13,85 @@ import {
   Droplets,
   ChevronLeft,
   Building2,
+  X,
 } from "lucide-react";
 
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
+  onMobileClose?: () => void;
 }
 
 const navItems = [
   { to: "/", icon: Home, label: "Dashboard", minRole: null },
   { to: "/map", icon: Map, label: "Map", minRole: null },
   { to: "/dashboard", icon: CloudSun, label: "Weather", minRole: null },
-  { to: "/emergencies", icon: AlertTriangle, label: "Emergencies", minRole: "member_authority" as const },
-  { to: "/teams", icon: Shield, label: "Teams", minRole: "admin_authority" as const },
-  { to: "/admin/authorities", icon: Building2, label: "Authorities", minRole: "super_admin" as const },
-  { to: "/admin/users", icon: Users, label: "Users", minRole: "super_admin" as const },
+  {
+    to: "/emergencies",
+    icon: AlertTriangle,
+    label: "Emergencies",
+    minRole: "member_authority" as const,
+  },
+  {
+    to: "/teams",
+    icon: Shield,
+    label: "Teams",
+    minRole: "admin_authority" as const,
+  },
+  {
+    to: "/admin/authorities",
+    icon: Building2,
+    label: "Authorities",
+    minRole: "super_admin" as const,
+  },
+  {
+    to: "/admin/users",
+    icon: Users,
+    label: "Users",
+    minRole: "super_admin" as const,
+  },
 ];
 
-export function Sidebar({ collapsed, onToggle }: SidebarProps) {
+export function Sidebar({ collapsed, onToggle, onMobileClose }: SidebarProps) {
   const { user } = useAuth();
 
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-30 flex flex-col border-r border-gray-200 bg-white transition-all duration-200 dark:border-zinc-700 dark:bg-zinc-900",
+        "flex h-full flex-col border-r border-gray-200 bg-white transition-all duration-200 dark:border-zinc-700 dark:bg-zinc-900",
         collapsed ? "w-16" : "w-60",
+        // On mobile, always show full width (not collapsed)
+        "max-md:w-60",
       )}
     >
       {/* Logo */}
-      <div className="flex h-16 items-center gap-3 border-b border-gray-200 px-4 dark:border-zinc-700">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-600">
-          <Droplets className="h-5 w-5 text-white" />
+      <div className="flex h-16 items-center justify-between border-b border-gray-200 px-4 dark:border-zinc-700">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-600">
+            <Droplets className="h-5 w-5 text-white" />
+          </div>
+          {(!collapsed || true) && (
+            <span
+              className={cn(
+                "text-lg font-semibold text-gray-900 dark:text-zinc-100",
+                collapsed && "hidden md:hidden",
+                !collapsed && "block",
+                // Always show on mobile overlay
+                "max-md:block",
+              )}
+            >
+              FMS
+            </span>
+          )}
         </div>
-        {!collapsed && (
-          <span className="text-lg font-semibold text-gray-900 dark:text-zinc-100">FMS</span>
+        {/* Mobile close button */}
+        {onMobileClose && (
+          <button
+            onClick={onMobileClose}
+            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-zinc-800 md:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
         )}
       </div>
 
@@ -59,18 +104,27 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
               key={item.to}
               to={item.to}
               end={item.to === "/"}
+              onClick={onMobileClose}
               className={({ isActive }) =>
                 cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   isActive
                     ? "bg-primary-50 text-primary-700 dark:bg-primary-900/20 dark:text-primary-400"
                     : "text-gray-600 hover:bg-gray-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
-                  collapsed && "justify-center px-0",
+                  collapsed && "md:justify-center md:px-0",
                 )
               }
             >
               <item.icon className="h-5 w-5 shrink-0" />
-              {!collapsed && item.label}
+              <span
+                className={cn(
+                  collapsed && "md:hidden",
+                  // Always show label on mobile
+                  "max-md:inline",
+                )}
+              >
+                {item.label}
+              </span>
             </NavLink>
           ))}
       </nav>
@@ -79,22 +133,26 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="border-t border-gray-200 p-3 dark:border-zinc-700">
         <NavLink
           to="/profile"
+          onClick={onMobileClose}
           className={({ isActive }) =>
             cn(
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
               isActive
                 ? "bg-primary-50 text-primary-700 dark:bg-primary-900/20 dark:text-primary-400"
                 : "text-gray-600 hover:bg-gray-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
-              collapsed && "justify-center px-0",
+              collapsed && "md:justify-center md:px-0",
             )
           }
         >
           <Settings className="h-5 w-5 shrink-0" />
-          {!collapsed && "Settings"}
+          <span className={cn(collapsed && "md:hidden", "max-md:inline")}>
+            Settings
+          </span>
         </NavLink>
+        {/* Collapse toggle — hidden on mobile */}
         <button
           onClick={onToggle}
-          className="mt-1 flex w-full items-center justify-center gap-3 rounded-lg px-3 py-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-zinc-800"
+          className="mt-1 hidden w-full items-center justify-center gap-3 rounded-lg px-3 py-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-zinc-800 md:flex"
         >
           <ChevronLeft
             className={cn(

@@ -318,8 +318,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     // Check if emergency is assigned to user's team
     final myTeamIds = ref.read(myTeamIdsProvider);
     final isMyTeamEmergency =
-        emergency.acceptedByTeam != null &&
-        myTeamIds.contains(emergency.acceptedByTeam);
+        emergency.assignedToTeam != null &&
+        myTeamIds.contains(emergency.assignedToTeam);
 
     showModalBottomSheet<void>(
       context: context,
@@ -1111,8 +1111,13 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
         newStatusText = 'Help Requested';
         break;
       case EmergencyStatus.accepted:
+        newStatusText = 'Help Coming';
+        break;
       case EmergencyStatus.assigned:
-        newStatusText = 'Rescue On Way';
+        newStatusText = 'Team Assigned';
+        break;
+      case EmergencyStatus.dispatched:
+        newStatusText = 'Team Dispatched';
         break;
       case EmergencyStatus.onScene:
         newStatusText = 'Team On Scene';
@@ -1132,15 +1137,48 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
     return status == EmergencyStatus.pending ||
         status == EmergencyStatus.accepted ||
         status == EmergencyStatus.assigned ||
+        status == EmergencyStatus.dispatched ||
         status == EmergencyStatus.onScene;
   }
 
-  bool get _isPending => widget.emergency?.status == EmergencyStatus.pending;
+  StatusType get _statusType {
+    if (widget.emergency == null) return StatusType.neutral;
+    switch (widget.emergency!.status) {
+      case EmergencyStatus.pending:
+        return StatusType.warning;
+      case EmergencyStatus.accepted:
+      case EmergencyStatus.assigned:
+        return StatusType.info;
+      case EmergencyStatus.dispatched:
+      case EmergencyStatus.onScene:
+        return StatusType.success;
+      default:
+        return StatusType.neutral;
+    }
+  }
+
+  IconData get _statusIcon {
+    if (widget.emergency == null) return Icons.emergency_rounded;
+    switch (widget.emergency!.status) {
+      case EmergencyStatus.pending:
+        return Icons.sos_rounded;
+      case EmergencyStatus.accepted:
+        return Icons.check_circle_rounded;
+      case EmergencyStatus.assigned:
+        return Icons.group_add_rounded;
+      case EmergencyStatus.dispatched:
+        return Icons.directions_car_rounded;
+      case EmergencyStatus.onScene:
+        return Icons.location_on_rounded;
+      default:
+        return Icons.emergency_rounded;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final isActive = _hasActiveEmergency;
-    final statusType = isActive ? StatusType.warning : StatusType.neutral;
+    final statusType = _statusType;
 
     return Material(
       color: Colors.transparent,
@@ -1173,9 +1211,7 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  isActive
-                      ? Icons.local_hospital_rounded
-                      : Icons.emergency_rounded,
+                  isActive ? _statusIcon : Icons.emergency_rounded,
                   color: AppColors.statusIndicatorFg(widget.isDark, statusType),
                   size: 16,
                 ),

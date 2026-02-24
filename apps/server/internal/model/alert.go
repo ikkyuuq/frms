@@ -2,18 +2,29 @@ package model
 
 import "time"
 
+// AlertSourceType maps to the alerts.source_type column.
+// The DB enforces CHECK (source_type IN ('device', 'user', 'system')).
+type AlertSourceType string
+
+const (
+	AlertSourceTypeDevice AlertSourceType = "device"
+	AlertSourceTypeUser   AlertSourceType = "user"
+	AlertSourceTypeSystem AlertSourceType = "system"
+)
+
 type Alert struct {
-	ID             string         `json:"id"`
-	Event          AlertEvent     `json:"event"`
-	Severity       AlertSeverity  `json:"severity"`
-	Source         string         `json:"source"` // device_id or user_id
-	Location       *Location      `json:"location"`
-	Status         AlertStatus    `json:"status"`
-	Message        string         `json:"message"`
-	Metadata       map[string]any `json:"metadata,omitempty"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
-	ExcludeUserIDs []string       `json:"-"`
+	ID             string          `json:"id"`
+	Event          AlertEvent      `json:"event"`
+	Severity       AlertSeverity   `json:"severity"`
+	Source         string          `json:"source"`      // UUID: device_id, user_id, or system entity id
+	SourceType     AlertSourceType `json:"source_type"` // discriminator: 'device' | 'user' | 'system'
+	Location       *Location       `json:"location"`
+	Status         AlertStatus     `json:"status"`
+	Message        string          `json:"message"`
+	Metadata       map[string]any  `json:"metadata,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	ExcludeUserIDs []string        `json:"-"`
 }
 
 type Location struct {

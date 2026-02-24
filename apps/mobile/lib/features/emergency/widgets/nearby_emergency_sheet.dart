@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/modern_sheet_components.dart';
 
 /// Bottom sheet displayed when a user taps a nearby emergency annotation on the map.
@@ -55,7 +56,7 @@ class NearbyEmergencySheet extends StatelessWidget {
   }
 
   Widget _buildHeader(BuildContext context) {
-    final statusColor = _getStatusColor(emergency.status);
+    final statusColor = emergencyStatusColor(emergency.status);
     final statusLabel = emergency.status.displayLabel;
 
     return Row(
@@ -141,7 +142,7 @@ class NearbyEmergencySheet extends StatelessWidget {
             icon: Icons.priority_high,
             label: 'Priority',
             value: emergency.priority.name.toUpperCase(),
-            valueColor: _getPriorityColor(emergency.priority),
+            valueColor: emergencyPriorityColor(emergency.priority),
           ),
         ],
       ),
@@ -212,8 +213,7 @@ class NearbyEmergencySheet extends StatelessWidget {
   }
 
   Widget _buildTimeInfo(BuildContext context) {
-    final elapsed = DateTime.now().difference(emergency.createdAt);
-    final timeAgo = _formatElapsed(elapsed);
+    final timeAgo = formatTimeAgo(emergency.createdAt);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -283,43 +283,5 @@ class NearbyEmergencySheet extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _formatElapsed(Duration elapsed) {
-    if (elapsed.inMinutes < 1) return 'just now';
-    if (elapsed.inMinutes < 60) return '${elapsed.inMinutes}m ago';
-    if (elapsed.inHours < 24) return '${elapsed.inHours}h ago';
-    return '${elapsed.inDays}d ago';
-  }
-
-  Color _getStatusColor(EmergencyStatus status) {
-    switch (status) {
-      case EmergencyStatus.pending:
-        return Colors.orange;
-      case EmergencyStatus.accepted:
-      case EmergencyStatus.assigned:
-        return Colors.blue;
-      case EmergencyStatus.onScene:
-        return Colors.green;
-      case EmergencyStatus.resolved:
-        return Colors.green;
-      case EmergencyStatus.expired:
-        return Colors.grey;
-      case EmergencyStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  Color _getPriorityColor(EmergencyPriority priority) {
-    switch (priority) {
-      case EmergencyPriority.low:
-        return Colors.green;
-      case EmergencyPriority.medium:
-        return Colors.orange;
-      case EmergencyPriority.high:
-        return Colors.deepOrange;
-      case EmergencyPriority.critical:
-        return Colors.red;
-    }
   }
 }

@@ -83,9 +83,9 @@ final isLeadInTeamProvider = Provider.family<bool, String>((ref, teamId) {
 /// (must be a lead in the team assigned to the emergency)
 final canResolveEmergencyProvider = Provider.family<bool, String?>((
   ref,
-  acceptedByTeamId,
+  assignedToTeamId,
 ) {
-  if (acceptedByTeamId == null) return false;
+  if (assignedToTeamId == null) return false;
   final roles = ref.watch(myTeamRolesProvider);
-  return roles[acceptedByTeamId] == TeamMemberRole.lead;
+  return roles[assignedToTeamId] == TeamMemberRole.lead;
 });

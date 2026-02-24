@@ -38,9 +38,6 @@ class EmergencyNotifier extends AsyncNotifier<Emergency?> {
       }
     });
 
-    // Only pending emergencies can be considered expired
-    // Non-pending emergencies (accepted, assigned, on_scene, resolved, etc.)
-    // should remain visible regardless of the original expires_at time
     if (emergency.isExpired) {
       debugPrint(
         '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
@@ -127,11 +124,6 @@ final addEmergencyNoteProvider =
 
 // --- Admin Authority Emergency Action Providers ---
 
-// REMOVED: acceptEmergencyProvider for team members
-// Team members (member_authority) CANNOT accept emergencies themselves
-// Only admin_authority can accept emergencies and assign to teams
-// Team members only respond to emergencies that have been assigned by admin
-
 /// Provider for accepting an emergency on behalf of authority (admin only)
 final acceptEmergencyAsAuthorityProvider =
     Provider<Future<void> Function(String emergencyId, String authorityId)>((
@@ -141,8 +133,9 @@ final acceptEmergencyAsAuthorityProvider =
         final repo = ref.read(emergencyRepositoryProvider);
         await repo.acceptEmergencyAsAuthority(emergencyId, authorityId);
         // Invalidate the team inbox to refresh the list
-        ref.invalidate(teamEmergencyInboxProvider);
-        ref.invalidate(nearbyEmergenciesStreamProvider);
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
       };
     });
 
@@ -153,8 +146,9 @@ final cancelAuthorityAcceptanceProvider =
         final repo = ref.read(emergencyRepositoryProvider);
         await repo.cancelAuthorityAcceptance(emergencyId);
         // Invalidate the team inbox to refresh the list
-        ref.invalidate(teamEmergencyInboxProvider);
-        ref.invalidate(nearbyEmergenciesStreamProvider);
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
       };
     });
 
@@ -165,13 +159,37 @@ final assignTeamProvider =
         final repo = ref.read(emergencyRepositoryProvider);
         await repo.assignTeam(emergencyId, teamId);
         // Invalidate the team inbox to refresh the list
-        ref.invalidate(teamEmergencyInboxProvider);
-        ref.invalidate(nearbyEmergenciesStreamProvider);
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
       };
     });
 
-// REMOVED: dispatchEmergencyProvider - dispatch status removed from workflow
-// Simplified workflow: pending -> accepted -> assigned -> on_scene -> resolved
+/// Provider for accepting a team assignment (team lead only)
+final acceptTeamAssignmentProvider =
+    Provider<Future<void> Function(String emergencyId)>((ref) {
+      return (String emergencyId) async {
+        final repo = ref.read(emergencyRepositoryProvider);
+        await repo.acceptTeamAssignment(emergencyId);
+        // Refresh all relevant providers after acceptance
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
+      };
+    });
+
+/// Provider for rejecting a team assignment (team lead only)
+final rejectTeamAssignmentProvider =
+    Provider<Future<void> Function(String emergencyId, String reason)>((ref) {
+      return (String emergencyId, String reason) async {
+        final repo = ref.read(emergencyRepositoryProvider);
+        await repo.rejectTeamAssignment(emergencyId, reason);
+        // Refresh all relevant providers after rejection
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
+      };
+    });
 
 /// Provider for updating emergency status (on_scene) (authority+)
 final updateEmergencyStatusProvider =
@@ -180,7 +198,8 @@ final updateEmergencyStatusProvider =
         final repo = ref.read(emergencyRepositoryProvider);
         await repo.updateStatus(emergencyId, status);
         // Invalidate the team inbox to refresh the list
-        ref.invalidate(teamEmergencyInboxProvider);
-        ref.invalidate(nearbyEmergenciesStreamProvider);
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
       };
     });

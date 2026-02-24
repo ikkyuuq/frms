@@ -1,5 +1,12 @@
+import 'dart:async';
+import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fms/core/services/notification_service.dart';
+import 'package:fms/features/emergency/emergency_repository.dart';
+import 'package:fms/features/emergency/nearby_emergency_provider.dart';
+import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/mapview/map_focus_provider.dart';
 import 'package:fms/core/navigation/navigation.dart';
 import 'package:fms/presentation/screen/notifications.dart';
 import 'package:fms/presentation/screen/profile.dart';
@@ -238,19 +245,247 @@ class AuthChangeNotifier extends ChangeNotifier {
 }
 
 /// Shell widget with persistent navigation bar
-class ScaffoldWithNavBar extends ConsumerWidget {
+class ScaffoldWithNavBar extends ConsumerStatefulWidget {
   const ScaffoldWithNavBar({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ScaffoldWithNavBar> createState() => _ScaffoldWithNavBarState();
+}
+
+class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
+  StreamSubscription<Map<String, dynamic>>? _emergencySub;
+  StreamSubscription<ReceivedAction>? _actionSub;
+
+  /// Track which emergency IDs we've already navigated for,
+  /// so we don't jump repeatedly on every provider rebuild.
+  final Set<String> _handledIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _setupListeners();
+  }
+
+  void _setupListeners() {
+    final notificationService = ref.read(notificationServiceProvider);
+
+    // Listen to foreground FCM messages containing emergency data.
+    // Navigate to map and focus on the emergency location.
+    _emergencySub = notificationService.emergencyNotificationStream.listen((
+      data,
+    ) {
+      _navigateToEmergencyOnMap(data);
+    });
+
+    // Listen to notification action button taps (accept/reject from push notification)
+    _actionSub = NotificationService.actionStream.listen((action) {
+      final payload = action.payload ?? {};
+      final eId = payload['emergency_id'];
+      if (eId == null) return;
+
+      if (action.buttonKeyPressed == 'ACCEPT_ASSIGNMENT') {
+        // Silent accept — call endpoint without any dialog
+        _acceptAssignment(eId);
+      } else if (action.buttonKeyPressed == 'REJECT_ASSIGNMENT') {
+        // Bring user into app and show rejection reason dialog
+        context.go(AppRoutes.mapview);
+        _showRejectDialog(eId);
+      } else {
+        // Tapped notification body (no button) — navigate to map + focus
+        _navigateToEmergencyOnMap(payload);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _emergencySub?.cancel();
+    _actionSub?.cancel();
+    super.dispose();
+  }
+
+  /// Navigate to map view and focus on the emergency location.
+  /// Works for any notification payload that contains emergency_id + lat/lng.
+  void _navigateToEmergencyOnMap(Map<String, dynamic> data) {
+    final emergencyId = data['emergency_id'] as String?;
+    if (emergencyId == null) return;
+
+    // Avoid re-handling the same emergency within one session
+    if (_handledIds.contains(emergencyId)) return;
+    _handledIds.add(emergencyId);
+
+    // Parse location from FCM data payload (server sends as string)
+    final lat = double.tryParse(data['latitude']?.toString() ?? '');
+    final lng = double.tryParse(data['longitude']?.toString() ?? '');
+
+    if (lat != null && lng != null) {
+      ref
+          .read(mapFocusLocationProvider.notifier)
+          .setLocation(
+            MapFocusLocation(
+              latitude: lat,
+              longitude: lng,
+              label: data['team_name'] as String? ?? 'Emergency',
+            ),
+          );
+    }
+
+    if (mounted) {
+      context.go(AppRoutes.mapview);
+    }
+  }
+
+  /// Navigate to map and focus on a specific emergency object's location.
+  void _focusEmergencyOnMap(Emergency emergency) {
+    if (_handledIds.contains(emergency.id)) return;
+    _handledIds.add(emergency.id);
+
+    if (emergency.location != null) {
+      ref
+          .read(mapFocusLocationProvider.notifier)
+          .setLocation(
+            MapFocusLocation(
+              latitude: emergency.location!.latitude,
+              longitude: emergency.location!.longitude,
+              label: emergency.emergencyType.displayLabel,
+            ),
+          );
+    }
+
+    if (mounted) {
+      context.go(AppRoutes.mapview);
+    }
+  }
+
+  /// Show rejection reason dialog (from push notification Reject button).
+  void _showRejectDialog(String emergencyId) {
+    final reasonController = TextEditingController();
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Reject Assignment'),
+        content: TextField(
+          controller: reasonController,
+          decoration: const InputDecoration(
+            labelText: 'Reason for rejection',
+            border: OutlineInputBorder(),
+            hintText: 'e.g. Team unavailable, equipment issue...',
+          ),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (reasonController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please provide a reason')),
+                );
+                return;
+              }
+              Navigator.of(dialogCtx).pop();
+              _rejectAssignment(emergencyId, reasonController.text.trim());
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Submit Rejection'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Silently accept a team assignment via the API.
+  Future<void> _acceptAssignment(String emergencyId) async {
+    try {
+      await ref
+          .read(emergencyRepositoryProvider)
+          .acceptTeamAssignment(emergencyId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Assignment accepted — team dispatched'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
+        context.go(AppRoutes.mapview);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to accept: $e')));
+      }
+    }
+  }
+
+  /// Silently reject a team assignment via the API.
+  Future<void> _rejectAssignment(String emergencyId, String reason) async {
+    try {
+      await ref
+          .read(emergencyRepositoryProvider)
+          .rejectTeamAssignment(emergencyId, reason);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Assignment rejected'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to reject: $e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isNavigationVisible = ref.watch(navigationVisibilityProvider);
+
+    // Watch pending team assignments from Firebase RTDB stream.
+    // When a new emergency is assigned to the user's team and they're a lead,
+    // navigate to map and focus on the emergency so they can open the sheet
+    // to accept or reject.
+    ref.listen<List<Emergency>>(pendingTeamAssignmentsProvider, (
+      previous,
+      next,
+    ) {
+      if (next.isEmpty) return;
+
+      final previousIds = (previous ?? []).map((e) => e.id).toSet();
+      for (final emergency in next) {
+        if (!previousIds.contains(emergency.id)) {
+          debugPrint(
+            '[ASSIGNMENT] New pending assignment detected: ${emergency.id} — navigating to map',
+          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _focusEmergencyOnMap(emergency);
+            }
+          });
+        }
+      }
+    });
 
     return Scaffold(
       body: Stack(
         children: [
-          child,
+          widget.child,
           AnimatedPositioned(
             duration: const Duration(milliseconds: 200),
             left: 0,

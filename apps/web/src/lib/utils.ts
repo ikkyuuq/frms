@@ -38,6 +38,8 @@ export function getStatusColor(status: string): string {
       return "info";
     case "assigned":
       return "info";
+    case "dispatched":
+      return "info";
     case "on_scene":
       return "success";
     case "resolved":

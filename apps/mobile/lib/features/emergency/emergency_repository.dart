@@ -103,7 +103,7 @@ class EmergencyRepository {
       final emergencies = data
           .map((e) => Emergency.fromJson(e as Map<String, dynamic>))
           .where(
-            (e) => e.acceptedByTeam != null && e.acceptedByTeam!.isNotEmpty,
+            (e) => e.assignedToTeam != null && e.assignedToTeam!.isNotEmpty,
           )
           .toList();
 
@@ -204,6 +204,29 @@ class EmergencyRepository {
       );
     } catch (e) {
       debugPrint('EmergencyRepository.assignTeam error: $e');
+      rethrow;
+    }
+  }
+
+  /// Accept an emergency assignment by a team lead.
+  Future<void> acceptTeamAssignment(String emergencyId) async {
+    try {
+      await _apiClient.post('/api/v1/emergency/$emergencyId/team-accept');
+    } catch (e) {
+      debugPrint('EmergencyRepository.acceptTeamAssignment error: $e');
+      rethrow;
+    }
+  }
+
+  /// Reject an emergency assignment by a team lead.
+  Future<void> rejectTeamAssignment(String emergencyId, String reason) async {
+    try {
+      await _apiClient.post(
+        '/api/v1/emergency/$emergencyId/team-reject',
+        data: {'reason': reason},
+      );
+    } catch (e) {
+      debugPrint('EmergencyRepository.rejectTeamAssignment error: $e');
       rethrow;
     }
   }

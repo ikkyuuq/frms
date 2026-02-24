@@ -332,8 +332,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.thermostat_rounded,
                       iconColor: Colors.orange,
-                      label: 'Temperature',
-                      value: reading?.temperature.toStringAsFixed(1) ?? '-',
+                      label: 'Temp (Indoor)',
+                      value: reading?.temperatureBme.toStringAsFixed(1) ?? '-',
                       unit: '°C',
                     ),
                   ),
@@ -346,8 +346,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.water_outlined,
                       iconColor: Colors.teal,
-                      label: 'Humidity',
-                      value: reading?.humidity.toStringAsFixed(0) ?? '-',
+                      label: 'Humidity (Indoor)',
+                      value: reading?.humidityBme.toStringAsFixed(0) ?? '-',
                       unit: '%',
                     ),
                   ),
@@ -359,6 +359,30 @@ class _DeviceDetailContent extends StatelessWidget {
                       label: 'Pressure',
                       value: reading?.pressure.toStringAsFixed(0) ?? '-',
                       unit: 'hPa',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ReadingTile(
+                      icon: Icons.thermostat_rounded,
+                      iconColor: Colors.deepOrange,
+                      label: 'Temp (Outdoor)',
+                      value: reading?.temperatureDht.toStringAsFixed(1) ?? '-',
+                      unit: '°C',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ReadingTile(
+                      icon: Icons.water_outlined,
+                      iconColor: Colors.cyan,
+                      label: 'Humidity (Outdoor)',
+                      value: reading?.humidityDht.toStringAsFixed(0) ?? '-',
+                      unit: '%',
                     ),
                   ),
                 ],

@@ -1,17 +1,19 @@
 import 'package:fms/core/constants/constants.dart';
 
-/// Emergency statuses matching server-side state machine (6 statuses).
-/// Simplified workflow:
-///   pending -> accepted -> assigned -> on_scene -> resolved
+/// Emergency statuses matching server-side state machine.
+/// Workflow after migration 002:
+///   pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
 /// Valid transitions:
 ///   pending -> accepted, expired, cancelled
 ///   accepted -> assigned, cancelled
-///   assigned -> on_scene, cancelled
+///   assigned -> dispatched, cancelled
+///   dispatched -> on_scene, cancelled
 ///   on_scene -> resolved, cancelled
 enum EmergencyStatus {
   pending,
   accepted,
   assigned,
+  dispatched,
   onScene,
   resolved,
   expired,
@@ -26,6 +28,8 @@ enum EmergencyStatus {
         return EmergencyStatus.accepted;
       case 'assigned':
         return EmergencyStatus.assigned;
+      case 'dispatched':
+        return EmergencyStatus.dispatched;
       case 'on_scene':
         return EmergencyStatus.onScene;
       case 'resolved':
@@ -56,7 +60,8 @@ enum EmergencyStatus {
       this == EmergencyStatus.cancelled;
 
   /// Whether help is on scene (active response).
-  bool get isActive => this == EmergencyStatus.onScene;
+  bool get isActive =>
+      this == EmergencyStatus.onScene || this == EmergencyStatus.dispatched;
 
   /// Human-readable display label.
   String get displayLabel {
@@ -67,6 +72,8 @@ enum EmergencyStatus {
         return 'Accepted';
       case EmergencyStatus.assigned:
         return 'Assigned';
+      case EmergencyStatus.dispatched:
+        return 'Dispatched';
       case EmergencyStatus.onScene:
         return 'On Scene';
       case EmergencyStatus.resolved:
@@ -196,7 +203,14 @@ class EmergencyEvent {
   }
 }
 
-/// Full emergency model matching the server V2 schema.
+/// Full emergency model matching the server schema after migration 002.
+///
+/// Key column renames from migration 002:
+///   accepted_by_team  -> assigned_to_team   (admin assigns team)
+///   assigned_to_user  -> team_accepted_by   (team lead accepts)
+///
+/// New columns from migration 002:
+///   team_accepted_at, team_rejected_at, team_rejection_reason
 class Emergency {
   final String id;
   final String requesterId;
@@ -211,20 +225,33 @@ class Emergency {
   final String message;
   final EmergencyStatus status;
 
-  // Authority & Team Assignment
+  // Authority Assignment
   final String? authorityId;
   final String? authorityName;
+
+  // Acceptance (by authority admin)
   final String? acceptedByUser;
-  final String? acceptedByTeam;
-  final String? acceptedByTeamName;
   final DateTime? acceptedAt;
 
-  // Assignment
-  final String? assignedToUser;
+  // Team Assignment (admin_authority assigns a team)
+  // Migration 002: renamed from accepted_by_team -> assigned_to_team
+  final String? assignedToTeam;
+  final String? assignedToTeamName;
+
+  // Assignment tracking
   final String? assignedByUser;
   final DateTime? assignedAt;
 
-  // Resolution
+  // Team Acceptance/Rejection (team lead accepts/rejects the assignment)
+  // Migration 002: renamed from assigned_to_user -> team_accepted_by
+  // Migration 002: added team_accepted_at, team_rejected_at, team_rejection_reason
+  final String? teamAcceptedBy;
+  final DateTime? teamAcceptedAt;
+  final DateTime? teamRejectedAt;
+  final String? teamRejectionReason;
+
+  // Dispatch and resolution
+  final DateTime? dispatchedAt;
   final DateTime? resolvedAt;
   final String? resolutionNotes;
 
@@ -252,12 +279,16 @@ class Emergency {
     this.authorityId,
     this.authorityName,
     this.acceptedByUser,
-    this.acceptedByTeam,
-    this.acceptedByTeamName,
     this.acceptedAt,
-    this.assignedToUser,
+    this.assignedToTeam,
+    this.assignedToTeamName,
     this.assignedByUser,
     this.assignedAt,
+    this.teamAcceptedBy,
+    this.teamAcceptedAt,
+    this.teamRejectedAt,
+    this.teamRejectionReason,
+    this.dispatchedAt,
     this.resolvedAt,
     this.resolutionNotes,
     required this.createdAt,
@@ -267,6 +298,7 @@ class Emergency {
   });
 
   /// Parse from API JSON response (data field).
+  /// JSON keys match the server model json tags after migration 002.
   factory Emergency.fromJson(Map<String, dynamic> json) {
     return Emergency(
       id: json['id'] as String,
@@ -289,20 +321,32 @@ class Emergency {
       status: EmergencyStatus.fromString(
         json['status'] as String? ?? 'pending',
       ),
+      // Authority
       authorityId: json['authority_id'] as String?,
       authorityName: json['authority_name'] as String?,
+      // Authority acceptance
       acceptedByUser: json['accepted_by_user'] as String?,
-      acceptedByTeam: json['accepted_by_team'] as String?,
-      acceptedByTeamName: json['accepted_by_team_name'] as String?,
       acceptedAt: _parseDateTime(json['accepted_at']),
-      assignedToUser: json['assigned_to_user'] as String?,
+      // Team assignment (migration 002: assigned_to_team)
+      assignedToTeam: json['assigned_to_team'] as String?,
+      assignedToTeamName: json['assigned_to_team_name'] as String?,
+      // Assignment tracking
       assignedByUser: json['assigned_by_user'] as String?,
       assignedAt: _parseDateTime(json['assigned_at']),
+      // Team acceptance (migration 002: team_accepted_by, team_accepted_at, etc.)
+      teamAcceptedBy: json['team_accepted_by'] as String?,
+      teamAcceptedAt: _parseDateTime(json['team_accepted_at']),
+      teamRejectedAt: _parseDateTime(json['team_rejected_at']),
+      teamRejectionReason: json['team_rejection_reason'] as String?,
+      // Dispatch and resolution
+      dispatchedAt: _parseDateTime(json['dispatched_at']),
       resolvedAt: _parseDateTime(json['resolved_at']),
       resolutionNotes: json['resolution_notes'] as String?,
+      // Timestamps
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       expiresAt: DateTime.parse(json['expires_at'] as String),
+      // Events
       events:
           (json['events'] as List<dynamic>?)
               ?.map((e) => EmergencyEvent.fromJson(e as Map<String, dynamic>))
@@ -331,6 +375,20 @@ class Emergency {
     if (value is String) return DateTime.parse(value);
     return null;
   }
+
+  /// Whether the emergency is assigned to a team but not yet accepted by team lead.
+  /// This is the state where a force dialog should be shown to team leads.
+  bool get isAwaitingTeamAcceptance =>
+      status == EmergencyStatus.assigned &&
+      assignedToTeam != null &&
+      teamAcceptedBy == null &&
+      teamAcceptedAt == null;
+
+  /// Whether the team lead has rejected this assignment.
+  bool get isTeamRejected => teamRejectedAt != null;
+
+  /// Whether the team lead has accepted this assignment (status transitions to dispatched).
+  bool get isTeamAccepted => teamAcceptedAt != null && teamAcceptedBy != null;
 
   /// Calculate remaining time before emergency expires.
   /// Uses server-provided `expires_at` instead of client-side calculation.

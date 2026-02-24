@@ -63,8 +63,10 @@ type DeviceReading struct {
 	ID               int64          `json:"id"`
 	DeviceID         string         `json:"device_id"`
 	Timestamp        time.Time      `json:"timestamp"`
-	Temperature      float64        `json:"temperature"`
-	Humidity         float64        `json:"humidity"`
+	TemperatureBME   float64        `json:"temperature_bme"`
+	HumidityBME      float64        `json:"humidity_bme"`
+	TemperatureDHT   float64        `json:"temperature_dht"`
+	HumidityDHT      float64        `json:"humidity_dht"`
 	Pressure         float64        `json:"pressure"`
 	WaterLevel       float64        `json:"water_level"`
 	WaterFlowRate    *float64       `json:"water_flow_rate,omitempty"`

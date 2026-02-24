@@ -128,8 +128,9 @@ class _EmergencyContentState extends State<_EmergencyContent> {
     } else if (isExpired) {
       return _ExpiredView(onClose: () => Navigator.pop(context));
     } else if (status == EmergencyStatus.accepted ||
-        status == EmergencyStatus.assigned) {
-      return _AcceptedView(emergency: _emergency, onCancel: widget.onCancel);
+        status == EmergencyStatus.assigned ||
+        status == EmergencyStatus.dispatched) {
+      return _AcceptedView(emergency: _emergency);
     } else if (status == EmergencyStatus.onScene) {
       return _OnSceneView(
         emergency: _emergency,
@@ -146,24 +147,6 @@ class _EmergencyContentState extends State<_EmergencyContent> {
       emergency: _emergency,
       onClose: () => Navigator.pop(context),
     );
-  }
-}
-
-int _timelineStep(Emergency emergency) {
-  switch (emergency.status) {
-    case EmergencyStatus.pending:
-      return 0;
-    case EmergencyStatus.accepted:
-      return 1;
-    case EmergencyStatus.assigned:
-      return 2;
-    case EmergencyStatus.onScene:
-      return 3;
-    case EmergencyStatus.resolved:
-      return 4;
-    case EmergencyStatus.expired:
-    case EmergencyStatus.cancelled:
-      return 4;
   }
 }
 
@@ -187,17 +170,7 @@ class _ConnectingView extends StatelessWidget {
         children: [
           const SizedBox(height: 20),
           // Step indicator
-          StatusStepIndicator(
-            currentStep: _timelineStep(emergency),
-            totalSteps: 5,
-            labels: const [
-              'Reported',
-              'Accepted',
-              'Assigned',
-              'On Scene',
-              'Resolved',
-            ],
-          ),
+          EmergencyTimelineIndicator(status: emergency.status),
           const SizedBox(height: 40),
           // Pulsing indicator
           const StatusHeader(
@@ -235,16 +208,56 @@ class _ConnectingView extends StatelessWidget {
 // STEP 1: RESPONDER ACCEPTED
 // ============================================================================
 class _AcceptedView extends StatelessWidget {
-  const _AcceptedView({required this.emergency, required this.onCancel});
+  const _AcceptedView({required this.emergency});
 
   final Emergency emergency;
-  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     final authorityName = emergency.authorityName ?? 'Emergency Authority';
-    final teamName = emergency.acceptedByTeamName ?? emergency.acceptedByTeam;
+    final teamName = emergency.assignedToTeamName ?? emergency.assignedToTeam;
+    final status = emergency.status;
+    final isDispatched = status == EmergencyStatus.dispatched;
     final isAssigned = teamName != null;
+
+    // Status-aware header
+    final String title;
+    final String subtitle;
+    final IconData headerIcon;
+    final Color headerColor;
+
+    if (isDispatched) {
+      title = 'Team Dispatched!';
+      subtitle =
+          '${teamName ?? 'Response team'} is on the way to your location';
+      headerIcon = Icons.directions_car;
+      headerColor = Colors.green;
+    } else if (isAssigned) {
+      title = 'Team Assigned!';
+      subtitle =
+          '$teamName from $authorityName has been assigned to your emergency';
+      headerIcon = Icons.group_add;
+      headerColor = context.scheme.primary;
+    } else {
+      title = 'Authority Accepted!';
+      subtitle =
+          '$authorityName has accepted your request and is assigning a team';
+      headerIcon = Icons.check_circle;
+      headerColor = context.scheme.primary;
+    }
+
+    // Status-aware info message
+    final String infoMessage;
+    if (isDispatched) {
+      infoMessage =
+          'The team is on their way. Stay calm and remain in a safe position if possible.';
+    } else if (isAssigned) {
+      infoMessage =
+          'The team is preparing their equipment. You\'ll be notified when they are dispatched.';
+    } else {
+      infoMessage =
+          'The authority is reviewing your request and will assign a team shortly.';
+    }
 
     return ModernBottomSheet(
       child: Column(
@@ -252,26 +265,14 @@ class _AcceptedView extends StatelessWidget {
         children: [
           const SizedBox(height: 20),
           // Step indicator
-          StatusStepIndicator(
-            currentStep: _timelineStep(emergency),
-            totalSteps: 5,
-            labels: const [
-              'Reported',
-              'Accepted',
-              'Assigned',
-              'On Scene',
-              'Resolved',
-            ],
-          ),
+          EmergencyTimelineIndicator(status: emergency.status),
           const SizedBox(height: 32),
-          // Success header
+          // Status-aware header
           StatusHeader(
-            title: isAssigned ? 'Team Assigned!' : 'Authority Accepted!',
-            subtitle: isAssigned
-                ? '$teamName from $authorityName has been assigned to your emergency'
-                : '$authorityName has accepted your request and is assigning a team',
-            icon: Icons.check_circle,
-            iconColor: context.scheme.primary,
+            title: title,
+            subtitle: subtitle,
+            icon: headerIcon,
+            iconColor: headerColor,
           ),
           const SizedBox(height: 32),
           // Authority & Team info card
@@ -312,7 +313,7 @@ class _AcceptedView extends StatelessWidget {
                     color: context.scheme.onSurface,
                   ),
                 ),
-                // Team info (if assigned)
+                // Team info (if assigned or dispatched)
                 if (isAssigned) ...[
                   const SizedBox(height: 12),
                   Row(
@@ -324,7 +325,7 @@ class _AcceptedView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Assigned Team',
+                        isDispatched ? 'Response Team' : 'Assigned Team',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -351,23 +352,17 @@ class _AcceptedView extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: context.scheme.primary.withValues(alpha: 0.05),
+              color: headerColor.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: context.scheme.primary.withValues(alpha: 0.1),
-              ),
+              border: Border.all(color: headerColor.withValues(alpha: 0.1)),
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.info_outline,
-                  color: context.scheme.primary,
-                  size: 20,
-                ),
+                Icon(Icons.info_outline, color: headerColor, size: 20),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'The team is preparing their equipment. You\'ll be notified when they are dispatched.',
+                    infoMessage,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: context.textSecondary,
                     ),
@@ -377,12 +372,11 @@ class _AcceptedView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          // Cancel button (still available)
+          // Close button (requester cannot cancel after acceptance)
           ModernActionButton(
-            label: 'Cancel Request',
-            onPressed: onCancel,
-            icon: Icons.cancel_outlined,
-            isDestructive: true,
+            label: 'Close',
+            onPressed: () => Navigator.pop(context),
+            icon: Icons.close,
           ),
         ],
       ),
@@ -403,8 +397,8 @@ class _OnSceneView extends StatelessWidget {
   Widget build(BuildContext context) {
     final authorityName = emergency.authorityName ?? 'Emergency Authority';
     final teamName =
-        emergency.acceptedByTeamName ??
-        emergency.acceptedByTeam ??
+        emergency.assignedToTeamName ??
+        emergency.assignedToTeam ??
         'Emergency Response Team';
 
     return ModernBottomSheet(
@@ -413,17 +407,7 @@ class _OnSceneView extends StatelessWidget {
         children: [
           const SizedBox(height: 20),
           // Step indicator
-          StatusStepIndicator(
-            currentStep: _timelineStep(emergency),
-            totalSteps: 5,
-            labels: const [
-              'Reported',
-              'Accepted',
-              'Assigned',
-              'On Scene',
-              'Resolved',
-            ],
-          ),
+          EmergencyTimelineIndicator(status: emergency.status),
           const SizedBox(height: 32),
           // On scene header
           StatusHeader(

@@ -24,7 +24,9 @@ export default function AdminUsersPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">User Management</h1>
+      <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">
+        User Management
+      </h1>
 
       <Card>
         <CardHeader>
@@ -62,13 +64,19 @@ export default function AdminUsersPage() {
                 <option value="super_admin">Super Admin</option>
               </Select>
             </div>
-            <div className="flex items-center gap-3">
-              <Button type="submit" disabled={assignRole.isPending || !userId}>
-                {assignRole.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <Button
+                type="submit"
+                className="w-full sm:w-auto"
+                disabled={assignRole.isPending || !userId}
+              >
+                {assignRole.isPending && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
                 Assign Role
               </Button>
               {success && (
-                <Badge variant="success">
+                <Badge variant="success" className="w-fit">
                   <CheckCircle className="mr-1 h-3 w-3" /> Updated
                 </Badge>
               )}
@@ -81,22 +89,30 @@ export default function AdminUsersPage() {
           </form>
 
           <div className="mt-6 rounded-lg border border-gray-100 p-4 dark:border-zinc-800">
-            <h3 className="mb-2 text-sm font-medium">Role Hierarchy</h3>
-            <div className="space-y-2 text-sm text-gray-500 dark:text-zinc-400">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">user</Badge>
+            <h3 className="mb-3 sm:mb-2 text-sm font-medium">Role Hierarchy</h3>
+            <div className="space-y-3 sm:space-y-2 text-sm text-gray-500 dark:text-zinc-400">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                <Badge variant="outline" className="w-fit shrink-0">
+                  user
+                </Badge>
                 <span>Basic user — trigger emergencies, view data</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="info">member_authority</Badge>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                <Badge variant="info" className="w-fit shrink-0">
+                  member_authority
+                </Badge>
                 <span>Field responder — accept, update status, resolve</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="default">admin_authority</Badge>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                <Badge variant="default" className="w-fit shrink-0">
+                  admin_authority
+                </Badge>
                 <span>Team admin — assign, dispatch, manage teams</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="warning">super_admin</Badge>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                <Badge variant="warning" className="w-fit shrink-0">
+                  super_admin
+                </Badge>
                 <span>System admin — create/delete teams, assign roles</span>
               </div>
             </div>

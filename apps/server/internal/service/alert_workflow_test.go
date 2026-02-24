@@ -1,0 +1,126 @@
+package service_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/fms/fms-server/internal/model"
+)
+
+func TestAlertWorkflow(t *testing.T) {
+	db, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	// Initialize the test engine
+	engine := NewTestEngine(t, db)
+
+	t.Run("Alert Workflow: Escalate, Cooldown, and Auto-Resolve", func(t *testing.T) {
+		ctx := engine.ctx
+
+		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-%d", time.Now().UnixNano())
+
+		// 1. Setup a test device directly in the DB
+		var deviceID string
+		err := engine.db.QueryRow(ctx, `
+			INSERT INTO devices (device_id, location, status, metadata)
+			VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5)
+			RETURNING id
+		`, uniqueDeviceStr, 100.0, 10.0, "active", `{"water_level_threshold": 10.0, "notify_radius": 5.0, "rain_detection_enabled": true}`).Scan(&deviceID)
+		if err != nil {
+			t.Fatalf("Failed to insert device: %v", err)
+		}
+
+		device := &model.Device{
+			ID:       deviceID,
+			DeviceID: uniqueDeviceStr,
+			Metadata: model.Metadata{
+				WaterLevelThreshold:  10.0,
+				NotifyRadius:         5.0,
+				RainDetectionEnabled: true,
+			},
+			Location: model.Location{Latitude: 10.0, Longitude: 100.0},
+		}
+
+		// 2. Trigger reading slightly above threshold (Should create initial alert)
+		reading1 := &model.DeviceReading{
+			WaterLevel:   12.0, // > 10.0 threshold
+			RainDetected: false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, reading1, device)
+
+		alerts, err := engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		if err != nil {
+			t.Fatalf("Failed to fetch alerts: %v", err)
+		}
+
+		var firstAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				firstAlert = &alertCopy
+				break
+			}
+		}
+		if firstAlert == nil {
+			t.Fatal("Expected active flood alert to be created, none found")
+		}
+
+		// 3. Trigger same reading immediately -> Should hit cooldown and NOT create a new alert
+		engine.AlertSvc.MonitorReadings(ctx, reading1, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var activeAlertAfterCooldown *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				activeAlertAfterCooldown = &alertCopy
+				break
+			}
+		}
+		if activeAlertAfterCooldown == nil || activeAlertAfterCooldown.ID != firstAlert.ID {
+			t.Fatalf("Expected same alert ID due to cooldown, got a different one or none")
+		}
+
+		// 4. Trigger much higher reading -> Should ESCALATE (Resolve old, create new)
+		reading2 := &model.DeviceReading{
+			WaterLevel:   100.0, // Significantly higher, should trigger danger/critical
+			RainDetected: false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, reading2, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var escalatedAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				escalatedAlert = &alertCopy
+				break
+			}
+		}
+		if escalatedAlert == nil {
+			t.Fatal("Expected new escalated alert, none found")
+		}
+		if escalatedAlert.ID == firstAlert.ID {
+			t.Fatal("Expected new alert ID for escalation, but got the same ID")
+		}
+
+		// Verify old alert was automatically resolved
+		oldAlert, _ := engine.AlertSvc.FindAlertByID(ctx, firstAlert.ID)
+		if oldAlert.Status != model.AlertStatusResolved {
+			t.Errorf("Expected old alert to be resolved after escalation, got %s", oldAlert.Status)
+		}
+
+		// 5. Trigger lower reading (below threshold) -> Should AUTO-RESOLVE active alert
+		reading3 := &model.DeviceReading{
+			WaterLevel:   5.0, // < 10.0 threshold
+			RainDetected: false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, reading3, device)
+
+		finalAlert, _ := engine.AlertSvc.FindAlertByID(ctx, escalatedAlert.ID)
+		if finalAlert.Status != model.AlertStatusResolved {
+			t.Errorf("Expected active alert to be auto-resolved when reading goes below threshold, got %s", finalAlert.Status)
+		}
+	})
+}

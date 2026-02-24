@@ -28,14 +28,19 @@ type Emergency struct {
 
 	// Acceptance
 	AcceptedByUser     *string    `json:"accepted_by_user,omitempty"`
-	AcceptedByTeam     *string    `json:"accepted_by_team,omitempty"`
-	AcceptedByTeamName *string    `json:"accepted_by_team_name,omitempty"` // Populated via JOIN for display
+	AssignedToTeam     *string    `json:"assigned_to_team,omitempty"`
+	AssignedToTeamName *string    `json:"assigned_to_team_name,omitempty"` // Populated via JOIN for display
 	AcceptedAt         *time.Time `json:"accepted_at,omitempty"`
 
 	// Assignment
-	AssignedToUser *string    `json:"assigned_to_user,omitempty"`
 	AssignedByUser *string    `json:"assigned_by_user,omitempty"`
 	AssignedAt     *time.Time `json:"assigned_at,omitempty"`
+
+	// Team Acceptance/Rejection
+	TeamAcceptedBy      *string    `json:"team_accepted_by,omitempty"`
+	TeamAcceptedAt      *time.Time `json:"team_accepted_at,omitempty"`
+	TeamRejectedAt      *time.Time `json:"team_rejected_at,omitempty"`
+	TeamRejectionReason *string    `json:"team_rejection_reason,omitempty"`
 
 	// Dispatch and resolution
 	DispatchedAt    *time.Time `json:"dispatched_at,omitempty"`
@@ -68,13 +73,14 @@ type EmergencyEvent struct {
 type EmergencyStatus string
 
 const (
-	EmergencyStatusPending   EmergencyStatus = "pending"
-	EmergencyStatusAccepted  EmergencyStatus = "accepted"
-	EmergencyStatusAssigned  EmergencyStatus = "assigned"
-	EmergencyStatusOnScene   EmergencyStatus = "on_scene"
-	EmergencyStatusResolved  EmergencyStatus = "resolved"
-	EmergencyStatusExpired   EmergencyStatus = "expired"
-	EmergencyStatusCancelled EmergencyStatus = "cancelled"
+	EmergencyStatusPending    EmergencyStatus = "pending"
+	EmergencyStatusAccepted   EmergencyStatus = "accepted"
+	EmergencyStatusAssigned   EmergencyStatus = "assigned"
+	EmergencyStatusDispatched EmergencyStatus = "dispatched"
+	EmergencyStatusOnScene    EmergencyStatus = "on_scene"
+	EmergencyStatusResolved   EmergencyStatus = "resolved"
+	EmergencyStatusExpired    EmergencyStatus = "expired"
+	EmergencyStatusCancelled  EmergencyStatus = "cancelled"
 )
 
 // IsTerminal returns true if the status is a final state.
@@ -136,12 +142,13 @@ func (st EmergencyType) String() string {
 }
 
 // --- Valid status transitions ---
-// Simplified workflow: pending -> accepted -> assigned -> on_scene -> resolved
+// Simplified workflow: pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
 var validTransitions = map[EmergencyStatus][]EmergencyStatus{
-	EmergencyStatusPending:  {EmergencyStatusAccepted, EmergencyStatusExpired, EmergencyStatusCancelled},
-	EmergencyStatusAccepted: {EmergencyStatusAssigned, EmergencyStatusCancelled},
-	EmergencyStatusAssigned: {EmergencyStatusOnScene, EmergencyStatusCancelled},
-	EmergencyStatusOnScene:  {EmergencyStatusResolved, EmergencyStatusCancelled},
+	EmergencyStatusPending:    {EmergencyStatusAccepted, EmergencyStatusExpired, EmergencyStatusCancelled},
+	EmergencyStatusAccepted:   {EmergencyStatusAssigned, EmergencyStatusCancelled},
+	EmergencyStatusAssigned:   {EmergencyStatusDispatched, EmergencyStatusCancelled},
+	EmergencyStatusDispatched: {EmergencyStatusOnScene, EmergencyStatusCancelled},
+	EmergencyStatusOnScene:    {EmergencyStatusResolved, EmergencyStatusCancelled},
 }
 
 // CanTransitionTo checks if a status transition is valid.

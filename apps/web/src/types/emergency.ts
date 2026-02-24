@@ -2,6 +2,7 @@ export type EmergencyStatus =
   | "pending"
   | "accepted"
   | "assigned"
+  | "dispatched"
   | "on_scene"
   | "resolved"
   | "expired"
@@ -45,18 +46,38 @@ export interface Emergency {
   message?: string;
   location: EmergencyLocation;
   status: EmergencyStatus;
+
+  // Authority assignment
   authority_id?: string;
+  authority_name?: string;
+
+  // Acceptance
   accepted_by_user?: string;
-  accepted_by_team?: string;
   accepted_at?: string;
-  assigned_to_user?: string;
+
+  // Team assignment
+  assigned_to_team?: string;
+  assigned_to_team_name?: string;
   assigned_by_user?: string;
   assigned_at?: string;
+
+  // Team acceptance/rejection
+  team_accepted_by?: string;
+  team_accepted_at?: string;
+  team_rejected_at?: string;
+  team_rejection_reason?: string;
+
+  // Dispatch and resolution
+  dispatched_at?: string;
   resolved_at?: string;
   resolution_notes?: string;
+
+  // Timestamps
   created_at: string;
   updated_at: string;
   expires_at: string;
+
+  // Event log
   events?: EmergencyEvent[];
 }
 
@@ -82,8 +103,24 @@ export const STATUS_LABELS: Record<EmergencyStatus, string> = {
   pending: "Pending",
   accepted: "Accepted",
   assigned: "Assigned",
+  dispatched: "Dispatched",
   on_scene: "On Scene",
   resolved: "Resolved",
   expired: "Expired",
   cancelled: "Cancelled",
 };
+
+/** Statuses that represent a terminal (final) state */
+export const TERMINAL_STATUSES: EmergencyStatus[] = [
+  "resolved",
+  "expired",
+  "cancelled",
+];
+
+/** Statuses that represent active response */
+export const ACTIVE_STATUSES: EmergencyStatus[] = [
+  "accepted",
+  "assigned",
+  "dispatched",
+  "on_scene",
+];

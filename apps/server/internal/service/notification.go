@@ -141,19 +141,16 @@ func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *mode
 	notifiedCount := 0
 
 	for _, user := range recipients {
-		// Exclude the requester even if they have authority role
 		if excludeSet[user.ID] {
 			log.Debug().Str("user_id", user.ID).Msg("Skipping authority - in exclusion list (requester)")
 			continue
 		}
 
-		// Deduplication
 		if exists, _ := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID); exists {
 			log.Debug().Str("user_id", user.ID).Msg("Authority already notified")
 			continue
 		}
 
-		// Authorities get ALL available channels, regardless of preferences
 		sent := s.sendToUserAllChannels(ctx, user, alert)
 		if sent {
 			notifiedCount++
@@ -161,6 +158,39 @@ func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *mode
 	}
 
 	log.Info().Int("notified", notifiedCount).Int("total", len(recipients)).Str("alert_id", alert.ID).Msg("Authority notification complete")
+	return nil
+}
+
+// NotifyTeamLeads sends alert to team leads of a specific team.
+func (s *NotificationService) NotifyTeamLeads(ctx context.Context, alert *model.Alert, teamLeads []*model.User) error {
+	log := util.GetLogger()
+
+	log.Info().
+		Int("team_leads", len(teamLeads)).
+		Str("alert_id", alert.ID).
+		Msg("Notifying team leads")
+
+	notifiedCount := 0
+	excludeSet := toSet(alert.ExcludeUserIDs)
+
+	for _, user := range teamLeads {
+		if excludeSet[user.ID] {
+			log.Debug().Str("user_id", user.ID).Msg("Skipping team lead - in exclusion list")
+			continue
+		}
+
+		if exists, _ := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID); exists {
+			log.Debug().Str("user_id", user.ID).Msg("Team lead already notified")
+			continue
+		}
+
+		sent := s.sendToUserAllChannels(ctx, user, alert)
+		if sent {
+			notifiedCount++
+		}
+	}
+
+	log.Info().Int("notified", notifiedCount).Int("total", len(teamLeads)).Str("alert_id", alert.ID).Msg("Team lead notification complete")
 	return nil
 }
 

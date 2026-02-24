@@ -6,7 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Loader2, ArrowLeft, Shield, Save, UserCheck, UserX } from "lucide-react";
+import {
+  Building2,
+  Loader2,
+  ArrowLeft,
+  Shield,
+  Save,
+  UserCheck,
+  UserX,
+} from "lucide-react";
 import type { Authority } from "@/types/authority";
 
 export default function AdminAuthorityDetailPage() {
@@ -61,7 +69,9 @@ export default function AdminAuthorityDetailPage() {
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 dark:bg-zinc-800">
           <Building2 className="h-8 w-8 text-gray-400 dark:text-zinc-500" />
         </div>
-        <p className="mt-4 text-sm font-medium text-gray-900 dark:text-zinc-100">Authority not found</p>
+        <p className="mt-4 text-sm font-medium text-gray-900 dark:text-zinc-100">
+          Authority not found
+        </p>
       </div>
     );
   }
@@ -75,7 +85,9 @@ export default function AdminAuthorityDetailPage() {
             Back
           </Button>
         </Link>
-        <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">{authority.name}</h1>
+        <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">
+          {authority.name}
+        </h1>
         <Badge variant={authority.is_active ? "success" : "outline"}>
           {authority.is_active ? "Active" : "Inactive"}
         </Badge>
@@ -116,64 +128,111 @@ export default function AdminAuthorityDetailPage() {
                   <label className="mb-1 block text-sm font-medium">Name</label>
                   <Input
                     value={editForm.name || ""}
-                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, name: e.target.value })
+                    }
                     required
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Description</label>
+                  <label className="mb-1 block text-sm font-medium">
+                    Description
+                  </label>
                   <Input
                     value={editForm.description || ""}
-                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, description: e.target.value })
+                    }
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Response Radius (km)</label>
+                  <label className="mb-1 block text-sm font-medium">
+                    Response Radius (km)
+                  </label>
                   <Input
                     type="number"
                     value={editForm.response_radius_km || 50}
-                    onChange={(e) => setEditForm({ ...editForm, response_radius_km: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        response_radius_km: Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-sm font-medium">Center Lat</label>
+                    <label className="mb-1 block text-sm font-medium">
+                      Center Lat
+                    </label>
                     <Input
                       type="number"
                       step="any"
                       value={editForm.center_latitude || ""}
-                      onChange={(e) => setEditForm({ ...editForm, center_latitude: e.target.value ? Number(e.target.value) : undefined })}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          center_latitude: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        })
+                      }
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium">Center Lon</label>
+                    <label className="mb-1 block text-sm font-medium">
+                      Center Lon
+                    </label>
                     <Input
                       type="number"
                       step="any"
                       value={editForm.center_longitude || ""}
-                      onChange={(e) => setEditForm({ ...editForm, center_longitude: e.target.value ? Number(e.target.value) : undefined })}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          center_longitude: e.target.value
+                            ? Number(e.target.value)
+                            : undefined,
+                        })
+                      }
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Contact Email</label>
+                  <label className="mb-1 block text-sm font-medium">
+                    Contact Email
+                  </label>
                   <Input
                     type="email"
                     value={editForm.contact_email || ""}
-                    onChange={(e) => setEditForm({ ...editForm, contact_email: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        contact_email: e.target.value,
+                      })
+                    }
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Contact Phone</label>
+                  <label className="mb-1 block text-sm font-medium">
+                    Contact Phone
+                  </label>
                   <Input
                     value={editForm.contact_phone || ""}
-                    onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        contact_phone: e.target.value,
+                      })
+                    }
                   />
                 </div>
               </div>
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={updateAuthority.isPending}>
-                  {updateAuthority.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {updateAuthority.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
                   <Save className="mr-2 h-4 w-4" />
                   Save Changes
                 </Button>
@@ -189,15 +248,25 @@ export default function AdminAuthorityDetailPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <p className="text-sm text-gray-500 dark:text-zinc-400">Description</p>
-                <p className="font-medium text-gray-900 dark:text-zinc-100">{authority.description || "—"}</p>
+                <p className="text-sm text-gray-500 dark:text-zinc-400">
+                  Description
+                </p>
+                <p className="font-medium text-gray-900 dark:text-zinc-100">
+                  {authority.description || "—"}
+                </p>
               </div>
               <div>
-                <p className="text-sm text-gray-500 dark:text-zinc-400">Response Radius</p>
-                <p className="font-medium text-gray-900 dark:text-zinc-100">{authority.response_radius_km} km</p>
+                <p className="text-sm text-gray-500 dark:text-zinc-400">
+                  Response Radius
+                </p>
+                <p className="font-medium text-gray-900 dark:text-zinc-100">
+                  {authority.response_radius_km} km
+                </p>
               </div>
               <div>
-                <p className="text-sm text-gray-500 dark:text-zinc-400">Center Location</p>
+                <p className="text-sm text-gray-500 dark:text-zinc-400">
+                  Center Location
+                </p>
                 <p className="font-medium text-gray-900 dark:text-zinc-100">
                   {authority.center_latitude && authority.center_longitude
                     ? `${authority.center_latitude.toFixed(4)}, ${authority.center_longitude.toFixed(4)}`
@@ -205,8 +274,12 @@ export default function AdminAuthorityDetailPage() {
                 </p>
               </div>
               <div>
-                <p className="text-sm text-gray-500 dark:text-zinc-400">Contact</p>
-                <p className="font-medium text-gray-900 dark:text-zinc-100">{authority.contact_email || authority.contact_phone || "—"}</p>
+                <p className="text-sm text-gray-500 dark:text-zinc-400">
+                  Contact
+                </p>
+                <p className="font-medium text-gray-900 dark:text-zinc-100">
+                  {authority.contact_email || authority.contact_phone || "—"}
+                </p>
               </div>
             </div>
           )}
@@ -224,22 +297,28 @@ export default function AdminAuthorityDetailPage() {
         <CardContent>
           {authority.admin_user_id ? (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
-                  <UserCheck className="h-5 w-5 text-success-600" />
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-zinc-100">Admin Assigned</p>
-                    <p className="text-sm text-gray-500 dark:text-zinc-400">User ID: {authority.admin_user_id}</p>
+                  <UserCheck className="h-5 w-5 shrink-0 text-success-600" />
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 dark:text-zinc-100">
+                      Admin Assigned
+                    </p>
+                    <p className="text-sm text-gray-500 dark:text-zinc-400 break-all">
+                      User ID: {authority.admin_user_id}
+                    </p>
                   </div>
                 </div>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-alert-600 hover:bg-alert-50"
+                  className="w-full sm:w-auto text-alert-600 hover:bg-alert-50"
                   onClick={() => removeAdmin.mutate()}
                   disabled={removeAdmin.isPending}
                 >
-                  {removeAdmin.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {removeAdmin.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
                   <UserX className="mr-2 h-4 w-4" />
                   Remove Admin
                 </Button>
@@ -259,8 +338,13 @@ export default function AdminAuthorityDetailPage() {
                     onChange={(e) => setAdminUserId(e.target.value)}
                     className="flex-1"
                   />
-                  <Button type="submit" disabled={assignAdmin.isPending || !adminUserId}>
-                    {assignAdmin.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  <Button
+                    type="submit"
+                    disabled={assignAdmin.isPending || !adminUserId}
+                  >
+                    {assignAdmin.isPending && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
                     Assign
                   </Button>
                 </form>
@@ -268,7 +352,9 @@ export default function AdminAuthorityDetailPage() {
             </div>
           ) : (
             <div className="space-y-4">
-              <p className="text-sm text-gray-500 dark:text-zinc-400">No admin assigned to this authority</p>
+              <p className="text-sm text-gray-500 dark:text-zinc-400">
+                No admin assigned to this authority
+              </p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -282,8 +368,13 @@ export default function AdminAuthorityDetailPage() {
                   onChange={(e) => setAdminUserId(e.target.value)}
                   className="flex-1"
                 />
-                <Button type="submit" disabled={assignAdmin.isPending || !adminUserId}>
-                  {assignAdmin.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <Button
+                  type="submit"
+                  disabled={assignAdmin.isPending || !adminUserId}
+                >
+                  {assignAdmin.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
                   Assign Admin
                 </Button>
               </form>

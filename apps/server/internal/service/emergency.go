@@ -13,11 +13,12 @@ import (
 )
 
 type EmergencyService struct {
-	dbClient      *client.DatabaseClient
-	emergencyRepo *repository.EmergencyRepository
-	teamRepo      *repository.TeamRepository
-	authorityRepo *repository.AuthorityRepository
-	alertService  *AlertService
+	dbClient            *client.DatabaseClient
+	emergencyRepo       *repository.EmergencyRepository
+	teamRepo            *repository.TeamRepository
+	authorityRepo       *repository.AuthorityRepository
+	alertService        *AlertService
+	notificationService *NotificationService
 }
 
 func NewEmergencyService(
@@ -26,13 +27,15 @@ func NewEmergencyService(
 	teamRepo *repository.TeamRepository,
 	authorityRepo *repository.AuthorityRepository,
 	alertService *AlertService,
+	notificationService *NotificationService,
 ) *EmergencyService {
 	return &EmergencyService{
-		dbClient:      dbClient,
-		emergencyRepo: emergencyRepo,
-		teamRepo:      teamRepo,
-		authorityRepo: authorityRepo,
-		alertService:  alertService,
+		dbClient:            dbClient,
+		emergencyRepo:       emergencyRepo,
+		teamRepo:            teamRepo,
+		authorityRepo:       authorityRepo,
+		alertService:        alertService,
+		notificationService: notificationService,
 	}
 }
 
@@ -91,6 +94,7 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		WithEvent(model.AlertEventEmergency).
 		WithSeverity(model.AlertSeverityCritical).
 		WithSource(source).
+		WithSourceType(model.AlertSourceTypeUser).
 		WithMessage("Emergency Requested: "+emergencyType.String()).
 		WithLocation(location.Latitude, location.Longitude).
 		WithMetadata("emergency_id", emergency.ID).
@@ -291,6 +295,7 @@ func (s *EmergencyService) CancelAuthorityAcceptance(ctx context.Context, emerge
 
 // AssignEmergencyToTeam assigns an entire team to an emergency (not just one user).
 // All team members will be able to see the emergency, but only leads can act on it.
+// Team leads are notified about the assignment for their acceptance.
 func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyID, teamID, assignerID string) error {
 	log := util.GetLogger()
 
@@ -302,7 +307,6 @@ func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyI
 		return fmt.Errorf("emergency must be accepted before assigning (current: %s)", emergency.Status)
 	}
 
-	// Get all team members
 	members, err := s.teamRepo.FindMembers(ctx, teamID)
 	if err != nil {
 		return fmt.Errorf("failed to get team members: %w", err)
@@ -311,7 +315,6 @@ func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyI
 		return fmt.Errorf("team has no members")
 	}
 
-	// Get team details for logging
 	team, err := s.teamRepo.FindByID(ctx, teamID)
 	if err != nil {
 		return fmt.Errorf("failed to get team: %w", err)
@@ -319,25 +322,11 @@ func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyI
 
 	oldStatus := string(emergency.Status)
 
-	// Assign the first team member as the primary assignee (for backward compatibility)
-	// but the important part is that the team is now responsible
-	primaryAssignee := members[0].UserID
-	if err := s.emergencyRepo.AssignEmergency(ctx, emergencyID, primaryAssignee, assignerID); err != nil {
+	if err := s.emergencyRepo.AssignEmergency(ctx, emergencyID, teamID, assignerID); err != nil {
 		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to assign emergency")
 		return err
 	}
 
-	// CRITICAL: Set accepted_by_team so team members can see this emergency
-	// This is what FindByUserTeams uses to filter emergencies for team members
-	if err := s.emergencyRepo.AssignEmergencyToTeam(ctx, emergencyID, teamID); err != nil {
-		log.Error().Err(err).
-			Str("emergency_id", emergencyID).
-			Str("team_id", teamID).
-			Msg("[SERVICE DEBUG] Failed to set accepted_by_team")
-		return err
-	}
-
-	// Log the team assignment with all member IDs
 	memberIDs := make([]string, len(members))
 	for i, m := range members {
 		memberIDs[i] = m.UserID
@@ -354,6 +343,65 @@ func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyI
 	updated, _ := s.emergencyRepo.FindByIDWithNames(ctx, emergencyID)
 	if updated != nil {
 		s.syncToFirebase(ctx, updated, "set")
+	}
+
+	if s.notificationService != nil {
+		teamLeads, err := s.teamRepo.FindAdminsByTeam(ctx, teamID)
+		if err != nil {
+			log.Error().Err(err).Str("team_id", teamID).Msg("Failed to find team leads for notification")
+		} else if len(teamLeads) > 0 {
+			// Build a brand-new alert record for this team-assignment event.
+			// We must NOT reuse emergency.AlertID here: the original emergency alert was
+			// already broadcast to authorities and nearby users, so their notification rows
+			// already exist for that alert_id. Reusing it causes HasNotification to return
+			// true for those users (including team leads who are also authorities), which
+			// silently skips them despite this being a completely different notification event.
+			// source must be a valid UUID (alerts.source is UUID NOT NULL).
+			// We use the emergencyID as the logical owner; source_type='system' marks
+			// this as a system-generated event rather than a device or user alert.
+			alertBuilder := NewAlertBuilder().
+				WithEvent(model.AlertEventEmergency).
+				WithSeverity(model.AlertSeverityCritical).
+				WithSource(emergencyID).
+				WithSourceType(model.AlertSourceTypeSystem).
+				WithMessage(fmt.Sprintf("Emergency assigned to your team (%s) - Type: %s", team.Name, emergency.EmergencyType)).
+				WithMetadata("emergency_id", emergencyID).
+				WithMetadata("team_id", teamID).
+				WithMetadata("team_name", team.Name)
+
+			if emergency.AlertID != nil {
+				alertBuilder = alertBuilder.WithMetadata("original_alert_id", *emergency.AlertID)
+			}
+
+			if emergency.Location != nil {
+				alertBuilder = alertBuilder.WithLocation(emergency.Location.Latitude, emergency.Location.Longitude)
+			}
+
+			teamAlert := alertBuilder.Build()
+
+			// Persist with a fresh ID so deduplication is scoped to this assignment event only.
+			alertID, err := s.alertService.CreateAlertRecord(ctx, teamAlert)
+			if err != nil {
+				log.Error().Err(err).
+					Str("emergency_id", emergencyID).
+					Str("team_id", teamID).
+					Msg("Failed to create team-assignment alert record; falling back to direct notify")
+				// Fallback: construct a transient alert with a unique source string so the
+				// deduplication key (alert_id="") at least won't match any real record.
+				teamAlert.ID = ""
+			} else {
+				teamAlert.ID = *alertID
+			}
+
+			log.Info().
+				Str("team_alert_id", teamAlert.ID).
+				Str("emergency_id", emergencyID).
+				Str("team_id", teamID).
+				Int("team_leads", len(teamLeads)).
+				Msg("Notifying team leads about assignment with fresh alert record")
+
+			s.notificationService.NotifyTeamLeads(ctx, teamAlert, teamLeads)
+		}
 	}
 
 	log.Info().
@@ -377,6 +425,7 @@ func (s *EmergencyService) UpdateStatus(ctx context.Context, emergencyID, actorI
 	}
 
 	oldStatus := string(emergency.Status)
+
 	if err := s.emergencyRepo.UpdateEmergencyLifecycle(ctx, emergencyID, newStatus); err != nil {
 		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to update lifecycle status")
 		return err
@@ -413,7 +462,6 @@ func (s *EmergencyService) ResolveEmergency(ctx context.Context, emergencyID, ac
 	s.logEvent(ctx, emergencyID, &actorID, "resolved", &oldStatus, strPtr("resolved"),
 		map[string]any{"resolution_notes": notes})
 
-	// Clean up Firebase
 	if s.dbClient != nil {
 		path := fmt.Sprintf("emergencies/%s", emergencyID)
 		if err := s.dbClient.Remove(ctx, path); err != nil {
@@ -422,6 +470,95 @@ func (s *EmergencyService) ResolveEmergency(ctx context.Context, emergencyID, ac
 	}
 
 	log.Info().Str("emergency_id", emergencyID).Msg("Emergency resolved")
+	return nil
+}
+
+// AcceptByTeam allows a team member to accept an assigned emergency.
+// Only team leads can accept. The emergency must be in 'assigned' state.
+func (s *EmergencyService) AcceptByTeam(ctx context.Context, emergencyID, userID string) error {
+	log := util.GetLogger()
+
+	emergency, err := s.emergencyRepo.FindByID(ctx, emergencyID)
+	if err != nil {
+		return fmt.Errorf("emergency not found: %w", err)
+	}
+	if emergency.Status != model.EmergencyStatusAssigned {
+		return fmt.Errorf("emergency is not in assigned state (current: %s)", emergency.Status)
+	}
+	if emergency.AssignedToTeam == nil {
+		return fmt.Errorf("emergency is not assigned to any team")
+	}
+
+	isLead, err := s.teamRepo.IsUserTeamLead(ctx, *emergency.AssignedToTeam, userID)
+	if err != nil {
+		return fmt.Errorf("failed to verify team membership: %w", err)
+	}
+	if !isLead {
+		return fmt.Errorf("only team leads can accept emergencies")
+	}
+
+	if emergency.TeamAcceptedAt != nil {
+		return fmt.Errorf("emergency already accepted by team")
+	}
+
+	if err := s.emergencyRepo.AcceptByTeam(ctx, emergencyID, userID); err != nil {
+		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to accept emergency by team")
+		return err
+	}
+
+	oldStatus := string(emergency.Status)
+	s.logEvent(ctx, emergencyID, &userID, "team_accepted", &oldStatus, strPtr("dispatched"), nil)
+
+	updated, _ := s.emergencyRepo.FindByIDWithNames(ctx, emergencyID)
+	if updated != nil {
+		s.syncToFirebase(ctx, updated, "set")
+	}
+
+	log.Info().Str("emergency_id", emergencyID).Str("accepted_by", userID).Msg("Emergency accepted by team")
+	return nil
+}
+
+// RejectByTeam allows a team member to reject an assigned emergency.
+// Only team leads can reject. The emergency must be in 'assigned' state.
+func (s *EmergencyService) RejectByTeam(ctx context.Context, emergencyID, userID, reason string) error {
+	log := util.GetLogger()
+
+	emergency, err := s.emergencyRepo.FindByID(ctx, emergencyID)
+	if err != nil {
+		return fmt.Errorf("emergency not found: %w", err)
+	}
+	if emergency.Status != model.EmergencyStatusAssigned {
+		return fmt.Errorf("emergency is not in assigned state (current: %s)", emergency.Status)
+	}
+	if emergency.AssignedToTeam == nil {
+		return fmt.Errorf("emergency is not assigned to any team")
+	}
+
+	isLead, err := s.teamRepo.IsUserTeamLead(ctx, *emergency.AssignedToTeam, userID)
+	if err != nil {
+		return fmt.Errorf("failed to verify team membership: %w", err)
+	}
+	if !isLead {
+		return fmt.Errorf("only team leads can reject emergencies")
+	}
+
+	if emergency.TeamAcceptedAt != nil {
+		return fmt.Errorf("emergency already accepted by team, cannot reject")
+	}
+
+	if err := s.emergencyRepo.RejectByTeam(ctx, emergencyID, userID, reason); err != nil {
+		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to reject emergency by team")
+		return err
+	}
+
+	s.logEvent(ctx, emergencyID, &userID, "team_rejected", nil, nil, map[string]any{"reason": reason})
+
+	updated, _ := s.emergencyRepo.FindByIDWithNames(ctx, emergencyID)
+	if updated != nil {
+		s.syncToFirebase(ctx, updated, "set")
+	}
+
+	log.Info().Str("emergency_id", emergencyID).Str("rejected_by", userID).Str("reason", reason).Msg("Emergency rejected by team")
 	return nil
 }
 
@@ -587,12 +724,12 @@ func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model
 
 	// Member authority can only view if their team is assigned
 	if user.Role == model.UserRoleMemberAuthority {
-		if emergency.AcceptedByTeam == nil || *emergency.AcceptedByTeam == "" {
+		if emergency.AssignedToTeam == nil || *emergency.AssignedToTeam == "" {
 			return false
 		}
 
 		// Check if user belongs to the assigned team
-		role, err := s.teamRepo.GetTeamMemberRole(ctx, *emergency.AcceptedByTeam, user.ID)
+		role, err := s.teamRepo.GetTeamMemberRole(ctx, *emergency.AssignedToTeam, user.ID)
 		if err != nil {
 			return false
 		}
@@ -613,11 +750,11 @@ func (s *EmergencyService) CanUserActOnEmergency(ctx context.Context, user *mode
 
 	// Member authority can only act if they are lead/admin of the assigned team
 	if user.Role == model.UserRoleMemberAuthority {
-		if emergency.AcceptedByTeam == nil || *emergency.AcceptedByTeam == "" {
+		if emergency.AssignedToTeam == nil || *emergency.AssignedToTeam == "" {
 			return false
 		}
 
-		isLead, err := s.teamRepo.IsUserTeamLead(ctx, *emergency.AcceptedByTeam, user.ID)
+		isLead, err := s.teamRepo.IsUserTeamLead(ctx, *emergency.AssignedToTeam, user.ID)
 		if err != nil {
 			return false
 		}

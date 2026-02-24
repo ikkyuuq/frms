@@ -1,4 +1,9 @@
-import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
+import {
+  forwardRef,
+  useEffect,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 
@@ -14,10 +19,10 @@ interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
 }
 
 const widthMap = {
-  sm: "w-72",
-  md: "w-80",
-  lg: "w-96",
-  xl: "w-[28rem]",
+  sm: "sm:w-72",
+  md: "sm:w-80",
+  lg: "sm:w-96",
+  xl: "sm:w-[28rem]",
 };
 
 const Panel = forwardRef<HTMLDivElement, PanelProps>(
@@ -37,24 +42,49 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
     },
     ref,
   ) => {
+    // Lock body scroll on mobile when panel is open and floating
+    useEffect(() => {
+      if (!floating) return;
+      const mql = window.matchMedia("(max-width: 639px)");
+      if (mql.matches) {
+        document.body.style.overflow = "hidden";
+        return () => {
+          document.body.style.overflow = "";
+        };
+      }
+    }, [floating]);
+
     return (
       <div
         ref={ref}
         className={cn(
-          "flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900",
+          "flex flex-col overflow-hidden border-gray-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900",
+          // Mobile: bottom sheet that fills width
+          // Desktop: floating side panel with fixed width
           widthMap[width],
           floating
-            ? position === "left"
-              ? "absolute left-4 top-4 z-10 max-h-[calc(100vh-6rem)]"
-              : "absolute right-4 top-4 z-10 max-h-[calc(100vh-6rem)]"
-            : "h-full",
+            ? cn(
+                // Mobile: bottom sheet
+                "fixed inset-x-0 bottom-0 z-20 max-h-[70dvh] w-full rounded-t-2xl border-t sm:relative sm:inset-auto sm:rounded-xl sm:border",
+                // Desktop: absolute positioned panel
+                position === "left"
+                  ? "sm:absolute sm:left-4 sm:top-4 sm:z-10 sm:max-h-[calc(100vh-6rem)]"
+                  : "sm:absolute sm:right-4 sm:top-4 sm:z-10 sm:max-h-[calc(100vh-6rem)]",
+              )
+            : "h-full rounded-xl border",
           className,
         )}
         {...props}
       >
+        {/* Mobile drag indicator */}
+        {floating && (
+          <div className="flex justify-center pt-2 sm:hidden">
+            <div className="h-1 w-8 rounded-full bg-gray-300 dark:bg-zinc-600" />
+          </div>
+        )}
         {/* Header */}
         {(title || onClose || headerActions) && (
-          <div className="flex items-start justify-between gap-2 border-b border-gray-100 p-4 dark:border-zinc-800">
+          <div className="flex items-start justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-zinc-800 sm:p-4">
             <div className="min-w-0 flex-1">
               {title && (
                 <h3 className="truncate text-sm font-semibold text-gray-900 dark:text-zinc-100">
@@ -62,15 +92,17 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
                 </h3>
               )}
               {subtitle && (
-                <p className="mt-0.5 text-xs text-gray-500 dark:text-zinc-400">{subtitle}</p>
+                <p className="mt-0.5 truncate text-xs text-gray-500 dark:text-zinc-400">
+                  {subtitle}
+                </p>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {headerActions}
               {onClose && (
                 <button
                   onClick={onClose}
-                  className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                  className="rounded-md p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
                   aria-label="Close panel"
                 >
                   <X className="h-4 w-4" />
@@ -81,7 +113,7 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
         )}
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4">
           {loading ? (
             <div className="flex items-center justify-center py-8">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" />
@@ -96,7 +128,10 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
 );
 Panel.displayName = "Panel";
 
-interface PanelSectionProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+interface PanelSectionProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "title"
+> {
   title?: ReactNode;
   icon?: ReactNode;
   collapsible?: boolean;
@@ -108,7 +143,10 @@ const PanelSection = forwardRef<HTMLDivElement, PanelSectionProps>(
     return (
       <div
         ref={ref}
-        className={cn("space-y-3 border-b border-gray-100 pb-4 last:border-0 dark:border-zinc-800", className)}
+        className={cn(
+          "space-y-2 border-b border-gray-100 pb-3 last:border-0 dark:border-zinc-800 sm:space-y-3 sm:pb-4",
+          className,
+        )}
         {...props}
       >
         {title && (
@@ -136,16 +174,20 @@ interface PanelStatProps {
 
 function PanelStat({ label, value, icon, trend, trendValue }: PanelStatProps) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3">
       {icon && (
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-zinc-800">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-zinc-800 sm:h-8 sm:w-8">
           {icon}
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-gray-500 dark:text-zinc-400">{label}</p>
+        <p className="text-[11px] text-gray-500 dark:text-zinc-400 sm:text-xs">
+          {label}
+        </p>
         <div className="flex items-center gap-2">
-          <p className="font-medium text-gray-900 dark:text-zinc-100">{value}</p>
+          <p className="text-sm font-medium text-gray-900 dark:text-zinc-100 sm:text-base">
+            {value}
+          </p>
           {trend && trendValue && (
             <span
               className={cn(
@@ -183,7 +225,12 @@ const alertVariants = {
     "bg-alert-50 border-alert-200 text-alert-800 dark:bg-alert-900/20 dark:border-alert-800 dark:text-alert-300",
 };
 
-function PanelAlert({ variant = "info", title, children, icon }: PanelAlertProps) {
+function PanelAlert({
+  variant = "info",
+  title,
+  children,
+  icon,
+}: PanelAlertProps) {
   return (
     <div className={cn("rounded-lg border p-3", alertVariants[variant])}>
       <div className="flex items-start gap-2">

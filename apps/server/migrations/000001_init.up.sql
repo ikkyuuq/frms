@@ -1,9 +1,3 @@
--- ===============================================
--- FMS Server Single Migration
--- Users, Authorities, Teams, Devices, Alerts, Notifications, Emergencies
--- Authority has response_radius_km, teams do not - authority decides assignments
--- ===============================================
-
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "postgis";
 
@@ -295,7 +289,7 @@ INSERT INTO permissions (role, resource, action) VALUES
     ('user', 'alert', 'read'),
     ('user', 'device', 'read'),
     ('user', 'notification', 'read'),
-    
+
     -- Team members (member_authority) can only respond to emergencies ASSIGNED by admin
     -- They CANNOT accept or self-select - admin controls all assignments
     ('member_authority', 'emergency', 'create'),
@@ -304,7 +298,7 @@ INSERT INTO permissions (role, resource, action) VALUES
     ('member_authority', 'alert', 'read'),
     ('member_authority', 'device', 'read'),
     ('member_authority', 'notification', 'read'),
-    
+
     -- Admin authority controls the entire emergency workflow
     ('admin_authority', 'emergency', 'create'),
     ('admin_authority', 'emergency', 'read'),

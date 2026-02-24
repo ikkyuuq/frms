@@ -1,319 +1,571 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fms/core/navigation/navigation.dart';
+
 import 'package:fms/core/router/router_provider.dart';
-import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/auth/auth.dart';
 import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
-import 'package:fms/features/emergency/widgets/admin_emergency_management_sheet.dart';
-import 'package:fms/features/emergency/widgets/team_assigned_emergency_sheet.dart';
+import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/mapview/map_focus_provider.dart';
 import 'package:fms/features/notifications/notifications.dart';
-import 'package:fms/presentation/widgets/app_card.dart';
 import 'package:go_router/go_router.dart';
 
-class NotificationsScreen extends ConsumerStatefulWidget {
+class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() =>
-      _NotificationsScreenState();
-}
-
-class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
-    final backendUser = ref.watch(currentBackendUserProvider);
-
-    // Check if user is authority (member_authority or admin_authority)
-    final isAuthority = backendUser?.isAuthority ?? false;
 
     return Scaffold(
-      body: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [
-            // App Bar
-            SliverAppBar(
-              floating: true,
-              pinned: true,
-              backgroundColor: isDark ? scheme.surface : Colors.white,
-              surfaceTintColor: Colors.transparent,
-              title: Row(
+      backgroundColor: scheme.surface,
+      body: RefreshIndicator(
+        color: scheme.primary,
+        backgroundColor: scheme.surfaceContainerHighest,
+        onRefresh: () async {
+          ref
+            ..invalidate(notificationProvider)
+            ..invalidate(teamEmergencyInboxProvider);
+        },
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            _buildModernAppBar(context, ref, scheme, isDark),
+            _buildPriorityTasksSection(context, ref, scheme),
+            _buildNotificationsHeader(context, scheme),
+            _buildNotificationsList(context, ref, scheme),
+            const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  SliverAppBar _buildModernAppBar(
+    BuildContext context,
+    WidgetRef ref,
+    ColorScheme scheme,
+    bool isDark,
+  ) {
+    return SliverAppBar(
+      expandedHeight: 140,
+      pinned: true,
+      stretch: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      automaticallyImplyLeading: false,
+      flexibleSpace: ClipRRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: FlexibleSpaceBar(
+            titlePadding: const EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: 16,
+            ),
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  'Inbox',
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+            background: Container(
+              color: scheme.surface.withValues(alpha: 0.7),
+              padding: const EdgeInsets.only(top: 48, left: 16, right: 16),
+              alignment: Alignment.topLeft,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
                     onPressed: () => context.go(AppRoutes.home),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isAuthority ? 'Inbox' : 'Notifications',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? scheme.onSurface : Colors.black87,
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      padding: const EdgeInsets.all(12),
+                    ),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: scheme.onSurface,
                     ),
                   ),
-                ],
-              ),
-              actions: [
-                // Only show "Mark all read" in notifications tab
-                if (!isAuthority || _tabController.index == 0)
-                  TextButton(
+                  IconButton(
                     onPressed: () {
                       ref.read(notificationProvider.notifier).markAllAsRead();
                     },
-                    child: Text(
-                      'Mark all read',
-                      style: TextStyle(color: scheme.primary),
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.primaryContainer,
+                      padding: const EdgeInsets.all(12),
                     ),
+                    icon: Icon(
+                      Icons.done_all_rounded,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                    tooltip: 'Mark all as read',
                   ),
-              ],
-              bottom: isAuthority
-                  ? PreferredSize(
-                      preferredSize: const Size.fromHeight(48),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        child: TabBar(
-                          controller: _tabController,
-                          indicator: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          labelColor: scheme.onPrimary,
-                          unselectedLabelColor: scheme.onSurface.withValues(
-                            alpha: 0.6,
-                          ),
-                          labelStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          unselectedLabelStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          tabs: const [
-                            Tab(
-                              icon: Icon(
-                                Icons.notifications_outlined,
-                                size: 18,
-                              ),
-                              text: 'Notifications',
-                              iconMargin: EdgeInsets.only(bottom: 2),
-                            ),
-                            Tab(
-                              icon: Icon(Icons.emergency_outlined, size: 18),
-                              text: 'Emergency Tasks',
-                              iconMargin: EdgeInsets.only(bottom: 2),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-          ];
-        },
-        body: isAuthority
-            ? TabBarView(
-                controller: _tabController,
-                children: [
-                  // Tab 1: Notifications
-                  _buildNotificationsTab(ref),
-                  // Tab 2: Emergency Tasks
-                  _buildEmergencyTasksTab(ref, scheme),
                 ],
-              )
-            : _buildNotificationsTab(ref),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildNotificationsTab(WidgetRef ref) {
+  Widget _buildPriorityTasksSection(
+    BuildContext context,
+    WidgetRef ref,
+    ColorScheme scheme,
+  ) {
+    final emergenciesAsync = ref.watch(teamEmergencyInboxProvider);
+    final backendUser = ref.watch(currentBackendUserProvider);
+    final isAdmin = backendUser?.isAdmin ?? false;
+
+    return emergenciesAsync.when(
+      data: (emergencies) {
+        final active = emergencies.where((e) {
+          if (e.isTerminal || e.status == EmergencyStatus.resolved) {
+            return false;
+          }
+          if (!isAdmin && e.assignedToTeam == null) {
+            return false;
+          }
+          return true;
+        }).toList();
+
+        if (active.isEmpty) {
+          return const SliverToBoxAdapter(child: SizedBox.shrink());
+        }
+
+        return SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: Colors.redAccent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Action Required',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 220,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: active.length,
+                  itemBuilder: (ctx, i) =>
+                      _EmergencyModernCard(emergency: active[i]),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      loading: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+      error: (_, __) => const SliverToBoxAdapter(child: SizedBox.shrink()),
+    );
+  }
+
+  Widget _buildNotificationsHeader(BuildContext context, ColorScheme scheme) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 8),
+        child: Text(
+          'Recent Updates',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationsList(
+    BuildContext context,
+    WidgetRef ref,
+    ColorScheme scheme,
+  ) {
     final notificationState = ref.watch(notificationProvider);
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        await ref.read(notificationProvider.notifier).refresh();
-      },
-      child: notificationState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => _ErrorState(
+    return notificationState.when(
+      loading: () => const SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => SliverFillRemaining(
+        child: _ErrorState(
           message: error.toString(),
           onRetry: () => ref.read(notificationProvider.notifier).refresh(),
         ),
-        data: (state) {
-          final notifications = state.notifications;
+      ),
+      data: (state) {
+        final notifications = state.notifications;
 
-          if (notifications.isEmpty) {
-            return const _EmptyState(
-              icon: Icons.notifications_off_outlined,
-              title: 'No notifications',
-              subtitle: 'You\'re all caught up!',
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: notifications.length,
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _NotificationCard(
-                item: notifications[index],
-                onTap: () =>
-                    _handleNotificationTap(context, ref, notifications[index]),
-              ),
+        if (notifications.isEmpty) {
+          return const SliverFillRemaining(
+            hasScrollBody: false,
+            child: _EmptyState(
+              icon: Icons.done_all_rounded,
+              title: 'All caught up',
+              subtitle: 'You have no new notifications.',
             ),
           );
-        },
-      ),
-    );
-  }
+        }
 
-  Widget _buildEmergencyTasksTab(WidgetRef ref, ColorScheme scheme) {
-    final backendUser = ref.watch(currentBackendUserProvider);
-    final isAdmin = backendUser?.isAdmin ?? false;
-    final teamEmergenciesAsync = ref.watch(teamEmergencyInboxProvider);
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(teamEmergencyInboxProvider);
+        return SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) =>
+                _NotificationModernTile(item: notifications[index]),
+            childCount: notifications.length,
+          ),
+        );
       },
-      child: teamEmergenciesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => _ErrorState(
-          message: error.toString(),
-          onRetry: () => ref.invalidate(teamEmergencyInboxProvider),
-        ),
-        data: (emergencies) {
-          // Filter emergencies based on user role
-          List<Emergency> activeEmergencies;
+    );
+  }
+}
 
-          if (isAdmin) {
-            // Admin authority: show all active emergencies they can manage
-            // (pending, accepted, assigned, dispatched - not terminal)
-            activeEmergencies = emergencies
-                .where(
-                  (e) => !e.isTerminal && e.status != EmergencyStatus.resolved,
-                )
-                .toList();
-          } else {
-            // Team member: show only emergencies assigned to their teams
-            activeEmergencies = emergencies
-                .where(
-                  (e) =>
-                      !e.isTerminal &&
-                      e.status != EmergencyStatus.resolved &&
-                      e.acceptedByTeam != null,
-                )
-                .toList();
-          }
+// --- Modern Emergency Task Card ---
+class _EmergencyModernCard extends ConsumerWidget {
+  final Emergency emergency;
 
-          if (activeEmergencies.isEmpty) {
-            return _EmptyState(
-              icon: Icons.inbox_outlined,
-              title: 'No emergency tasks',
-              subtitle: isAdmin
-                  ? 'No pending or active emergencies in your area'
-                  : 'No emergencies currently assigned to your teams',
-            );
-          }
+  const _EmergencyModernCard({required this.emergency});
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: activeEmergencies.length,
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _EmergencyTaskCard(
-                emergency: activeEmergencies[index],
-                onTap: () => _showEmergencyDetail(
-                  context,
-                  ref,
-                  activeEmergencies[index],
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final statusColor = emergencyStatusColor(emergency.status);
+    final timeAgo = formatTimeAgo(emergency.createdAt);
+    final assignedTeam =
+        emergency.assignedToTeamName ?? emergency.assignedToTeam;
+
+    return GestureDetector(
+      onTap: () {
+        // Navigate to map and focus on the emergency location
+        if (emergency.location != null) {
+          ref
+              .read(mapFocusLocationProvider.notifier)
+              .setLocation(
+                MapFocusLocation(
+                  latitude: emergency.location!.latitude,
+                  longitude: emergency.location!.longitude,
+                  label: emergency.emergencyType.displayLabel,
                 ),
-              ),
+              );
+        }
+        context.go(AppRoutes.mapview);
+      },
+      child: Container(
+        width: 300,
+        margin: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [statusColor, statusColor.withValues(alpha: 0.7)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: [
+            BoxShadow(
+              color: statusColor.withValues(alpha: 0.3),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
             ),
-          );
-        },
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(
+                    emergencyTypeIcon(emergency.emergencyType),
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    emergency.status.displayLabel.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.5,
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              emergency.emergencyType.displayLabel,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                letterSpacing: -0.5,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(
+                  Icons.people_alt_rounded,
+                  color: Colors.white70,
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${emergency.numberOfPeople} people • $timeAgo',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            if (assignedTeam != null && assignedTeam.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.shield_rounded,
+                    color: Colors.white70,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      assignedTeam,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
+}
 
-  void _showEmergencyDetail(
-    BuildContext context,
-    WidgetRef ref,
-    Emergency emergency,
-  ) {
-    final backendUser = ref.read(currentBackendUserProvider);
-    final isAdmin = backendUser?.isAdmin ?? false;
+// --- Compact Notification Tile ---
+class _NotificationModernTile extends ConsumerWidget {
+  final NotificationItem item;
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        // Admin authority users get the full management sheet
-        // Team members get the team detail sheet
-        if (isAdmin) {
-          return AdminEmergencyManagementSheet(emergency: emergency);
-        } else {
-          return TeamAssignedEmergencySheet(emergency: emergency);
+  const _NotificationModernTile({required this.item});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (icon, color) = _getIconAndColor(scheme);
+    final hasLocation = item.alert?.location != null;
+
+    return GestureDetector(
+      onTap: () {
+        if (!item.isRead) {
+          ref.read(notificationProvider.notifier).markAsRead(item.id);
+        }
+        final alert = item.alert;
+        if (alert?.location != null) {
+          ref
+              .read(mapFocusLocationProvider.notifier)
+              .setLocation(
+                MapFocusLocation(
+                  latitude: alert!.location!.latitude,
+                  longitude: alert.location!.longitude,
+                  label: alert.message,
+                ),
+              );
+          context.go(AppRoutes.mapview);
         }
       },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: item.isRead
+              ? Colors.transparent
+              : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            // Severity dot + icon
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: item.isRead ? 0.08 : 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                icon,
+                color: item.isRead
+                    ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
+                    : color,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Content
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Title row: title + time
+                  Row(
+                    children: [
+                      if (!item.isRead)
+                        Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          _getTitle(),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: item.isRead
+                                ? FontWeight.w500
+                                : FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _formatTime(item.createdAt),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  // Body — single line
+                  Text(
+                    _getBody(),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            // Trailing: map chevron if has location
+            if (hasLocation)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  void _handleNotificationTap(
-    BuildContext context,
-    WidgetRef ref,
-    NotificationItem notification,
-  ) {
-    // Mark as read
-    if (!notification.isRead) {
-      ref.read(notificationProvider.notifier).markAsRead(notification.id);
-    }
+  (IconData, Color) _getIconAndColor(ColorScheme scheme) {
+    final severity = item.alert?.severity.toLowerCase() ?? 'info';
+    return switch (severity) {
+      'critical' || 'danger' => (Icons.error_rounded, const Color(0xFFFF5252)),
+      'warning' => (Icons.warning_rounded, const Color(0xFFFFB74D)),
+      'success' ||
+      'resolved' => (Icons.check_circle_rounded, const Color(0xFF69F0AE)),
+      _ => (Icons.notifications_rounded, scheme.primary),
+    };
+  }
 
-    // If notification has alert with location, navigate to map
-    final alert = notification.alert;
-    if (alert?.location != null) {
-      // Set the focus location for the map
-      ref
-          .read(mapFocusLocationProvider.notifier)
-          .setLocation(
-            MapFocusLocation(
-              latitude: alert!.location!.latitude,
-              longitude: alert.location!.longitude,
-              label: alert.message,
-            ),
-          );
+  String _getTitle() {
+    final alert = item.alert;
+    if (alert != null) return alert.event;
+    return 'System Update';
+  }
 
-      // Navigate to mapview
-      context.go(AppRoutes.mapview);
-    }
+  String _getBody() {
+    final alert = item.alert;
+    if (alert != null) return alert.message;
+    return 'You have a new system notification.';
+  }
+
+  String _formatTime(DateTime time) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 1) return 'now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+    if (diff.inHours < 24) return '${diff.inHours}h';
+    if (diff.inDays < 7) return '${diff.inDays}d';
+    return '${diff.inDays ~/ 7}w';
   }
 }
 
@@ -337,20 +589,33 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 64, color: scheme.onSurface.withValues(alpha: 0.3)),
-          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: 48,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          const SizedBox(height: 24),
           Text(
             title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.5),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: scheme.onSurface,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             subtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.4),
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -371,359 +636,61 @@ class _ErrorState extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 64,
-              color: scheme.error.withValues(alpha: 0.7),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Failed to load',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.cloud_off_rounded,
+                size: 48,
+                color: scheme.onErrorContainer,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 24),
+            Text(
+              'Connection Error',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.5),
+                color: scheme.onSurfaceVariant,
+                height: 1.5,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 32),
             FilledButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 16,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text(
+                'Try Again',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
       ),
     );
-  }
-}
-
-// --- Notification Card ---
-class _NotificationCard extends StatelessWidget {
-  const _NotificationCard({required this.item, required this.onTap});
-
-  final NotificationItem item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
-
-    // Determine icon and color based on alert severity
-    final (icon, color) = _getIconAndColor(scheme);
-
-    return AppCard(
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Icon
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(width: 14),
-
-          // Content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _getTitle(),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: item.isRead
-                              ? FontWeight.w500
-                              : FontWeight.bold,
-                          color: isDark ? scheme.onSurface : Colors.black87,
-                        ),
-                      ),
-                    ),
-                    if (!item.isRead)
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _getBody(),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Text(
-                      _formatTime(item.createdAt),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    if (item.alert?.location != null) ...[
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 14,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        'View on map',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  (IconData, Color) _getIconAndColor(ColorScheme scheme) {
-    final severity = item.alert?.severity.toLowerCase() ?? 'info';
-    return switch (severity) {
-      'critical' || 'danger' => (Icons.error_rounded, Colors.red),
-      'warning' => (Icons.warning_rounded, Colors.orange),
-      'success' || 'resolved' => (Icons.check_circle_rounded, Colors.green),
-      _ => (Icons.info_rounded, scheme.primary),
-    };
-  }
-
-  String _getTitle() {
-    final alert = item.alert;
-    if (alert != null) {
-      return alert.event;
-    }
-    return 'Notification';
-  }
-
-  String _getBody() {
-    final alert = item.alert;
-    if (alert != null) {
-      return alert.message;
-    }
-    return 'You have a new notification';
-  }
-
-  String _formatTime(DateTime time) {
-    final now = DateTime.now();
-    final diff = now.difference(time);
-
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays == 1) return 'Yesterday';
-    return '${diff.inDays}d ago';
-  }
-}
-
-// --- Emergency Task Card ---
-class _EmergencyTaskCard extends StatelessWidget {
-  final Emergency emergency;
-  final VoidCallback onTap;
-
-  const _EmergencyTaskCard({required this.emergency, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
-
-    final statusColor = _getStatusColor(emergency.status);
-    final timeAgo = _formatTimeAgo(emergency.createdAt);
-    final assignedTeam =
-        emergency.acceptedByTeamName ?? emergency.acceptedByTeam;
-
-    return AppCard(
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Status indicator
-          Container(
-            width: 4,
-            height: 60,
-            decoration: BoxDecoration(
-              color: statusColor,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 14),
-
-          // Icon
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              _getEmergencyIcon(emergency.emergencyType),
-              color: statusColor,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 14),
-
-          // Content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        emergency.emergencyType.displayLabel,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? scheme.onSurface : Colors.black87,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        emergency.status.displayLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: statusColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${emergency.numberOfPeople} people • $timeAgo',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-                if (assignedTeam != null && assignedTeam.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.people_outline,
-                        size: 14,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          assignedTeam,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Arrow
-          Icon(
-            Icons.chevron_right,
-            color: scheme.onSurface.withValues(alpha: 0.3),
-            size: 20,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Color _getStatusColor(EmergencyStatus status) {
-    switch (status) {
-      case EmergencyStatus.pending:
-        return Colors.orange;
-      case EmergencyStatus.accepted:
-        return Colors.blue;
-      case EmergencyStatus.assigned:
-        return Colors.purple;
-      case EmergencyStatus.onScene:
-        return Colors.green;
-      case EmergencyStatus.resolved:
-        return Colors.green.shade700;
-      case EmergencyStatus.expired:
-      case EmergencyStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getEmergencyIcon(EmergencyType type) {
-    switch (type) {
-      case EmergencyType.activeFlood:
-        return Icons.water_drop;
-      case EmergencyType.normalTrapped:
-        return Icons.block;
-      case EmergencyType.medicalSupport:
-        return Icons.local_hospital;
-      case EmergencyType.evacuation:
-        return Icons.directions_run;
-      case EmergencyType.others:
-        return Icons.warning;
-    }
-  }
-
-  String _formatTimeAgo(DateTime dateTime) {
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays == 1) return 'Yesterday';
-    return '${diff.inDays}d ago';
   }
 }

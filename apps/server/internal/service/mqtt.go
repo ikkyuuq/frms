@@ -213,14 +213,16 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 
 	// Create device reading
 	reading := &model.DeviceReading{
-		DeviceID:     telemetry.DeviceID,
-		Timestamp:    timestamp,
-		Temperature:  telemetry.Temperature,
-		Humidity:     telemetry.Humidity,
-		Pressure:     telemetry.Pressure,
-		WaterLevel:   telemetry.WaterLevel,
-		RainDetected: telemetry.RainDetected,
-		RawData:      map[string]any{},
+		DeviceID:       telemetry.DeviceID,
+		Timestamp:      timestamp,
+		TemperatureBME: telemetry.TemperatureBME,
+		HumidityBME:    telemetry.HumidityBME,
+		TemperatureDHT: telemetry.TemperatureDHT,
+		HumidityDHT:    telemetry.HumidityDHT,
+		Pressure:       telemetry.Pressure,
+		WaterLevel:     telemetry.WaterLevel,
+		RainDetected:   telemetry.RainDetected,
+		RawData:        map[string]any{},
 	}
 
 	// Store reading in database
@@ -248,8 +250,10 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		Time("timestamp", timestamp)
 
 	logEvent.
-		Float64("temperature", telemetry.Temperature).
-		Float64("humidity", telemetry.Humidity).
+		Float64("temperature(inside)", telemetry.TemperatureBME).
+		Float64("humidity(inside)", telemetry.HumidityBME).
+		Float64("temperature(outside)", telemetry.TemperatureDHT).
+		Float64("humidity(outside)", telemetry.HumidityDHT).
 		Float64("pressure", telemetry.Pressure).
 		Float64("water_level", telemetry.WaterLevel).
 		Bool("rain_detected", telemetry.RainDetected).

@@ -13,7 +13,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { buttonVariants } from "@/components/ui/button";
-import { formatRelativeTime, getSeverityColor, getStatusColor } from "@/lib/utils";
+import {
+  formatRelativeTime,
+  getSeverityColor,
+  getStatusColor,
+} from "@/lib/utils";
 import { EMERGENCY_TYPE_LABELS, STATUS_LABELS } from "@/types/emergency";
 import type { EmergencyStatus } from "@/types/emergency";
 import type { BadgeVariant } from "@/components/ui/badge";
@@ -62,7 +66,10 @@ function toRad(value: number) {
   return (value * Math.PI) / 180;
 }
 
-function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+function distanceKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+) {
   const radius = 6371;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
@@ -116,7 +123,12 @@ export default function HomePage() {
 
   const scope = useMemo(() => {
     if (isSuperAdmin) {
-      return { label: "Global", source: "global" as ScopeSource, center: null, radiusKm: null };
+      return {
+        label: "Global",
+        source: "global" as ScopeSource,
+        center: null,
+        radiusKm: null,
+      };
     }
 
     if (
@@ -127,12 +139,19 @@ export default function HomePage() {
       return {
         label: authority.name,
         source: "authority" as ScopeSource,
-        center: { lat: authority.center_latitude, lng: authority.center_longitude },
+        center: {
+          lat: authority.center_latitude,
+          lng: authority.center_longitude,
+        },
         radiusKm: authority.response_radius_km,
       };
     }
 
-    if (user?.latitude != null && user?.longitude != null && user.notify_radius_km) {
+    if (
+      user?.latitude != null &&
+      user?.longitude != null &&
+      user.notify_radius_km
+    ) {
       return {
         label: "Your radius",
         source: "user" as ScopeSource,
@@ -141,7 +160,12 @@ export default function HomePage() {
       };
     }
 
-    return { label: "Unscoped", source: "none" as ScopeSource, center: null, radiusKm: null };
+    return {
+      label: "Unscoped",
+      source: "none" as ScopeSource,
+      center: null,
+      radiusKm: null,
+    };
   }, [authority, isAdminAuthority, isSuperAdmin, user]);
 
   const scopedDevices = useMemo(() => {
@@ -195,36 +219,54 @@ export default function HomePage() {
   }, [devicesWithReadings]);
 
   const totalAlerts = useMemo(() => {
-    return devicesWithReadings.filter(({ reading }) => !!reading?.alert_severity).length;
+    return devicesWithReadings.filter(
+      ({ reading }) => !!reading?.alert_severity,
+    ).length;
   }, [devicesWithReadings]);
 
   const filteredAlerts = useMemo(() => {
     return devicesWithReadings
       .filter(({ reading }) => !!reading?.alert_severity)
       .filter(({ reading }) =>
-        severityFilter === "all" ? true : reading?.alert_severity === severityFilter,
+        severityFilter === "all"
+          ? true
+          : reading?.alert_severity === severityFilter,
       )
       .sort((a, b) => {
-        const severityDiff = getSeverityRank(b.reading?.alert_severity) - getSeverityRank(a.reading?.alert_severity);
+        const severityDiff =
+          getSeverityRank(b.reading?.alert_severity) -
+          getSeverityRank(a.reading?.alert_severity);
         if (severityDiff !== 0) return severityDiff;
-        return (b.reading?.water_level ?? -Infinity) - (a.reading?.water_level ?? -Infinity);
+        return (
+          (b.reading?.water_level ?? -Infinity) -
+          (a.reading?.water_level ?? -Infinity)
+        );
       });
   }, [devicesWithReadings, severityFilter]);
 
   const filteredDevices = useMemo(() => {
     return devicesWithReadings
-      .filter(({ device }) => (statusFilter === "all" ? true : device.status === statusFilter))
+      .filter(({ device }) =>
+        statusFilter === "all" ? true : device.status === statusFilter,
+      )
       .sort((a, b) => {
-        const severityDiff = getSeverityRank(b.reading?.alert_severity) - getSeverityRank(a.reading?.alert_severity);
+        const severityDiff =
+          getSeverityRank(b.reading?.alert_severity) -
+          getSeverityRank(a.reading?.alert_severity);
         if (severityDiff !== 0) return severityDiff;
-        return (b.reading?.water_level ?? -Infinity) - (a.reading?.water_level ?? -Infinity);
+        return (
+          (b.reading?.water_level ?? -Infinity) -
+          (a.reading?.water_level ?? -Infinity)
+        );
       });
   }, [devicesWithReadings, statusFilter]);
 
   const focusOptions = useMemo(() => {
     return devicesWithReadings
       .filter(({ reading }) => reading?.water_level != null)
-      .sort((a, b) => (b.reading?.water_level ?? 0) - (a.reading?.water_level ?? 0))
+      .sort(
+        (a, b) => (b.reading?.water_level ?? 0) - (a.reading?.water_level ?? 0),
+      )
       .slice(0, 8)
       .map(({ device }) => device.device_id);
   }, [devicesWithReadings]);
@@ -245,7 +287,9 @@ export default function HomePage() {
     enabled: !!focusDeviceId,
   });
 
-  const focusDevice = devicesWithReadings.find((item) => item.device.device_id === focusDeviceId);
+  const focusDevice = devicesWithReadings.find(
+    (item) => item.device.device_id === focusDeviceId,
+  );
 
   const focusChart = useMemo(() => {
     return (
@@ -254,7 +298,10 @@ export default function HomePage() {
         .slice()
         .reverse()
         .map((reading) => ({
-          time: new Date(reading.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          time: new Date(reading.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
           water_level: reading.water_level,
         })) ?? []
     );
@@ -265,6 +312,7 @@ export default function HomePage() {
       pending: 0,
       accepted: 0,
       assigned: 0,
+      dispatched: 0,
       on_scene: 0,
       resolved: 0,
       expired: 0,
@@ -278,8 +326,15 @@ export default function HomePage() {
 
   const responseQueue = useMemo(() => {
     return (emergencies ?? [])
-      .filter((emergency) => ["pending", "accepted", "assigned", "on_scene"].includes(emergency.status))
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .filter((emergency) =>
+        ["pending", "accepted", "assigned", "dispatched", "on_scene"].includes(
+          emergency.status,
+        ),
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      )
       .slice(0, 6);
   }, [emergencies]);
 
@@ -294,7 +349,11 @@ export default function HomePage() {
   const kpis = useMemo(() => {
     const cards = [
       {
-        label: isSuperAdmin ? "Total devices" : isAuthority ? "Devices in range" : "Devices nearby",
+        label: isSuperAdmin
+          ? "Total devices"
+          : isAuthority
+            ? "Devices in range"
+            : "Devices nearby",
         value: scopedDevices.length,
         icon: <Radio className="h-5 w-5 text-primary-600" />,
       },
@@ -319,31 +378,75 @@ export default function HomePage() {
     } else {
       cards.push({
         label: "Peak water level",
-        value: peakWaterLevel != null ? parseFloat(peakWaterLevel.toFixed(2)) : 0,
+        value:
+          peakWaterLevel != null ? parseFloat(peakWaterLevel.toFixed(2)) : 0,
         icon: <Waves className="h-5 w-5 text-info-600" />,
       });
     }
 
     return cards;
-  }, [emergencyStats.pending, isAuthority, isSuperAdmin, peakWaterLevel, scopedDevices.length, statusCounts.active, totalAlerts]);
+  }, [
+    emergencyStats.pending,
+    isAuthority,
+    isSuperAdmin,
+    peakWaterLevel,
+    scopedDevices.length,
+    statusCounts.active,
+    totalAlerts,
+  ]);
 
   const statusOptions = useMemo(() => {
     return [
-      { value: "all" as StatusFilter, label: "All", badge: scopedDevices.length },
-      { value: "active" as StatusFilter, label: "Active", badge: statusCounts.active },
-      { value: "maintenance" as StatusFilter, label: "Maintenance", badge: statusCounts.maintenance },
-      { value: "inactive" as StatusFilter, label: "Inactive", badge: statusCounts.inactive },
+      {
+        value: "all" as StatusFilter,
+        label: "All",
+        badge: scopedDevices.length,
+      },
+      {
+        value: "active" as StatusFilter,
+        label: "Active",
+        badge: statusCounts.active,
+      },
+      {
+        value: "maintenance" as StatusFilter,
+        label: "Maintenance",
+        badge: statusCounts.maintenance,
+      },
+      {
+        value: "inactive" as StatusFilter,
+        label: "Inactive",
+        badge: statusCounts.inactive,
+      },
     ];
   }, [scopedDevices.length, statusCounts]);
 
   const severityOptions = useMemo(() => {
-    const total = Object.values(alertCounts).reduce((sum, value) => sum + value, 0);
+    const total = Object.values(alertCounts).reduce(
+      (sum, value) => sum + value,
+      0,
+    );
     return [
       { value: "all" as SeverityFilter, label: "All", badge: total },
-      { value: "critical" as SeverityFilter, label: "Critical", badge: alertCounts.critical },
-      { value: "danger" as SeverityFilter, label: "Danger", badge: alertCounts.danger },
-      { value: "warning" as SeverityFilter, label: "Warning", badge: alertCounts.warning },
-      { value: "info" as SeverityFilter, label: "Info", badge: alertCounts.info },
+      {
+        value: "critical" as SeverityFilter,
+        label: "Critical",
+        badge: alertCounts.critical,
+      },
+      {
+        value: "danger" as SeverityFilter,
+        label: "Danger",
+        badge: alertCounts.danger,
+      },
+      {
+        value: "warning" as SeverityFilter,
+        label: "Warning",
+        badge: alertCounts.warning,
+      },
+      {
+        value: "info" as SeverityFilter,
+        label: "Info",
+        badge: alertCounts.info,
+      },
     ];
   }, [alertCounts]);
 
@@ -352,31 +455,37 @@ export default function HomePage() {
       info: {
         icon: Info,
         badge: "info" as BadgeVariant,
-        iconWrap: "bg-info-100 text-info-600 dark:bg-info-900/30 dark:text-info-400",
+        iconWrap:
+          "bg-info-100 text-info-600 dark:bg-info-900/30 dark:text-info-400",
       },
       warning: {
         icon: AlertTriangle,
         badge: "warning" as BadgeVariant,
-        iconWrap: "bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400",
+        iconWrap:
+          "bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400",
       },
       danger: {
         icon: AlertTriangle,
         badge: "alert" as BadgeVariant,
-        iconWrap: "bg-alert-100 text-alert-700 dark:bg-alert-900/30 dark:text-alert-400",
+        iconWrap:
+          "bg-alert-100 text-alert-700 dark:bg-alert-900/30 dark:text-alert-400",
       },
       critical: {
         icon: AlertCircle,
         badge: "alert" as BadgeVariant,
-        iconWrap: "bg-alert-100 text-alert-700 dark:bg-alert-900/30 dark:text-alert-400",
+        iconWrap:
+          "bg-alert-100 text-alert-700 dark:bg-alert-900/30 dark:text-alert-400",
       },
     };
   }, []);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">Operations Dashboard</h1>
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-zinc-100 sm:text-2xl">
+            Operations Dashboard
+          </h1>
           <p className="text-sm text-gray-500 dark:text-zinc-400">
             {new Date().toLocaleDateString("en-US", {
               weekday: "long",
@@ -387,8 +496,14 @@ export default function HomePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-zinc-400">
-          <Badge variant="outline">Scope: {scope.label}</Badge>
-          {scope.radiusKm ? <Badge variant="outline">{scope.radiusKm} km radius</Badge> : null}
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Scope: {scope.label}
+          </Badge>
+          {scope.radiusKm ? (
+            <Badge variant="outline" className="text-[10px] sm:text-xs">
+              {scope.radiusKm} km radius
+            </Badge>
+          ) : null}
           {scope.source === "user" && isAuthority && !isSuperAdmin && (
             <span className="flex items-center gap-1 text-[11px] text-warning-600">
               <Compass className="h-3.5 w-3.5" /> Using your notify radius
@@ -396,29 +511,34 @@ export default function HomePage() {
           )}
           {scope.source === "none" && (
             <span className="flex items-center gap-1 text-[11px] text-warning-600">
-              <AlertCircle className="h-3.5 w-3.5" /> Location required for scoping
+              <AlertCircle className="h-3.5 w-3.5" /> Location required for
+              scoping
             </span>
           )}
         </div>
       </div>
 
       {devicesLoading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-24" />
+            <Skeleton key={i} className="h-20 sm:h-24" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
           {kpis.map((item) => (
             <Card key={item.label}>
-              <CardContent className="flex items-center gap-4 p-5">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 dark:bg-zinc-800">
+              <CardContent className="flex items-center gap-3 p-3 sm:gap-4 sm:p-5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-zinc-800 sm:h-12 sm:w-12">
                   {item.icon}
                 </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-zinc-400">{item.label}</p>
-                  <p className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">{item.value}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-xs text-gray-500 dark:text-zinc-400 sm:text-sm">
+                    {item.label}
+                  </p>
+                  <p className="text-xl font-semibold text-gray-900 dark:text-zinc-100 sm:text-2xl">
+                    {item.value}
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -426,27 +546,32 @@ export default function HomePage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          options={statusOptions}
-          value={statusFilter}
-          onChange={setStatusFilter}
-          size="sm"
-        />
-        <SegmentedControl
-          options={severityOptions}
-          value={severityFilter}
-          onChange={setSeverityFilter}
-          size="sm"
-        />
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="w-full overflow-x-auto scrollbar-none sm:w-auto">
+          <SegmentedControl
+            options={statusOptions}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            size="sm"
+          />
+        </div>
+        <div className="w-full overflow-x-auto scrollbar-none sm:w-auto">
+          <SegmentedControl
+            options={severityOptions}
+            value={severityFilter}
+            onChange={setSeverityFilter}
+            size="sm"
+          />
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2">
-                <Activity className="h-5 w-5 text-primary-600" /> Device Snapshot
+            <CardHeader className="px-3 pb-2 sm:px-6">
+              <CardTitle className="flex items-center gap-2 text-sm sm:text-base">
+                <Activity className="h-4 w-4 text-primary-600 sm:h-5 sm:w-5" />{" "}
+                Device Snapshot
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -467,29 +592,44 @@ export default function HomePage() {
                           : "outline";
                     const lastSeen = reading?.timestamp || device.last_seen_at;
                     return (
-                      <div key={device.id} className="flex items-center gap-4 py-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gray-50 dark:bg-zinc-800">
+                      <div
+                        key={device.id}
+                        className="flex items-center gap-3 py-2.5 sm:gap-4 sm:py-3"
+                      >
+                        <div className="hidden h-10 w-10 items-center justify-center rounded-lg bg-gray-50 dark:bg-zinc-800 sm:flex">
                           <Radio className="h-4 w-4 text-gray-500" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-zinc-100">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <p className="truncate text-xs font-semibold text-gray-900 dark:text-zinc-100 sm:text-sm">
                               {device.device_id}
                             </p>
-                            <Badge variant={statusVariant}>{device.status}</Badge>
+                            <Badge variant={statusVariant}>
+                              {device.status}
+                            </Badge>
                             {reading?.alert_severity && (
-                              <Badge variant={getSeverityColor(reading.alert_severity) as BadgeVariant}>
+                              <Badge
+                                variant={
+                                  getSeverityColor(
+                                    reading.alert_severity,
+                                  ) as BadgeVariant
+                                }
+                              >
                                 {reading.alert_severity}
                               </Badge>
                             )}
                           </div>
                           <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
-                            {lastSeen ? `Last update ${formatRelativeTime(lastSeen)}` : "No recent reading"}
+                            {lastSeen
+                              ? `Last update ${formatRelativeTime(lastSeen)}`
+                              : "No recent reading"}
                           </p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
-                            {reading?.water_level != null ? `${reading.water_level.toFixed(2)}m` : "N/A"}
+                            {reading?.water_level != null
+                              ? `${reading.water_level.toFixed(2)}m`
+                              : "N/A"}
                           </p>
                           {delta != null && Math.abs(delta) > 0.001 && (
                             <div className="flex items-center justify-end gap-1 text-xs">
@@ -498,8 +638,15 @@ export default function HomePage() {
                               ) : (
                                 <TrendingDown className="h-3.5 w-3.5 text-info-600" />
                               )}
-                              <span className={delta > 0 ? "text-warning-600" : "text-info-600"}>
-                                {delta > 0 ? "+" : ""}{delta.toFixed(2)}m
+                              <span
+                                className={
+                                  delta > 0
+                                    ? "text-warning-600"
+                                    : "text-info-600"
+                                }
+                              >
+                                {delta > 0 ? "+" : ""}
+                                {delta.toFixed(2)}m
                               </span>
                             </div>
                           )}
@@ -542,16 +689,42 @@ export default function HomePage() {
               ) : focusChart.length > 1 ? (
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={focusChart} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                    <AreaChart
+                      data={focusChart}
+                      margin={{ top: 5, right: 5, left: -20, bottom: 0 }}
+                    >
                       <defs>
-                        <linearGradient id="waterTrend" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                        <linearGradient
+                          id="waterTrend"
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="1"
+                        >
+                          <stop
+                            offset="5%"
+                            stopColor="#3b82f6"
+                            stopOpacity={0.3}
+                          />
+                          <stop
+                            offset="95%"
+                            stopColor="#3b82f6"
+                            stopOpacity={0}
+                          />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                      <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" stroke="#9ca3af" />
-                      <YAxis tick={{ fontSize: 10 }} stroke="#9ca3af" tickFormatter={(v: number) => `${v}m`} />
+                      <XAxis
+                        dataKey="time"
+                        tick={{ fontSize: 10 }}
+                        interval="preserveStartEnd"
+                        stroke="#9ca3af"
+                      />
+                      <YAxis
+                        tick={{ fontSize: 10 }}
+                        stroke="#9ca3af"
+                        tickFormatter={(v: number) => `${v}m`}
+                      />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: "white",
@@ -559,7 +732,10 @@ export default function HomePage() {
                           borderRadius: "6px",
                           fontSize: "12px",
                         }}
-                        formatter={(value: number | undefined) => [value != null ? `${value.toFixed(2)}m` : "N/A", "Water Level"]}
+                        formatter={(value: number | undefined) => [
+                          value != null ? `${value.toFixed(2)}m` : "N/A",
+                          "Water Level",
+                        ]}
                       />
                       <Area
                         type="monotone"
@@ -582,7 +758,10 @@ export default function HomePage() {
                 <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-zinc-800 dark:text-zinc-300">
                   <span>Focus: {focusDevice.device.device_id}</span>
                   <span>
-                    Latest: {focusDevice.reading?.water_level != null ? `${focusDevice.reading.water_level.toFixed(2)}m` : "N/A"}
+                    Latest:{" "}
+                    {focusDevice.reading?.water_level != null
+                      ? `${focusDevice.reading.water_level.toFixed(2)}m`
+                      : "N/A"}
                   </span>
                 </div>
               )}
@@ -592,12 +771,13 @@ export default function HomePage() {
 
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-alert-600" /> Active Alerts
+            <CardHeader className="px-3 pb-2 sm:px-6">
+              <CardTitle className="flex items-center gap-2 text-sm sm:text-base">
+                <AlertTriangle className="h-4 w-4 text-alert-600 sm:h-5 sm:w-5" />{" "}
+                Active Alerts
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-3 sm:px-6">
               {filteredAlerts.length === 0 ? (
                 <div className="flex flex-col items-center py-8 text-sm text-gray-500 dark:text-zinc-400">
                   <CheckCircle className="h-8 w-8 text-success-500" />
@@ -607,27 +787,39 @@ export default function HomePage() {
                 <div className="space-y-3">
                   {filteredAlerts.slice(0, 6).map(({ device, reading }) => {
                     const severity = reading?.alert_severity || "info";
-                    const meta = severityMeta[severity as keyof typeof severityMeta] ?? severityMeta.info;
+                    const meta =
+                      severityMeta[severity as keyof typeof severityMeta] ??
+                      severityMeta.info;
                     const SeverityIcon = meta.icon;
                     return (
-                      <div key={device.id} className="flex items-start gap-3 rounded-lg border border-gray-100 p-3 dark:border-zinc-800">
-                        <div className={`flex h-9 w-9 items-center justify-center rounded-full ${meta.iconWrap}`}>
+                      <div
+                        key={device.id}
+                        className="flex items-start gap-2.5 rounded-lg border border-gray-100 p-2.5 dark:border-zinc-800 sm:gap-3 sm:p-3"
+                      >
+                        <div
+                          className={`hidden h-9 w-9 items-center justify-center rounded-full sm:flex ${meta.iconWrap}`}
+                        >
                           <SeverityIcon className="h-4 w-4" />
                         </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-semibold text-gray-900 dark:text-zinc-100">
-                            {device.device_id}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-semibold text-gray-900 dark:text-zinc-100">
+                              {device.device_id}
+                            </p>
+                            <Badge variant={meta.badge}>{severity}</Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
+                            Water level{" "}
+                            {reading?.water_level != null
+                              ? `${reading.water_level.toFixed(2)}m`
+                              : "N/A"}
                           </p>
-                          <Badge variant={meta.badge}>{severity}</Badge>
+                          <p className="mt-1 text-[11px] text-gray-400">
+                            {reading?.timestamp
+                              ? formatRelativeTime(reading.timestamp)
+                              : "No recent reading"}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
-                          Water level {reading?.water_level != null ? `${reading.water_level.toFixed(2)}m` : "N/A"}
-                        </p>
-                        <p className="mt-1 text-[11px] text-gray-400">
-                          {reading?.timestamp ? formatRelativeTime(reading.timestamp) : "No recent reading"}
-                        </p>
-                      </div>
                       </div>
                     );
                   })}
@@ -652,12 +844,14 @@ export default function HomePage() {
                 ) : (
                   <div className="space-y-2">
                     {responseQueue.map((emergency) => {
-                      const statusColor = getStatusColor(emergency.status) as BadgeVariant;
+                      const statusColor = getStatusColor(
+                        emergency.status,
+                      ) as BadgeVariant;
                       return (
                         <Link
                           key={emergency.id}
                           to={`/emergencies/${emergency.id}`}
-                          className="flex items-start gap-3 rounded-lg border border-gray-100 p-3 text-left transition-colors hover:bg-gray-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
+                          className="flex items-start gap-2.5 rounded-lg border border-gray-100 p-2.5 text-left transition-colors hover:bg-gray-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50 sm:gap-3 sm:p-3"
                         >
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-50 dark:bg-primary-900/30">
                             <AlertCircle className="h-4 w-4 text-primary-600" />

@@ -1,6 +1,8 @@
 package service
 
-import "github.com/fms/fms-server/internal/model"
+import (
+	"github.com/fms/fms-server/internal/model"
+)
 
 // AlertBuilder provides a fluent interface for creating alerts
 type AlertBuilder struct {
@@ -29,9 +31,16 @@ func (b *AlertBuilder) WithSeverity(severity model.AlertSeverity) *AlertBuilder 
 	return b
 }
 
-// WithSource sets the alert source (device ID or user ID)
+// WithSource sets the alert source UUID (device ID, user ID, or system entity ID).
 func (b *AlertBuilder) WithSource(source string) *AlertBuilder {
 	b.alert.Source = source
+	return b
+}
+
+// WithSourceType sets the source discriminator: 'device', 'user', or 'system'.
+// Defaults to 'device' when not called (preserving existing behaviour for device alerts).
+func (b *AlertBuilder) WithSourceType(sourceType model.AlertSourceType) *AlertBuilder {
+	b.alert.SourceType = sourceType
 	return b
 }
 

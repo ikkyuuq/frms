@@ -31,11 +31,24 @@ func (r *AlertRepository) CreateAlert(ctx context.Context, alert *model.Alert) (
 		}
 	}
 
-	query := `INSERT INTO alerts (event, message, severity, source, location, metadata) VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326), $7) RETURNING id`
+	// Default source_type to 'device' when not explicitly set (preserves existing device-alert behaviour).
+	sourceType := alert.SourceType
+	if sourceType == "" {
+		sourceType = model.AlertSourceTypeDevice
+	}
+
+	query := `INSERT INTO alerts (event, message, severity, source, source_type, location, metadata) VALUES ($1, $2, $3, $4, $5, ST_SetSRID(ST_MakePoint($6, $7), 4326), $8) RETURNING id`
 	var id string
-	err = r.db.QueryRow(ctx, query, alert.Event, alert.Message, alert.Severity, alert.Source, alert.Location.Longitude, alert.Location.Latitude, metadataJSON).Scan(&id)
+	err = r.db.QueryRow(ctx, query,
+		alert.Event, alert.Message, alert.Severity, alert.Source, sourceType,
+		alert.Location.Longitude, alert.Location.Latitude,
+		metadataJSON,
+	).Scan(&id)
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to create alert in database")
+		log.Error().Err(err).
+			Str("source", alert.Source).
+			Str("source_type", string(sourceType)).
+			Msg("Failed to create alert in database")
 		return nil, err
 	}
 	return &id, nil
@@ -121,10 +134,10 @@ func (r *AlertRepository) FindLatestAlertBySourceAndEvent(ctx context.Context, s
 	log := util.GetLogger()
 
 	query := `
-		SELECT id, event, severity, source, ST_Y(location) as latitude, ST_X(location) as longitude, status, message, metadata, created_at 
-		FROM alerts 
-		WHERE source = $1 AND event = $2 
-		ORDER BY created_at DESC 
+		SELECT id, event, severity, source, ST_Y(location) as latitude, ST_X(location) as longitude, status, message, metadata, created_at
+		FROM alerts
+		WHERE source = $1 AND event = $2
+		ORDER BY created_at DESC
 		LIMIT 1`
 
 	var alert model.Alert

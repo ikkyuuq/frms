@@ -41,6 +41,19 @@ export const emergencyService = {
       method: "POST",
     }),
 
+  // Team lead accepts assignment (assigned -> dispatched)
+  teamAccept: (id: string) =>
+    apiFetch<void>(`/emergency/${id}/team-accept`, {
+      method: "POST",
+    }),
+
+  // Team lead rejects assignment (stays assigned, clears team fields)
+  teamReject: (id: string, reason: string) =>
+    apiFetch<void>(`/emergency/${id}/team-reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
   updateStatus: (id: string, status: string) =>
     apiFetch<Emergency>(`/emergency/${id}/status`, {
       method: "POST",

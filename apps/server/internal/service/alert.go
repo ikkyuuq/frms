@@ -199,6 +199,28 @@ func (s *AlertService) CreateAlert(ctx context.Context, alert *model.Alert) (*st
 	return id, nil
 }
 
+// CreateAlertRecord persists and activates an alert WITHOUT dispatching any notifications.
+// Use this when you need a fresh, unique alert ID as a deduplication scope for a targeted
+// notification (e.g. team-assignment alerts), where the full broadcast dispatcher must NOT run.
+func (s *AlertService) CreateAlertRecord(ctx context.Context, alert *model.Alert) (*string, error) {
+	log := util.GetLogger()
+
+	id, err := s.alertRepo.CreateAlert(ctx, alert)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to create alert record")
+		return nil, err
+	}
+
+	alert.ID = *id
+
+	if err := s.alertRepo.UpdateAlertStatus(ctx, alert.ID, model.AlertStatusActive); err != nil {
+		log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to activate alert record")
+	}
+
+	log.Debug().Str("alert_id", alert.ID).Str("source", alert.Source).Msg("Alert record created (no dispatch)")
+	return id, nil
+}
+
 // autoResolve resolves active alerts when conditions normalize.
 func (s *AlertService) autoResolve(ctx context.Context, deviceID string, event model.AlertEvent) {
 	log := util.GetLogger()

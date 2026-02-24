@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/auth/auth.dart';
-import 'package:fms/features/authority/authority_repository.dart';
+
 import 'package:fms/features/emergency/emergecy_model.dart';
 import 'package:fms/features/emergency/emergency_repository.dart';
 import 'package:fms/features/team/team_model.dart';
@@ -34,7 +34,7 @@ final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
     debugPrint('[INBOX] API returned ${emergencies.length} emergencies');
     for (final e in emergencies) {
       debugPrint(
-        '[INBOX] Emergency ${e.id}: status=${e.status}, acceptedByTeam=${e.acceptedByTeam}',
+        '[INBOX] Emergency ${e.id}: status=${e.status}, assignedToTeam=${e.assignedToTeam}',
       );
     }
 
@@ -132,9 +132,9 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
     }
 
     // Authority members (member_authority): see emergencies assigned to any of their teams
-    // Note: admin_authority and super_admin are already handled above (see all emergencies)
+    // Migration 002: use assigned_to_team (renamed from accepted_by_team)
     if (backendUser.isAuthority && !backendUser.isAdmin) {
-      final assignedTeam = e.acceptedByTeam;
+      final assignedTeam = e.assignedToTeam;
       final contains = myTeamIds.contains(assignedTeam);
       debugPrint(
         '[MAP FILTER] Emergency ${e.id}: assignedTeam=$assignedTeam, myTeamIds=$myTeamIds, contains=$contains',
@@ -177,8 +177,9 @@ final myTeamEmergenciesProvider = Provider<List<Emergency>>((ref) {
 
   return allEmergencies.where((e) {
     // Only include emergencies assigned to user's teams
-    if (e.acceptedByTeam == null) return false;
-    return myTeamIds.contains(e.acceptedByTeam);
+    // Migration 002: assigned_to_team (renamed from accepted_by_team)
+    if (e.assignedToTeam == null) return false;
+    return myTeamIds.contains(e.assignedToTeam);
   }).toList();
 });
 
@@ -189,7 +190,7 @@ final leadEmergenciesProvider = Provider<List<Emergency>>((ref) {
   final myTeamRoles = ref.watch(myTeamRolesProvider);
 
   return myTeamEmergencies.where((e) {
-    final teamId = e.acceptedByTeam;
+    final teamId = e.assignedToTeam;
     if (teamId == null) return false;
     // Only include if user is a lead in that team
     return myTeamRoles[teamId] == TeamMemberRole.lead;
@@ -203,7 +204,7 @@ final memberEmergenciesProvider = Provider<List<Emergency>>((ref) {
   final myTeamRoles = ref.watch(myTeamRolesProvider);
 
   return myTeamEmergencies.where((e) {
-    final teamId = e.acceptedByTeam;
+    final teamId = e.assignedToTeam;
     if (teamId == null) return false;
     // Only include if user is a member (not lead) in that team
     return myTeamRoles[teamId] == TeamMemberRole.member;
@@ -214,7 +215,7 @@ final memberEmergenciesProvider = Provider<List<Emergency>>((ref) {
 final teamRoleForEmergencyProvider =
     Provider.family<TeamMemberRole?, Emergency>((ref, emergency) {
       final myTeamRoles = ref.watch(myTeamRolesProvider);
-      final teamId = emergency.acceptedByTeam;
+      final teamId = emergency.assignedToTeam;
       if (teamId == null) return null;
       return myTeamRoles[teamId];
     });
@@ -258,14 +259,13 @@ final pendingEmergenciesForAdminProvider = Provider<List<Emergency>>((ref) {
 final acceptedEmergenciesForAdminProvider =
     Provider<AsyncValue<List<Emergency>>>((ref) {
       final allEmergencies = ref.watch(filteredEmergenciesProvider);
-      final myAuthorityAsync = ref.watch(myAuthorityProvider);
 
       return allEmergencies.when(
         data: (emergencies) {
           final filtered = emergencies.where((e) {
             if (e.status != EmergencyStatus.accepted) return false;
             // Check if this emergency is accepted but not assigned to a team yet
-            return e.acceptedByTeam == null || e.acceptedByTeam!.isEmpty;
+            return e.assignedToTeam == null || e.assignedToTeam!.isEmpty;
           }).toList();
           return AsyncValue.data(filtered);
         },
@@ -280,7 +280,7 @@ final emergenciesNeedingAssignmentProvider = Provider<List<Emergency>>((ref) {
 
   return allEmergencies.where((e) {
     return e.status == EmergencyStatus.accepted &&
-        (e.acceptedByTeam == null || e.acceptedByTeam!.isEmpty);
+        (e.assignedToTeam == null || e.assignedToTeam!.isEmpty);
   }).toList();
 });
 
@@ -290,6 +290,48 @@ final emergenciesReadyForDispatchProvider = Provider<List<Emergency>>((ref) {
 
   return allEmergencies.where((e) {
     return e.status == EmergencyStatus.assigned ||
-        (e.status == EmergencyStatus.accepted && e.acceptedByTeam != null);
+        (e.status == EmergencyStatus.accepted && e.assignedToTeam != null);
   }).toList();
+});
+
+// --- Pending Team Assignment Detection (for force dialog) ---
+
+/// Provider that returns emergencies awaiting team acceptance for the current user.
+/// These are emergencies where:
+///   - status == 'assigned'
+///   - assigned_to_team is one of the user's teams
+///   - team_accepted_by is null (team lead hasn't accepted yet)
+///   - user is a lead in that team
+///
+/// Used by ScaffoldWithNavBar to show a force dialog when a new assignment arrives.
+final pendingTeamAssignmentsProvider = Provider<List<Emergency>>((ref) {
+  final backendUser = ref.watch(currentBackendUserProvider);
+  if (backendUser == null || !backendUser.isAuthority) return [];
+
+  final allEmergencies = ref.watch(nearbyEmergencyListProvider);
+  final myTeamRoles = ref.watch(myTeamRolesProvider);
+
+  final pending = allEmergencies.where((e) {
+    // Must be in 'assigned' state and awaiting team acceptance
+    if (!e.isAwaitingTeamAcceptance) return false;
+
+    final teamId = e.assignedToTeam;
+    if (teamId == null) return false;
+
+    // Only team leads get the force dialog
+    return myTeamRoles[teamId] == TeamMemberRole.lead;
+  }).toList();
+
+  if (pending.isNotEmpty) {
+    debugPrint(
+      '[ASSIGNMENT] Found ${pending.length} pending team assignments for user ${backendUser.id}',
+    );
+    for (final e in pending) {
+      debugPrint(
+        '[ASSIGNMENT]   Emergency ${e.id}: assignedToTeam=${e.assignedToTeam}, teamAcceptedBy=${e.teamAcceptedBy}',
+      );
+    }
+  }
+
+  return pending;
 });

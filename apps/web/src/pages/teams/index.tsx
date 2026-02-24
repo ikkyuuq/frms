@@ -46,19 +46,21 @@ export default function TeamListPage() {
   });
 
   // Filter teams for authority admin - only show teams under their authority
-  const visibleTeams = isSuperAdmin 
-    ? teams 
-    : teams?.filter(t => 
-        isSuperAdmin || 
-        (isAdmin && myAuthority && t.authority_id === myAuthority.id)
+  const visibleTeams = isSuperAdmin
+    ? teams
+    : teams?.filter(
+        (t) =>
+          isSuperAdmin ||
+          (isAdmin && myAuthority && t.authority_id === myAuthority.id),
       );
 
   const createTeam = useMutation({
     mutationFn: () => {
       // For authority admin, automatically set the authority_id
-      const payload = isAdmin && !isSuperAdmin && myAuthority
-        ? { ...form, authority_id: myAuthority.id }
-        : form;
+      const payload =
+        isAdmin && !isSuperAdmin && myAuthority
+          ? { ...form, authority_id: myAuthority.id }
+          : form;
       return teamService.create(payload);
     },
     onSuccess: () => {
@@ -70,18 +72,25 @@ export default function TeamListPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">Teams</h1>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-gray-900 dark:text-zinc-100 sm:text-2xl">
+            Teams
+          </h1>
           {isAdmin && !isSuperAdmin && myAuthority && (
-            <p className="text-sm text-gray-500 dark:text-zinc-400 flex items-center gap-1 mt-1">
-              <Building2 className="h-4 w-4" />
-              Under authority: {myAuthority.name}
+            <p className="mt-1 flex items-center gap-1 text-sm text-gray-500 dark:text-zinc-400">
+              <Building2 className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                Under authority: {myAuthority.name}
+              </span>
             </p>
           )}
         </div>
         {(isSuperAdmin || (isAdmin && myAuthority)) && (
-          <Button onClick={() => setShowCreate(true)}>
+          <Button
+            onClick={() => setShowCreate(true)}
+            className="w-full shrink-0 sm:w-auto"
+          >
             <Plus className="h-4 w-4" /> Create Team
           </Button>
         )}
@@ -97,7 +106,8 @@ export default function TeamListPage() {
             <div className="rounded-lg bg-primary-50 p-3 text-sm">
               <p className="flex items-center gap-1 text-primary-700">
                 <Building2 className="h-4 w-4" />
-                This team will be created under: <strong>{myAuthority.name}</strong>
+                This team will be created under:{" "}
+                <strong>{myAuthority.name}</strong>
               </p>
             </div>
           )}
@@ -110,28 +120,38 @@ export default function TeamListPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Description</label>
+            <label className="mb-1 block text-sm font-medium">
+              Description
+            </label>
             <Input
               placeholder="Brief description..."
               value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, description: e.target.value })
+              }
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Contact Email</label>
+            <label className="mb-1 block text-sm font-medium">
+              Contact Email
+            </label>
             <Input
               type="email"
               placeholder="team@example.com"
               value={form.contact_email}
-              onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, contact_email: e.target.value })
+              }
             />
           </div>
           <div className="flex items-center gap-2 pt-4">
-            <Button 
-              onClick={() => createTeam.mutate()} 
+            <Button
+              onClick={() => createTeam.mutate()}
               disabled={createTeam.isPending || !form.name}
             >
-              {createTeam.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {createTeam.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
               Create Team
             </Button>
             <Button variant="outline" onClick={() => setShowCreate(false)}>
@@ -142,43 +162,50 @@ export default function TeamListPage() {
       </Dialog>
 
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-40" />
+            <Skeleton key={i} className="h-32 sm:h-40" />
           ))}
         </div>
       ) : !visibleTeams?.length ? (
-        <div className="flex flex-col items-center py-20">
+        <div className="flex flex-col items-center py-12 sm:py-20">
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 dark:bg-zinc-800">
             <Shield className="h-8 w-8 text-gray-400 dark:text-zinc-500" />
           </div>
-          <p className="mt-4 text-sm font-medium text-gray-900 dark:text-zinc-100">No teams found</p>
+          <p className="mt-4 text-sm font-medium text-gray-900 dark:text-zinc-100">
+            No teams found
+          </p>
           {isAdmin && !isSuperAdmin && !myAuthority && (
-            <p className="mt-2 text-sm text-gray-500 dark:text-zinc-400">You need to be assigned to an authority first</p>
+            <p className="mt-2 text-center text-sm text-gray-500 dark:text-zinc-400">
+              You need to be assigned to an authority first
+            </p>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
           {visibleTeams.map((team) => (
             <Link key={team.id} to={`/teams/${team.id}`}>
               <Card className="group transition-shadow hover:shadow-md">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-semibold text-gray-900 dark:text-zinc-100">{team.name}</h3>
+                <CardContent className="p-3 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <h3 className="text-sm font-semibold text-gray-900 dark:text-zinc-100 sm:text-base">
+                          {team.name}
+                        </h3>
                         <Badge variant={team.is_active ? "success" : "outline"}>
                           {team.is_active ? "Active" : "Inactive"}
                         </Badge>
                       </div>
                       {team.description && (
-                        <p className="mt-1 line-clamp-2 text-sm text-gray-500 dark:text-zinc-400">
+                        <p className="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-zinc-400 sm:text-sm">
                           {team.description}
                         </p>
                       )}
-                      <div className="mt-3 flex items-center gap-4 text-sm text-gray-500">
+                      <div className="mt-2 flex items-center gap-4 text-xs text-gray-500 sm:mt-3 sm:text-sm">
                         <span className="flex items-center gap-1">
-                          <Users className="h-4 w-4" /> {team.member_count} members
+                          <Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />{" "}
+                          {team.member_count} members
                         </span>
                       </div>
                     </div>

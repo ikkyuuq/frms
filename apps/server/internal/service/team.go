@@ -26,8 +26,29 @@ func NewTeamService(teamRepo *repository.TeamRepository, userRepo *repository.Us
 	}
 }
 
-func (s *TeamService) CreateTeam(ctx context.Context, team *model.Team) error {
+func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team *model.Team) error {
 	log := util.GetLogger()
+
+	creator, err := s.userRepo.FindByID(ctx, creatorUserID)
+	if err != nil {
+		return fmt.Errorf("failed to authenticate creator: %w", err)
+	}
+	if !creator.HasRole(model.UserRoleAdminAuthority) {
+		return fmt.Errorf("permission denied: only admin_authority or higher can create teams")
+	}
+
+	if creator.Role != model.UserRoleSuperAdmin {
+		if team.AuthorityID == nil {
+			return fmt.Errorf("permission denied: authority_id is required")
+		}
+		authority, err := s.authorityRepo.FindByID(ctx, *team.AuthorityID)
+		if err != nil {
+			return fmt.Errorf("failed to verify authority: %w", err)
+		}
+		if authority == nil || authority.AdminUserID == nil || *authority.AdminUserID != creatorUserID {
+			return fmt.Errorf("permission denied: must be admin of the authority")
+		}
+	}
 
 	if team.Name == "" {
 		return fmt.Errorf("team name is required")

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
+import 'package:fms/features/emergency/emergecy_model.dart';
 
 /// Modern sheet drag handle
 class ModernDragHandle extends StatelessWidget {
@@ -152,6 +153,124 @@ class StatusStepIndicator extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Unified emergency timeline indicator with icons.
+///
+/// Replaces all duplicated `_timelineStep` + `StatusStepIndicator` combos
+/// across emergency sheets with a single, icon-based widget.
+///
+/// Workflow: Reported → Accepted → Assigned → Dispatched → On Scene → Resolved
+class EmergencyTimelineIndicator extends StatelessWidget {
+  const EmergencyTimelineIndicator({super.key, required this.status});
+
+  final EmergencyStatus status;
+
+  static const _stepIcons = <IconData>[
+    Icons.campaign, // Reported / Pending
+    Icons.check_circle_outline, // Accepted
+    Icons.group_add, // Assigned
+    Icons.directions_car, // Dispatched
+    Icons.location_on, // On Scene
+    Icons.task_alt, // Resolved
+  ];
+
+  int get _currentStep {
+    switch (status) {
+      case EmergencyStatus.pending:
+        return 0;
+      case EmergencyStatus.accepted:
+        return 1;
+      case EmergencyStatus.assigned:
+        return 2;
+      case EmergencyStatus.dispatched:
+        return 3;
+      case EmergencyStatus.onScene:
+        return 4;
+      case EmergencyStatus.resolved:
+        return 5;
+      case EmergencyStatus.expired:
+      case EmergencyStatus.cancelled:
+        return 5;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final step = _currentStep;
+    final isCancelled = status == EmergencyStatus.cancelled;
+    final isExpired = status == EmergencyStatus.expired;
+    final isTerminal = isCancelled || isExpired;
+
+    return Row(
+      children: List.generate(_stepIcons.length * 2 - 1, (index) {
+        if (index.isOdd) {
+          final segmentIndex = index ~/ 2;
+          final isActive = segmentIndex < step;
+          return Expanded(
+            child: Container(
+              height: 2,
+              color: isActive
+                  ? (isTerminal
+                        ? context.scheme.outline
+                        : context.scheme.primary)
+                  : context.scheme.outline.withValues(alpha: 0.2),
+            ),
+          );
+        }
+
+        final stepIndex = index ~/ 2;
+        final isActive = stepIndex <= step;
+        final isCurrent = stepIndex == step;
+        final icon = _stepIcons[stepIndex];
+        final size = isCurrent ? 32.0 : 26.0;
+        final iconSize = isCurrent ? 17.0 : 14.0;
+
+        Color bgColor;
+        Color iconColor;
+
+        if (isTerminal && stepIndex == step) {
+          bgColor = isCancelled
+              ? context.scheme.error.withValues(alpha: 0.15)
+              : Colors.orange.withValues(alpha: 0.15);
+          iconColor = isCancelled ? context.scheme.error : Colors.orange;
+        } else if (isActive) {
+          bgColor = context.scheme.primary.withValues(
+            alpha: isCurrent ? 0.2 : 0.1,
+          );
+          iconColor = context.scheme.primary;
+        } else {
+          bgColor = context.scheme.outline.withValues(alpha: 0.08);
+          iconColor = context.scheme.outline.withValues(alpha: 0.4);
+        }
+
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: bgColor,
+            boxShadow: isCurrent
+                ? [
+                    BoxShadow(
+                      color:
+                          (isTerminal
+                                  ? (isCancelled
+                                        ? context.scheme.error
+                                        : Colors.orange)
+                                  : context.scheme.primary)
+                              .withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Icon(icon, size: iconSize, color: iconColor),
+        );
+      }),
     );
   }
 }

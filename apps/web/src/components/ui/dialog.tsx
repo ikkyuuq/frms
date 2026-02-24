@@ -16,8 +16,14 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    if (open) document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
+    if (open) {
+      document.addEventListener("keydown", handleEsc);
+      document.body.style.overflow = "hidden";
+    }
+    return () => {
+      document.removeEventListener("keydown", handleEsc);
+      document.body.style.overflow = "";
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -25,33 +31,66 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
   return (
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
       onClick={(e) => {
         if (e.target === overlayRef.current) onClose();
       }}
     >
       <div
         className={cn(
-          "relative w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900",
+          "relative flex max-h-[90dvh] w-full flex-col overflow-hidden bg-white shadow-xl dark:bg-zinc-900",
+          // Mobile: bottom sheet style with rounded top corners
+          "rounded-t-2xl sm:rounded-xl",
+          // Desktop: constrain width
+          "sm:max-w-lg sm:mx-4",
           className,
         )}
       >
+        {/* Drag indicator for mobile */}
+        <div className="flex justify-center pt-2 sm:hidden">
+          <div className="h-1 w-8 rounded-full bg-gray-300 dark:bg-zinc-600" />
+        </div>
+
+        {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-zinc-300"
+          className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 sm:right-4 sm:top-4"
         >
           <X className="h-5 w-5" />
         </button>
-        {children}
+
+        {/* Scrollable content */}
+        <div className="flex-1 overflow-y-auto p-4 pt-3 sm:p-6">{children}</div>
       </div>
     </div>
   );
 }
 
-export function DialogHeader({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("mb-4", className)}>{children}</div>;
+export function DialogHeader({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return <div className={cn("mb-4 pr-8", className)}>{children}</div>;
 }
 
-export function DialogTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cn("text-lg font-semibold", className)}>{children}</h2>;
+export function DialogTitle({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <h2
+      className={cn(
+        "text-lg font-semibold text-gray-900 dark:text-zinc-100",
+        className,
+      )}
+    >
+      {children}
+    </h2>
+  );
 }

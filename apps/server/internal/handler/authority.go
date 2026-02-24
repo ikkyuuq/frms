@@ -66,7 +66,7 @@ func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Reques
 		IsActive:         true,
 	}
 
-	if err := h.authorityService.CreateAuthority(r.Context(), authority); err != nil {
+	if err := h.authorityService.CreateAuthority(r.Context(), user.ID, authority); err != nil {
 		log.Error().Err(err).Msg("Failed to create authority")
 		respondBadRequest(w, err.Error())
 		return

@@ -73,7 +73,7 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.teamService.CreateTeam(r.Context(), team); err != nil {
+	if err := h.teamService.CreateTeam(r.Context(), user.ID, team); err != nil {
 		respondInternalError(w, "Failed to create team")
 		return
 	}

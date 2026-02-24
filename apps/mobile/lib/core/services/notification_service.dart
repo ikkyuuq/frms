@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,20 @@ class NotificationService {
 
   /// Notification channel key
   static const String _channelKey = 'flood_alerts';
+
+  /// Stream controller for emergency notification events (foreground).
+  /// Broadcasts for ANY notification containing an emergency_id,
+  /// so the UI can navigate to the map and focus on the emergency location.
+  final _emergencyNotificationController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get emergencyNotificationStream =>
+      _emergencyNotificationController.stream;
+
+  /// Stream controller for notification actions (taps, accept/reject buttons)
+  static final StreamController<ReceivedAction> _actionStreamController =
+      StreamController<ReceivedAction>.broadcast();
+  static Stream<ReceivedAction> get actionStream =>
+      _actionStreamController.stream;
 
   /// Initialize the notification service
   Future<void> initialize() async {
@@ -43,7 +58,7 @@ class NotificationService {
     );
 
     // Set up listeners for notification events
-    AwesomeNotifications().setListeners(
+    await AwesomeNotifications().setListeners(
       onActionReceivedMethod: _onActionReceivedMethod,
       onNotificationCreatedMethod: _onNotificationCreatedMethod,
       onNotificationDisplayedMethod: _onNotificationDisplayedMethod,
@@ -73,7 +88,8 @@ class NotificationService {
       'NotificationService: Notification tapped - ${receivedAction.title}',
     );
     debugPrint('  Payload: ${receivedAction.payload}');
-    // TODO: Navigate to relevant screen based on payload
+
+    _actionStreamController.add(receivedAction);
   }
 
   /// Handle notification created
@@ -143,12 +159,25 @@ class NotificationService {
       return;
     }
 
+    // Check if this notification is related to an emergency
+    final hasEmergencyId = message.data['emergency_id'] != null;
+    final isTeamAssignment =
+        message.data['type'] == 'emergency_assignment' ||
+        message.data['type'] == 'team_assignment';
+
+    if (hasEmergencyId) {
+      // Broadcast so the UI can navigate to map + focus on location
+      _emergencyNotificationController.add(message.data);
+    }
+
     // Show notification using awesome_notifications
+    // Only team assignments get Accept/Reject action buttons
     await _showLocalNotification(
       id: message.hashCode,
       title: title,
       body: body,
       payload: message.data.map((k, v) => MapEntry(k, v.toString())),
+      isTeamAssignment: isTeamAssignment,
     );
   }
 
@@ -158,7 +187,26 @@ class NotificationService {
     required String title,
     required String body,
     Map<String, String>? payload,
+    bool isTeamAssignment = false,
   }) async {
+    List<NotificationActionButton>? actionButtons;
+
+    // Only team assignment notifications get Accept/Reject buttons
+    if (isTeamAssignment) {
+      actionButtons = [
+        NotificationActionButton(
+          key: 'ACCEPT_ASSIGNMENT',
+          label: 'Accept',
+          color: Colors.green,
+        ),
+        NotificationActionButton(
+          key: 'REJECT_ASSIGNMENT',
+          label: 'Reject',
+          color: Colors.red,
+        ),
+      ];
+    }
+
     await AwesomeNotifications().createNotification(
       content: NotificationContent(
         id: id,
@@ -166,10 +214,10 @@ class NotificationService {
         title: title,
         body: body,
         payload: payload,
-        notificationLayout: NotificationLayout.Default,
         wakeUpScreen: true,
         criticalAlert: true,
       ),
+      actionButtons: actionButtons,
     );
 
     debugPrint('NotificationService: Local notification shown - $title');
@@ -179,7 +227,12 @@ class NotificationService {
   void _handleNotificationTap(RemoteMessage message) {
     debugPrint('NotificationService: Notification tapped (from background)');
     debugPrint('  Data: ${message.data}');
-    // TODO: Navigate to relevant screen based on message data
+
+    // Any notification with emergency_id → broadcast so UI navigates to map
+    final hasEmergencyId = message.data['emergency_id'] != null;
+    if (hasEmergencyId) {
+      _emergencyNotificationController.add(message.data);
+    }
   }
 
   /// Check if app was opened from a terminated state via notification
@@ -189,13 +242,21 @@ class NotificationService {
     if (initialMessage != null) {
       debugPrint('NotificationService: App opened from terminated state');
       debugPrint('  Data: ${initialMessage.data}');
-      // TODO: Navigate to relevant screen based on message data
+
+      final hasEmergencyId = initialMessage.data['emergency_id'] != null;
+
+      if (hasEmergencyId) {
+        // We delay slightly to let the app initialize before broadcasting
+        Future.delayed(const Duration(milliseconds: 500), () {
+          _emergencyNotificationController.add(initialMessage.data);
+        });
+      }
     }
   }
 
   /// Get the current FCM token
   Future<String?> getToken() async {
-    return await _messaging.getToken();
+    return _messaging.getToken();
   }
 
   /// Subscribe to a topic
@@ -214,8 +275,7 @@ class NotificationService {
   Future<bool> requestPermission() async {
     final isAllowed = await AwesomeNotifications().isNotificationAllowed();
     if (!isAllowed) {
-      return await AwesomeNotifications()
-          .requestPermissionToSendNotifications();
+      return AwesomeNotifications().requestPermissionToSendNotifications();
     }
     return true;
   }

@@ -34,7 +34,8 @@ func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Al
 	}
 
 	title, body := formatAlertMessage(alert)
-	return c.messaging.SendNotification(ctx, *user.DeviceToken, title, body)
+	extraData := buildAlertExtraData(alert)
+	return c.messaging.SendNotification(ctx, *user.DeviceToken, title, body, extraData)
 }
 
 func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *model.Alert) map[string]error {
@@ -59,6 +60,7 @@ func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *
 	}
 
 	title, body := formatAlertMessage(alert)
+	extraData := buildAlertExtraData(alert)
 
 	// Use multicast for efficiency (up to 500 tokens per call, FCM limit)
 	const batchSize = 500
@@ -69,7 +71,7 @@ func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *
 		}
 		batch := tokens[i:end]
 
-		if err := c.messaging.SendMulticastNotification(ctx, batch, title, body); err != nil {
+		if err := c.messaging.SendMulticastNotification(ctx, batch, title, body, extraData); err != nil {
 			log.Warn().Err(err).Int("batch_size", len(batch)).Msg("FCM multicast batch had failures")
 			// Mark all in this batch as potentially failed
 			for j := i; j < end; j++ {
@@ -87,6 +89,35 @@ func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *
 	}
 
 	return results
+}
+
+// buildAlertExtraData extracts emergency-specific metadata from the alert
+// and returns it as a map to be merged into the FCM data payload.
+// This allows the mobile app to detect team assignment notifications and
+// show action buttons (Accept/Reject) and in-app force dialogs.
+func buildAlertExtraData(alert *model.Alert) map[string]string {
+	extra := make(map[string]string)
+
+	if alert.Metadata != nil {
+		if emergencyID, ok := alert.Metadata["emergency_id"].(string); ok && emergencyID != "" {
+			extra["emergency_id"] = emergencyID
+		}
+		if teamID, ok := alert.Metadata["team_id"].(string); ok && teamID != "" {
+			extra["team_id"] = teamID
+			extra["type"] = "team_assignment"
+		}
+		if teamName, ok := alert.Metadata["team_name"].(string); ok && teamName != "" {
+			extra["team_name"] = teamName
+		}
+	}
+
+	// Include location so the mobile app can focus the map on the emergency
+	if alert.Location != nil {
+		extra["latitude"] = fmt.Sprintf("%f", alert.Location.Latitude)
+		extra["longitude"] = fmt.Sprintf("%f", alert.Location.Longitude)
+	}
+
+	return extra
 }
 
 // formatAlertMessage creates a consistent title/body for alert notifications.

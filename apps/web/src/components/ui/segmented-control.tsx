@@ -35,7 +35,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
-        "inline-flex rounded-lg bg-gray-100 dark:bg-zinc-800",
+        "inline-flex max-w-full overflow-x-auto rounded-lg bg-gray-100 scrollbar-none dark:bg-zinc-800",
         sizeClasses[size],
         className,
       )}
@@ -47,7 +47,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             onClick={() => onChange(option.value)}
             className={cn(
-              "flex items-center gap-1.5 rounded-md font-medium transition-all",
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-all",
               buttonClasses[size],
               isActive
                 ? "bg-white text-gray-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-100"

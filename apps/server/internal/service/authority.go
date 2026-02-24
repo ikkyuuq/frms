@@ -27,8 +27,16 @@ func NewAuthorityService(
 	}
 }
 
-func (s *AuthorityService) CreateAuthority(ctx context.Context, authority *model.Authority) error {
+func (s *AuthorityService) CreateAuthority(ctx context.Context, creatorUserID string, authority *model.Authority) error {
 	log := util.GetLogger()
+
+	creator, err := s.userRepo.FindByID(ctx, creatorUserID)
+	if err != nil {
+		return fmt.Errorf("failed to authenticate creator: %w", err)
+	}
+	if !creator.HasRole(model.UserRoleSuperAdmin) {
+		return fmt.Errorf("permission denied: only super_admin can create authorities")
+	}
 
 	if authority.Name == "" {
 		return fmt.Errorf("authority name is required")

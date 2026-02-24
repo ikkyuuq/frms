@@ -46,7 +46,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Firebase (critical - auth depends on it)
+	// Firebase
 	firebaseApp := client.NewFirebaseApp(ctx, &cfg.Firebase)
 
 	authClient, err := firebaseApp.NewAuthClient(ctx)
@@ -98,7 +98,7 @@ func main() {
 	notificationService := service.NewNotificationService(userService, notificationRepo, channelRegistry)
 	alertDispatcher := service.NewAlertDispatcher(notificationService)
 	alertService := service.NewAlertService(deviceRepo, alertRepo, alertDispatcher)
-	emergencyService := service.NewEmergencyService(databaseClient, emergencyRepo, teamRepo, authorityRepo, alertService)
+	emergencyService := service.NewEmergencyService(databaseClient, emergencyRepo, teamRepo, authorityRepo, alertService, notificationService)
 	emergencyService.StartExpiryWorker(ctx)
 
 	// MQTT
@@ -228,7 +228,10 @@ func main() {
 		r.Group(func(r chi.Router) {
 			r.Use(mw.RequireAuthority())
 
-			// Only update status and resolve - cannot accept/assign (admin only)
+			// Team actions: accept, reject, dispatch (team leads only)
+			r.Post("/api/v1/emergency/{emergency_id}/team-accept", emergencyHandler.AcceptByTeam)
+			r.Post("/api/v1/emergency/{emergency_id}/team-reject", emergencyHandler.RejectByTeam)
+
 			r.Post("/api/v1/emergency/{emergency_id}/status", emergencyHandler.UpdateEmergencyStatus)
 			r.Post("/api/v1/emergency/{emergency_id}/resolve", emergencyHandler.ResolveEmergency)
 			r.Post("/api/v1/emergency/{emergency_id}/notes", emergencyHandler.AddEmergencyNote)
@@ -239,11 +242,10 @@ func main() {
 		r.Group(func(r chi.Router) {
 			r.Use(mw.RequireAdminAuthority())
 
-			// Admin controls the entire workflow: accept, assign, on_scene, resolve
-			// Simplified workflow: pending -> accepted -> assigned -> on_scene -> resolved
+			// Admin controls the workflow: accept, assign
+			// Simplified workflow: pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
 			r.Post("/api/v1/emergency/{emergency_id}/accept", emergencyHandler.AcceptEmergency)
 			r.Post("/api/v1/emergency/{emergency_id}/assign", emergencyHandler.AssignEmergency)
-			// REMOVED: dispatch endpoint - workflow simplified
 			r.Post("/api/v1/emergency/{emergency_id}/cancel-acceptance", emergencyHandler.CancelAuthorityAcceptance)
 			r.Get("/api/v1/emergency/dashboard", emergencyHandler.GetDashboard)
 

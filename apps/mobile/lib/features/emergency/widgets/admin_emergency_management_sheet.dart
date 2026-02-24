@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fms/core/theme/app_theme.dart';
-import 'package:fms/features/auth/auth.dart';
 import 'package:fms/features/authority/authority_model.dart';
 import 'package:fms/features/authority/authority_repository.dart';
 import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/features/emergency/emergecy_model.dart';
 import 'package:fms/features/emergency/emergency_provider.dart';
+import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/modern_sheet_components.dart';
 import 'package:fms/features/team/team_model.dart';
 import 'package:fms/features/team/team_provider.dart';
@@ -86,7 +85,7 @@ class _AdminEmergencyManagementSheetState
           const SizedBox(height: 16),
 
           // Team assignment section (if applicable)
-          if (emergency.acceptedByTeam != null)
+          if (emergency.assignedToTeam != null)
             _buildTeamAssignmentInfo(context, colorScheme)
           else if (emergency.status == EmergencyStatus.accepted)
             teamsAsync.when(
@@ -155,10 +154,7 @@ class _AdminEmergencyManagementSheetState
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: _getStatusColor(
-              emergency.status,
-              colorScheme,
-            ).withOpacity(0.1),
+            color: emergencyStatusColor(emergency.status).withOpacity(0.1),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
@@ -166,7 +162,7 @@ class _AdminEmergencyManagementSheetState
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: _getStatusColor(emergency.status, colorScheme),
+              color: emergencyStatusColor(emergency.status),
               letterSpacing: 0.5,
             ),
           ),
@@ -184,7 +180,7 @@ class _AdminEmergencyManagementSheetState
             Icon(
               Icons.priority_high,
               size: 16,
-              color: _getPriorityColor(emergency.priority),
+              color: emergencyPriorityColor(emergency.priority),
             ),
             const SizedBox(width: 4),
             Text(
@@ -192,7 +188,7 @@ class _AdminEmergencyManagementSheetState
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: _getPriorityColor(emergency.priority),
+                color: emergencyPriorityColor(emergency.priority),
               ),
             ),
           ],
@@ -245,7 +241,7 @@ class _AdminEmergencyManagementSheetState
   ) {
     final emergency = widget.emergency;
     final assignedTeam =
-        emergency.acceptedByTeamName ?? emergency.acceptedByTeam;
+        emergency.assignedToTeamName ?? emergency.assignedToTeam;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -400,38 +396,13 @@ class _AdminEmergencyManagementSheetState
     ColorScheme colorScheme,
     Emergency emergency,
   ) {
-    final currentStep = _timelineStep(emergency);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Response Timeline',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 12),
-          StatusStepIndicator(
-            currentStep: currentStep,
-            totalSteps: 5,
-            labels: const [
-              'Reported',
-              'Accepted',
-              'Assigned',
-              'On Scene',
-              'Resolved',
-            ],
-          ),
-        ],
-      ),
+      child: EmergencyTimelineIndicator(status: emergency.status),
     );
   }
 
@@ -604,24 +575,6 @@ class _AdminEmergencyManagementSheetState
         ],
       ),
     );
-  }
-
-  int _timelineStep(Emergency emergency) {
-    switch (emergency.status) {
-      case EmergencyStatus.pending:
-        return 0;
-      case EmergencyStatus.accepted:
-        return 1;
-      case EmergencyStatus.assigned:
-        return 2;
-      case EmergencyStatus.onScene:
-        return 3;
-      case EmergencyStatus.resolved:
-        return 4;
-      case EmergencyStatus.expired:
-      case EmergencyStatus.cancelled:
-        return 4;
-    }
   }
 
   List<EmergencyEvent> _noteEvents(Emergency emergency) {
@@ -818,8 +771,9 @@ class _AdminEmergencyManagementSheetState
 
     // Assigned - can mark on_scene
     if (emergency.status == EmergencyStatus.assigned ||
+        emergency.status == EmergencyStatus.dispatched ||
         (emergency.status == EmergencyStatus.accepted &&
-            emergency.acceptedByTeam != null)) {
+            emergency.assignedToTeam != null)) {
       return Column(
         children: [
           SizedBox(
@@ -1067,37 +1021,6 @@ class _AdminEmergencyManagementSheetState
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Color _getStatusColor(EmergencyStatus status, ColorScheme colorScheme) {
-    switch (status) {
-      case EmergencyStatus.pending:
-        return Colors.orange;
-      case EmergencyStatus.accepted:
-        return Colors.blue;
-      case EmergencyStatus.assigned:
-        return Colors.purple;
-      case EmergencyStatus.onScene:
-        return Colors.green;
-      case EmergencyStatus.resolved:
-        return Colors.green.shade700;
-      case EmergencyStatus.expired:
-      case EmergencyStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  Color _getPriorityColor(EmergencyPriority priority) {
-    switch (priority) {
-      case EmergencyPriority.critical:
-        return Colors.red;
-      case EmergencyPriority.high:
-        return Colors.orange;
-      case EmergencyPriority.medium:
-        return Colors.yellow.shade700;
-      case EmergencyPriority.low:
-        return Colors.green;
     }
   }
 

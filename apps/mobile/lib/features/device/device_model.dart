@@ -91,8 +91,10 @@ class DeviceInfo {
 class DeviceReading {
   final String deviceId;
   final String? timestamp;
-  final double temperature;
-  final double humidity;
+  final double temperatureBme;
+  final double humidityBme;
+  final double temperatureDht;
+  final double humidityDht;
   final double pressure;
   final double waterLevel;
   final bool rainDetected;
@@ -100,8 +102,10 @@ class DeviceReading {
   const DeviceReading({
     required this.deviceId,
     this.timestamp,
-    this.temperature = 0.0,
-    this.humidity = 0.0,
+    this.temperatureBme = 0.0,
+    this.humidityBme = 0.0,
+    this.temperatureDht = 0.0,
+    this.humidityDht = 0.0,
     this.pressure = 0.0,
     this.waterLevel = 0.0,
     this.rainDetected = false,
@@ -112,8 +116,10 @@ class DeviceReading {
     return DeviceReading(
       deviceId: json['device_id'] as String? ?? json['id'] as String? ?? '',
       timestamp: json['timestamp'] as String?,
-      temperature: (json['temperature'] as num?)?.toDouble() ?? 0.0,
-      humidity: (json['humidity'] as num?)?.toDouble() ?? 0.0,
+      temperatureBme: (json['temperature_bme'] as num?)?.toDouble() ?? 0.0,
+      humidityBme: (json['humidity_bme'] as num?)?.toDouble() ?? 0.0,
+      temperatureDht: (json['temperature_dht'] as num?)?.toDouble() ?? 0.0,
+      humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
@@ -125,8 +131,10 @@ class DeviceReading {
     return DeviceReading(
       deviceId: json['device_id'] as String? ?? '',
       timestamp: json['timestamp'] as String?,
-      temperature: (json['temperature'] as num?)?.toDouble() ?? 0.0,
-      humidity: (json['humidity'] as num?)?.toDouble() ?? 0.0,
+      temperatureBme: (json['temperature_bme'] as num?)?.toDouble() ?? 0.0,
+      humidityBme: (json['humidity_bme'] as num?)?.toDouble() ?? 0.0,
+      temperatureDht: (json['temperature_dht'] as num?)?.toDouble() ?? 0.0,
+      humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,

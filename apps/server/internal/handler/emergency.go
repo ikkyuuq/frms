@@ -139,9 +139,9 @@ func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Req
 			Int("index", i).
 			Str("emergency_id", e.ID).
 			Str("status", string(e.Status)).
-			Str("accepted_by_team", func() string {
-				if e.AcceptedByTeam != nil {
-					return *e.AcceptedByTeam
+			Str("assigned_to_team", func() string {
+				if e.AssignedToTeam != nil {
+					return *e.AssignedToTeam
 				}
 				return "null"
 			}()).
@@ -373,14 +373,12 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Get emergency to check permissions
 	emergency, err := h.emergencyService.FindByID(r.Context(), emergencyID)
 	if err != nil {
 		respondNotFound(w, "Emergency not found")
 		return
 	}
 
-	// Check if user can act on this emergency (team lead check)
 	if !h.emergencyService.CanUserActOnEmergency(r.Context(), user, emergency) {
 		respondError(w, http.StatusForbidden, "Only team leads can resolve emergencies")
 		return
@@ -398,6 +396,62 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 	}
 
 	respondSuccess(w, "Emergency resolved", nil)
+}
+
+// AcceptByTeam allows a team lead to accept an assigned emergency.
+func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) {
+	log := util.GetLogger()
+	user := middleware.UserFromContext(r.Context())
+	if user == nil {
+		respondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	emergencyID := chi.URLParam(r, "emergency_id")
+	if emergencyID == "" {
+		respondBadRequest(w, "Emergency ID is required")
+		return
+	}
+
+	if err := h.emergencyService.AcceptByTeam(r.Context(), emergencyID, user.ID); err != nil {
+		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to accept by team")
+		respondBadRequest(w, err.Error())
+		return
+	}
+
+	respondSuccess(w, "Emergency accepted by team", nil)
+}
+
+// RejectByTeam allows a team lead to reject an assigned emergency.
+func (h *EmergencyHandler) RejectByTeam(w http.ResponseWriter, r *http.Request) {
+	log := util.GetLogger()
+	user := middleware.UserFromContext(r.Context())
+	if user == nil {
+		respondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	emergencyID := chi.URLParam(r, "emergency_id")
+	if emergencyID == "" {
+		respondBadRequest(w, "Emergency ID is required")
+		return
+	}
+
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Reason == "" {
+		respondBadRequest(w, "reason is required")
+		return
+	}
+
+	if err := h.emergencyService.RejectByTeam(r.Context(), emergencyID, user.ID, req.Reason); err != nil {
+		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to reject by team")
+		respondBadRequest(w, err.Error())
+		return
+	}
+
+	respondSuccess(w, "Emergency rejected by team", nil)
 }
 
 // AddEmergencyNote adds a note to the emergency event log. Requires authority+ role.

@@ -4,7 +4,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Bell, CheckCheck, AlertCircle, AlertTriangle, Info, CheckCircle } from "lucide-react";
+import {
+  Bell,
+  CheckCheck,
+  AlertCircle,
+  AlertTriangle,
+  Info,
+  CheckCircle,
+} from "lucide-react";
 import { formatRelativeTime, getSeverityColor } from "@/lib/utils";
 
 export default function NotificationsPage() {
@@ -46,11 +53,19 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-gray-900 dark:text-zinc-100">Notifications</h1>
-        <Button variant="ghost" size="sm" onClick={() => markAllRead.mutate()}>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold text-gray-900 dark:text-zinc-100 sm:text-2xl">
+          Notifications
+        </h1>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0"
+          onClick={() => markAllRead.mutate()}
+        >
           <CheckCheck className="mr-1 h-4 w-4" />
-          Mark all read
+          <span className="hidden sm:inline">Mark all read</span>
+          <span className="sm:hidden">Read all</span>
         </Button>
       </div>
 
@@ -61,36 +76,38 @@ export default function NotificationsPage() {
           ))}
         </div>
       ) : !notifications?.length ? (
-        <div className="flex flex-col items-center justify-center py-20 text-gray-400">
-          <Bell className="mb-3 h-12 w-12" />
+        <div className="flex flex-col items-center justify-center py-12 text-gray-400 sm:py-20">
+          <Bell className="mb-3 h-10 w-10 sm:h-12 sm:w-12" />
           <p className="text-lg font-medium">No notifications</p>
           <p className="text-sm">You&apos;re all caught up!</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2 sm:space-y-3">
           {notifications.map((n) => (
             <Card
               key={n.id}
               className={`cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800/50 ${!n.is_read ? "border-l-4 border-l-primary-500" : ""}`}
               onClick={() => !n.is_read && markRead.mutate(n.id)}
             >
-              <CardContent className="flex items-start gap-4 p-4">
+              <CardContent className="flex items-start gap-2.5 p-3 sm:gap-4 sm:p-4">
                 <div className="mt-0.5 shrink-0">
                   {severityIcon(n.alert?.severity ?? "info")}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className={`text-sm ${!n.is_read ? "font-semibold" : "font-medium"}`}>
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <p
+                      className={`text-xs sm:text-sm ${!n.is_read ? "font-semibold" : "font-medium"}`}
+                    >
                       {n.alert?.event ?? "Notification"}
                     </p>
                     {!n.is_read && (
                       <span className="h-2 w-2 rounded-full bg-primary-500" />
                     )}
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-sm text-gray-600 dark:text-zinc-400">
+                  <p className="mt-0.5 line-clamp-2 text-xs text-gray-600 dark:text-zinc-400 sm:text-sm">
                     {n.alert?.message ?? ""}
                   </p>
-                  <div className="mt-1.5 flex items-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:mt-1.5 sm:gap-2">
                     <Badge
                       variant={
                         getSeverityColor(n.alert?.severity ?? "info") as

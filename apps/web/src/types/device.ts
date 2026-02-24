@@ -24,8 +24,10 @@ export interface DeviceReading {
   id: number;
   device_id: string;
   timestamp: string;
-  temperature?: number;
-  humidity?: number;
+  temperature_bme?: number;
+  humidity_bme?: number;
+  temperature_dht?: number;
+  humidity_dht?: number;
   pressure?: number;
   water_level?: number;
   water_flow_rate?: number;

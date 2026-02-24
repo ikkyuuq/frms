@@ -32,6 +32,11 @@ func UserFromContext(ctx context.Context) *model.User {
 	return user
 }
 
+// ContextWithUser injects the *model.User into the request context.
+func ContextWithUser(ctx context.Context, user *model.User) context.Context {
+	return context.WithValue(ctx, userObjectKey, user)
+}
+
 // AuthMiddleware validates Firebase ID tokens and loads the full User into context.
 func AuthMiddleware(authService *service.AuthService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

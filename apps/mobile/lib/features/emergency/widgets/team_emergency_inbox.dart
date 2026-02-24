@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/auth/auth.dart';
 import 'package:fms/features/emergency/emergecy_model.dart';
 import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
 import 'package:fms/features/emergency/widgets/admin_emergency_management_sheet.dart';
+import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/team_assigned_emergency_sheet.dart';
 import 'package:fms/presentation/widgets/app_card.dart';
-import 'package:intl/intl.dart';
 
 /// Team Emergency Inbox Widget
 ///
@@ -298,10 +297,10 @@ class _EmergencyListItem extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
 
-    final statusColor = _getStatusColor(emergency.status);
-    final timeAgo = _formatTimeAgo(emergency.createdAt);
+    final statusColor = emergencyStatusColor(emergency.status);
+    final timeAgo = formatTimeAgo(emergency.createdAt);
     final assignedTeam =
-        emergency.acceptedByTeamName ?? emergency.acceptedByTeam;
+        emergency.assignedToTeamName ?? emergency.assignedToTeam;
 
     return Material(
       color: Colors.transparent,
@@ -342,7 +341,7 @@ class _EmergencyListItem extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  _getEmergencyIcon(emergency.emergencyType),
+                  emergencyTypeIcon(emergency.emergencyType),
                   color: statusColor,
                   size: 20,
                 ),
@@ -421,49 +420,5 @@ class _EmergencyListItem extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Color _getStatusColor(EmergencyStatus status) {
-    switch (status) {
-      case EmergencyStatus.pending:
-        return Colors.orange;
-      case EmergencyStatus.accepted:
-        return Colors.blue;
-      case EmergencyStatus.assigned:
-        return Colors.purple;
-      case EmergencyStatus.onScene:
-        return Colors.green;
-      case EmergencyStatus.resolved:
-        return Colors.green.shade700;
-      case EmergencyStatus.expired:
-      case EmergencyStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getEmergencyIcon(EmergencyType type) {
-    switch (type) {
-      case EmergencyType.activeFlood:
-        return Icons.water_drop;
-      case EmergencyType.normalTrapped:
-        return Icons.block;
-      case EmergencyType.medicalSupport:
-        return Icons.local_hospital;
-      case EmergencyType.evacuation:
-        return Icons.directions_run;
-      case EmergencyType.others:
-        return Icons.warning;
-    }
-  }
-
-  String _formatTimeAgo(DateTime dateTime) {
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays == 1) return 'Yesterday';
-    return '${diff.inDays}d ago';
   }
 }

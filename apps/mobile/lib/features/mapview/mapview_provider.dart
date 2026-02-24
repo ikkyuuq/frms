@@ -3,14 +3,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show NetworkAssetBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fms/core/config/config.dart';
 
 import 'state/mapview_state.dart';
 
-/// API base URL for satellite images
-const String _apiBaseUrl = 'https://fms.thekittipongpras.work/api/v1';
+/// API base URL for satellite images - reads from environment config
+String get _apiBaseUrl => '${AppEnvironment.apiBaseUrl}/api/v1';
 
 /// Precipitation tile layer URL
-const String precipitationTileUrl =
+String get precipitationTileUrl =>
     '$_apiBaseUrl/weather/tiles/precipitation/{z}/{x}/{y}';
 
 /// Satellite image cache state

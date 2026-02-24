@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +83,21 @@ void main() async {
 }
 
 Future<void> _setupEnvironment() async {
-  await dotenv.load(fileName: '.env');
+  // Load environment-specific .env file:
+  // - Release builds always load .env.prod
+  // - Debug/profile builds load .env.dev (or override with --dart-define=APP_ENV=prod)
+  const envOverride = String.fromEnvironment('APP_ENV', defaultValue: '');
+  final String envFile;
+  if (kReleaseMode) {
+    envFile = '.env.prod';
+  } else if (envOverride == 'prod' || envOverride == 'production') {
+    envFile = '.env.prod';
+  } else {
+    envFile = '.env.dev';
+  }
+
+  await dotenv.load(fileName: envFile);
+  debugPrint('Loaded environment: $envFile');
 
   // Setup Mapbox access token
   final mapboxToken = dotenv.env['MAPBOX_ACCESS_TOKEN'];

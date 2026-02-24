@@ -14,12 +14,12 @@ class ApiClient {
           dio ??
           Dio(
             BaseOptions(
-              baseUrl: baseUrl ?? AppEnvironment.current.apiBaseUrl,
+              baseUrl: baseUrl ?? AppEnvironment.apiBaseUrl,
               connectTimeout: Duration(
-                seconds: AppEnvironment.current.apiTimeoutSeconds,
+                seconds: AppEnvironment.apiTimeoutSeconds,
               ),
               receiveTimeout: Duration(
-                seconds: AppEnvironment.current.apiTimeoutSeconds,
+                seconds: AppEnvironment.apiTimeoutSeconds,
               ),
               headers: {
                 'Content-Type': 'application/json',

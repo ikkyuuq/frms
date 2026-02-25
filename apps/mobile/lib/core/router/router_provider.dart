@@ -287,11 +287,15 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
 
       if (action.buttonKeyPressed == 'ACCEPT_ASSIGNMENT') {
         // Silent accept — call endpoint without any dialog
-        _acceptAssignment(eId);
+        final teamId = payload['team_id'];
+        if (teamId == null) return;
+        _acceptAssignment(eId, teamId);
       } else if (action.buttonKeyPressed == 'REJECT_ASSIGNMENT') {
         // Bring user into app and show rejection reason dialog
+        final teamId = payload['team_id'];
+        if (teamId == null) return;
         context.go(AppRoutes.mapview);
-        _showRejectDialog(eId);
+        _showRejectDialog(eId, teamId);
       } else {
         // Tapped notification body (no button) — navigate to map + focus
         _navigateToEmergencyOnMap(payload);
@@ -360,7 +364,7 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
   }
 
   /// Show rejection reason dialog (from push notification Reject button).
-  void _showRejectDialog(String emergencyId) {
+  void _showRejectDialog(String emergencyId, String teamId) {
     final reasonController = TextEditingController();
     showDialog<void>(
       context: context,
@@ -390,7 +394,11 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
                 return;
               }
               Navigator.of(dialogCtx).pop();
-              _rejectAssignment(emergencyId, reasonController.text.trim());
+              _rejectAssignment(
+                emergencyId,
+                teamId,
+                reasonController.text.trim(),
+              );
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Submit Rejection'),
@@ -401,11 +409,11 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
   }
 
   /// Silently accept a team assignment via the API.
-  Future<void> _acceptAssignment(String emergencyId) async {
+  Future<void> _acceptAssignment(String emergencyId, String teamId) async {
     try {
       await ref
           .read(emergencyRepositoryProvider)
-          .acceptTeamAssignment(emergencyId);
+          .acceptTeamAssignment(emergencyId, teamId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -428,11 +436,15 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
   }
 
   /// Silently reject a team assignment via the API.
-  Future<void> _rejectAssignment(String emergencyId, String reason) async {
+  Future<void> _rejectAssignment(
+    String emergencyId,
+    String teamId,
+    String reason,
+  ) async {
     try {
       await ref
           .read(emergencyRepositoryProvider)
-          .rejectTeamAssignment(emergencyId, reason);
+          .rejectTeamAssignment(emergencyId, teamId, reason);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

@@ -740,8 +740,14 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     try {
       HapticFeedback.mediumImpact();
 
+      // Find the team where user is lead
+      final myTeamRoles = ref.read(myTeamRolesProvider);
+      final leadAssignment = emergency.teamAssignments.firstWhere(
+        (ta) => myTeamRoles[ta.teamId] == TeamMemberRole.lead,
+      );
+
       final repo = ref.read(emergencyRepositoryProvider);
-      await repo.acceptTeamAssignment(emergency.id);
+      await repo.acceptTeamAssignment(emergency.id, leadAssignment.teamId);
 
       // Refresh providers
       ref
@@ -833,8 +839,18 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     try {
       HapticFeedback.mediumImpact();
 
+      // Find the team where user is lead
+      final myTeamRoles = ref.read(myTeamRolesProvider);
+      final leadAssignment = emergency.teamAssignments.firstWhere(
+        (ta) => myTeamRoles[ta.teamId] == TeamMemberRole.lead,
+      );
+
       final repo = ref.read(emergencyRepositoryProvider);
-      await repo.rejectTeamAssignment(emergency.id, reason);
+      await repo.rejectTeamAssignment(
+        emergency.id,
+        leadAssignment.teamId,
+        reason,
+      );
 
       // Refresh providers
       ref
@@ -868,19 +884,20 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     final sheetContext = context;
     showDialog(
       context: sheetContext,
-      builder: (context) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         title: const Text('Resolve Emergency?'),
         content: const Text(
           'This will mark the emergency as resolved. Make sure the situation has been properly handled and all victims are safe.',
         ),
         actions: [
           TextButton(
-            onPressed: () => _tryPop(context),
+            onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () async {
-              _tryPop(context);
+              // Close dialog first
+              Navigator.of(dialogCtx).pop();
               await _resolveEmergency(sheetContext, ref);
             },
             style: FilledButton.styleFrom(backgroundColor: Colors.green),
@@ -901,14 +918,15 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
         notes: 'Resolved by team lead via mobile map',
       );
 
+      // Close the sheet immediately on success
       if (context.mounted) {
+        _tryPop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Emergency resolved successfully'),
             backgroundColor: Colors.green,
           ),
         );
-        _tryPop(context);
       }
     } catch (e) {
       if (context.mounted) {

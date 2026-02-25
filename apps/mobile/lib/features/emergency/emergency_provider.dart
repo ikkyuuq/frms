@@ -108,8 +108,10 @@ final resolveEmergencyProvider =
       return (String emergencyId, {String? notes}) async {
         final repo = ref.read(emergencyRepositoryProvider);
         await repo.resolveEmergency(emergencyId, notes: notes);
-        // Invalidate the team inbox to refresh the list after resolving
-        ref.invalidate(teamEmergencyInboxProvider);
+        // Invalidate providers to refresh inbox and remove map indicator
+        ref
+          ..invalidate(teamEmergencyInboxProvider)
+          ..invalidate(nearbyEmergenciesStreamProvider);
       };
     });
 
@@ -167,10 +169,10 @@ final assignTeamProvider =
 
 /// Provider for accepting a team assignment (team lead only)
 final acceptTeamAssignmentProvider =
-    Provider<Future<void> Function(String emergencyId)>((ref) {
-      return (String emergencyId) async {
+    Provider<Future<void> Function(String emergencyId, String teamId)>((ref) {
+      return (String emergencyId, String teamId) async {
         final repo = ref.read(emergencyRepositoryProvider);
-        await repo.acceptTeamAssignment(emergencyId);
+        await repo.acceptTeamAssignment(emergencyId, teamId);
         // Refresh all relevant providers after acceptance
         ref
           ..invalidate(teamEmergencyInboxProvider)
@@ -180,10 +182,12 @@ final acceptTeamAssignmentProvider =
 
 /// Provider for rejecting a team assignment (team lead only)
 final rejectTeamAssignmentProvider =
-    Provider<Future<void> Function(String emergencyId, String reason)>((ref) {
-      return (String emergencyId, String reason) async {
+    Provider<
+      Future<void> Function(String emergencyId, String teamId, String reason)
+    >((ref) {
+      return (String emergencyId, String teamId, String reason) async {
         final repo = ref.read(emergencyRepositoryProvider);
-        await repo.rejectTeamAssignment(emergencyId, reason);
+        await repo.rejectTeamAssignment(emergencyId, teamId, reason);
         // Refresh all relevant providers after rejection
         ref
           ..invalidate(teamEmergencyInboxProvider)

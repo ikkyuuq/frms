@@ -207,9 +207,12 @@ class EmergencyRepository {
   }
 
   /// Accept an emergency assignment by a team lead.
-  Future<void> acceptTeamAssignment(String emergencyId) async {
+  Future<void> acceptTeamAssignment(String emergencyId, String teamId) async {
     try {
-      await _apiClient.post('/api/v1/emergency/$emergencyId/team-accept');
+      await _apiClient.post(
+        '/api/v1/emergency/$emergencyId/team-accept',
+        data: {'team_id': teamId},
+      );
     } catch (e) {
       debugPrint('EmergencyRepository.acceptTeamAssignment error: $e');
       rethrow;
@@ -217,11 +220,15 @@ class EmergencyRepository {
   }
 
   /// Reject an emergency assignment by a team lead.
-  Future<void> rejectTeamAssignment(String emergencyId, String reason) async {
+  Future<void> rejectTeamAssignment(
+    String emergencyId,
+    String teamId,
+    String reason,
+  ) async {
     try {
       await _apiClient.post(
         '/api/v1/emergency/$emergencyId/team-reject',
-        data: {'reason': reason},
+        data: {'team_id': teamId, 'reason': reason},
       );
     } catch (e) {
       debugPrint('EmergencyRepository.rejectTeamAssignment error: $e');

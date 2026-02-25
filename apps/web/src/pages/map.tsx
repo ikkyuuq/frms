@@ -846,17 +846,6 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
     },
   });
 
-  const getCurrentStep = () => {
-    if (isPending) return 1;
-    if (isAccepted) return 2;
-    if (isAssigned) return 3;
-    if (isDispatched) return 4;
-    if (emergency.status === "resolved") return 5;
-    return 0;
-  };
-
-  const currentStep = getCurrentStep();
-
   return (
     <div className="space-y-4">
       {/* Header */}

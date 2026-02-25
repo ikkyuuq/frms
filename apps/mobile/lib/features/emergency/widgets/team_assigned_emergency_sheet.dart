@@ -6,6 +6,7 @@ import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/features/emergency/emergecy_model.dart';
 import 'package:fms/features/emergency/emergency_provider.dart';
 import 'package:fms/features/emergency/widgets/modern_sheet_components.dart';
+import 'package:fms/features/team/team_model.dart';
 import 'package:fms/features/team/team_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,12 +35,11 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     final detailAsync = ref.watch(emergencyDetailProvider(emergency.id));
     final detail = detailAsync.value ?? liveEmergency;
 
-    // Get user's role in the assigned team
-    // Migration 002: use assignedToTeam (renamed from accepted_by_team)
-    final teamId = liveEmergency.assignedToTeam;
-    final isLead = teamId != null
-        ? ref.watch(isLeadInTeamProvider(teamId))
-        : false;
+    // Get user's role in assigned teams
+    final myTeamRoles = ref.watch(myTeamRolesProvider);
+    final isLead = liveEmergency.teamAssignments.any(
+      (ta) => myTeamRoles[ta.teamId] == TeamMemberRole.lead,
+    );
     return ModernBottomSheet(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -76,7 +76,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
             ),
           ),
           // Show team rejection info if applicable
-          if (liveEmergency.isTeamRejected) ...[
+          if (liveEmergency.hasTeamRejection) ...[
             const SizedBox(height: 16),
             _buildRejectionCard(context, colorScheme, liveEmergency),
           ],
@@ -140,8 +140,8 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
               color: colorScheme.primary,
             ),
           ),
-          // Show assigned team name
-          if (emergency.assignedToTeam != null) ...[
+          // Show assigned team names
+          if (emergency.teamAssignments.isNotEmpty) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -159,7 +159,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              emergency.assignedToTeamName ?? emergency.assignedToTeam ?? '',
+              emergency.teamAssignments.map((ta) => ta.teamName).join(', '),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w500,
@@ -168,7 +168,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
             ),
           ],
           // Show acceptance status
-          if (emergency.isTeamAccepted) ...[
+          if (emergency.hasTeamAccepted) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -258,27 +258,33 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
               ),
             ],
           ),
-          if (emergency.teamRejectionReason != null &&
-              emergency.teamRejectionReason!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              emergency.teamRejectionReason!,
-              style: TextStyle(
-                fontSize: 13,
-                color: colorScheme.onSurfaceVariant,
+          ...emergency.teamAssignments
+              .where((ta) => ta.isRejected)
+              .expand(
+                (ta) => [
+                  if (ta.rejectionReason != null &&
+                      ta.rejectionReason!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '${ta.teamName}: ${ta.rejectionReason!}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (ta.rejectedAt != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Rejected at: ${_formatEventTime(ta.rejectedAt!)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant.withOpacity(0.7),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ),
-          ],
-          if (emergency.teamRejectedAt != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Rejected at: ${_formatEventTime(emergency.teamRejectedAt!)}',
-              style: TextStyle(
-                fontSize: 11,
-                color: colorScheme.onSurfaceVariant.withOpacity(0.7),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -295,8 +301,6 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
         return 'Team Assigned';
       case EmergencyStatus.dispatched:
         return 'Team Dispatched';
-      case EmergencyStatus.onScene:
-        return 'Team On Scene';
       case EmergencyStatus.resolved:
         return 'Emergency Resolved';
       default:
@@ -315,8 +319,6 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
         return 'Proceed to location and stay alert';
       case EmergencyStatus.dispatched:
         return 'Team accepted and dispatched. Proceed to location.';
-      case EmergencyStatus.onScene:
-        return 'Coordinate on site and update status';
       case EmergencyStatus.resolved:
         return 'Incident resolved. Thank you.';
       default:
@@ -620,70 +622,10 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
       );
     }
 
-    // Lead view — dispatched state: mark as on scene
-    if (isLead && emergency.status == EmergencyStatus.dispatched) {
-      return Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _showOnSceneConfirmation(context, ref),
-              icon: const Icon(Icons.local_police),
-              label: const Text('Mark as On Scene'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Your team has been dispatched. Mark as on scene when you arrive.',
-            style: TextStyle(
-              fontSize: 12,
-              color: colorScheme.onSurfaceVariant,
-              fontStyle: FontStyle.italic,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      );
-    }
-
-    // Lead view — assigned but already accepted (shouldn't normally happen, fallback)
-    if (isLead && emergency.status == EmergencyStatus.assigned) {
-      return Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _showOnSceneConfirmation(context, ref),
-              icon: const Icon(Icons.local_police),
-              label: const Text('Mark as On Scene'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'As team lead, mark the team as on scene when you arrive at the location.',
-            style: TextStyle(
-              fontSize: 12,
-              color: colorScheme.onSurfaceVariant,
-              fontStyle: FontStyle.italic,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      );
-    }
-
-    // Lead view — on scene: resolve
-    if (isLead && emergency.status == EmergencyStatus.onScene) {
+    // Lead view — dispatched or assigned (accepted): resolve directly
+    if (isLead &&
+        (emergency.status == EmergencyStatus.dispatched ||
+            emergency.status == EmergencyStatus.assigned)) {
       return Column(
         children: [
           SizedBox(
@@ -973,60 +915,6 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to resolve: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  void _showOnSceneConfirmation(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Mark as On Scene?'),
-        content: const Text(
-          'This will mark the team as on scene at the emergency location. Please confirm your team has arrived.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => _tryPop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              _tryPop(context);
-              await _markOnScene(context, ref);
-            },
-            style: FilledButton.styleFrom(backgroundColor: Colors.blue),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _markOnScene(BuildContext context, WidgetRef ref) async {
-    try {
-      HapticFeedback.mediumImpact();
-
-      final updateFn = ref.read(updateEmergencyStatusProvider);
-      await updateFn(emergency.id, 'on_scene');
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Status updated to On Scene'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        _tryPop(context);
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update status: $e'),
             backgroundColor: Colors.red,
           ),
         );

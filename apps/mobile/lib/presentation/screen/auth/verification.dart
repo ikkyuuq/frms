@@ -4,14 +4,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fms/core/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/router.dart';
 import '../../../features/auth/auth.dart';
 import 'auth_components.dart';
 
-/// Verification screen for phone OTP
-/// Note: Email verification is handled via Firebase email link, not OTP
+/// Phone OTP verification screen
 class VerificationScreen extends ConsumerStatefulWidget {
   final String verificationId;
   final String phoneNumber;
@@ -49,11 +49,11 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
   @override
   void dispose() {
-    for (var controller in _controllers) {
-      controller.dispose();
+    for (var c in _controllers) {
+      c.dispose();
     }
-    for (var node in _focusNodes) {
-      node.dispose();
+    for (var n in _focusNodes) {
+      n.dispose();
     }
     _resendTimer?.cancel();
     super.dispose();
@@ -72,9 +72,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     _resendCountdown = 60;
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_resendCountdown > 0) {
-        setState(() {
-          _resendCountdown--;
-        });
+        setState(() => _resendCountdown--);
       } else {
         timer.cancel();
       }
@@ -83,23 +81,17 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
   Future<void> _resendCode() async {
     if (_resendCountdown > 0 || _isResending) return;
-
     setState(() {
       _isResending = true;
       _errorMessage = null;
     });
-
     try {
       final authRepo = ref.read(authRepositoryProvider);
-
       await authRepo.verifyPhoneNumber(
         phoneNumber: widget.phoneNumber,
         verificationCompleted: (credential) async {
-          // Auto-verification
           await authRepo.signInWithPhoneCredential(credential);
-          if (mounted) {
-            context.go(AppRoutes.home);
-          }
+          if (mounted) context.go(AppRoutes.home);
         },
         verificationFailed: (e) {
           if (mounted) {
@@ -109,7 +101,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
             });
           }
         },
-        codeSent: (verificationId, resendToken) {
+        codeSent: (verificationId, _) {
           if (mounted) {
             setState(() {
               _currentVerificationId = verificationId;
@@ -119,7 +111,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text('Verification code resent'),
-                backgroundColor: Colors.green,
+                backgroundColor: AppColors.success,
               ),
             );
           }
@@ -141,54 +133,35 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   Future<void> _verifyCode() async {
     final code = _controllers.map((c) => c.text).join();
     if (code.length != 6) {
-      setState(() {
-        _errorMessage = 'Please enter the complete 6-digit code';
-      });
+      setState(() => _errorMessage = 'Please enter the complete 6-digit code');
       return;
     }
-
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
     try {
       final authRepo = ref.read(authRepositoryProvider);
-
-      // Create credential from verification ID and SMS code
       final credential = PhoneAuthProvider.credential(
         verificationId: _currentVerificationId!,
         smsCode: code,
       );
-
-      // Sign in with the credential
       await authRepo.signInWithPhoneCredential(credential);
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Phone verified successfully!'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.success,
           ),
         );
-
-        // Navigate to home
         context.go(AppRoutes.home);
       }
     } on FirebaseAuthException catch (e) {
-      setState(() {
-        _errorMessage = e.message ?? 'Invalid verification code';
-      });
+      setState(() => _errorMessage = e.message ?? 'Invalid verification code');
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-      });
+      setState(() => _errorMessage = e.toString());
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -198,11 +171,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     } else if (value.isEmpty && index > 0) {
       _focusNodes[index - 1].requestFocus();
     }
-
-    // Auto-submit when all fields are filled
-    if (_controllers.every((c) => c.text.isNotEmpty)) {
-      _verifyCode();
-    }
+    if (_controllers.every((c) => c.text.isNotEmpty)) _verifyCode();
   }
 
   void _onKeyPressed(int index, KeyEvent event) {
@@ -217,10 +186,10 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
+    final isDark = context.isDark;
 
     return Scaffold(
+      backgroundColor: context.surfaceColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -228,62 +197,51 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 32),
-
-              // Back button
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  onPressed: () => context.go(AppRoutes.login),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  style: IconButton.styleFrom(
-                    backgroundColor: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.black.withValues(alpha: 0.05),
-                  ),
-                ),
-              ),
+              AuthBackButton(onPressed: () => context.go(AppRoutes.login)),
               const SizedBox(height: 32),
 
-              // Header
               const AuthHeader(
                 title: 'Verify Your Phone',
                 subtitle: 'Enter the 6-digit code sent to your phone',
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
-              // Show phone number
+              // Phone display
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : colorScheme.primaryContainer.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.primary.withOpacity(isDark ? 0.1 : 0.05),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(0.15),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.phone_outlined, color: colorScheme.primary),
+                    const Icon(
+                      Icons.phone_outlined,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _maskedPhone,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
+                    Text(
+                      _maskedPhone,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: context.textPrimary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 36),
 
-              // Error message
               if (_errorMessage != null) ...[
                 AuthErrorMessage(message: _errorMessage!),
                 const SizedBox(height: 16),
               ],
 
-              // OTP input fields
+              // OTP input
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: List.generate(6, (index) {
@@ -300,22 +258,23 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                         keyboardType: TextInputType.number,
                         maxLength: 1,
                         style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
+                          color: context.textPrimary,
                         ),
                         decoration: InputDecoration(
                           counterText: '',
                           filled: true,
                           fillColor: isDark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : Colors.grey.withValues(alpha: 0.1),
+                              ? AppColors.darkSurfaceElevated
+                              : AppColors.neutral100,
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide.none,
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: colorScheme.primary,
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(
+                              color: AppColors.primary,
                               width: 2,
                             ),
                           ),
@@ -331,7 +290,6 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
               ),
               const SizedBox(height: 32),
 
-              // Verify button
               AuthPrimaryButton(
                 label: 'Verify',
                 onPressed: _verifyCode,
@@ -339,14 +297,14 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Resend code
+              // Resend
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     "Didn't receive the code?",
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                      color: context.textTertiary,
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -354,7 +312,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                     Text(
                       'Resend in ${_resendCountdown}s',
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                        color: context.textTertiary,
                       ),
                     )
                   else
@@ -369,7 +327,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                           : Text(
                               'Resend',
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.primary,
+                                color: AppColors.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

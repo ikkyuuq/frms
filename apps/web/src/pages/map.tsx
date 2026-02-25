@@ -821,10 +821,6 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
     onSuccess,
   });
 
-  const updateOnScene = useMutation({
-    mutationFn: () => emergencyService.updateStatus(emergency.id, "on_scene"),
-    onSuccess,
-  });
   const resolve = useMutation({
     mutationFn: () => emergencyService.resolve(emergency.id),
     onSuccess,
@@ -833,7 +829,6 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   // Get workflow step
   const isAssigned = emergency.status === "assigned";
   const isDispatched = emergency.status === "dispatched";
-  const isOnScene = emergency.status === "on_scene";
 
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
@@ -856,8 +851,7 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
     if (isAccepted) return 2;
     if (isAssigned) return 3;
     if (isDispatched) return 4;
-    if (isOnScene) return 5;
-    if (emergency.status === "resolved") return 6;
+    if (emergency.status === "resolved") return 5;
     return 0;
   };
 
@@ -1003,14 +997,18 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
             )}
 
             {/* Step 2: Assign Team */}
-            {isAdmin && isAccepted && isMyAuthority && (
+            {isAdmin &&
+              (isAccepted || isAssigned || isDispatched) &&
+              isMyAuthority && (
               <div className="rounded-lg border border-warning-200 bg-warning-50 p-3 dark:border-warning-800 dark:bg-warning-900/20">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="flex h-5 w-5 items-center justify-center rounded-full bg-warning-600 text-[10px] font-bold text-white">
                     2
                   </div>
                   <p className="text-sm font-medium text-warning-900 dark:text-warning-100">
-                    Assign Response Team
+                    {isAccepted
+                      ? "Assign Response Team"
+                      : "Assign Additional Team"}
                   </p>
                 </div>
                 <Select
@@ -1019,11 +1017,18 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
                   className="h-8 text-xs mb-2"
                 >
                   <option value="">Select a team...</option>
-                  {myTeams?.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.member_count} members)
-                    </option>
-                  ))}
+                  {myTeams
+                    ?.filter(
+                      (t) =>
+                        !emergency.team_assignments?.some(
+                          (ta) => ta.team_id === t.id,
+                        ),
+                    )
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.member_count} members)
+                      </option>
+                    ))}
                 </Select>
                 <div className="flex gap-2">
                   <Button
@@ -1039,22 +1044,24 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
                     )}
                     Assign
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-alert-300 text-alert-600"
-                    onClick={() => {
-                      if (confirm("Cancel acceptance?"))
-                        cancelAcceptance.mutate();
-                    }}
-                    disabled={cancelAcceptance.isPending}
-                  >
-                    {cancelAcceptance.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <X className="h-3.5 w-3.5" />
-                    )}
-                  </Button>
+                  {isAccepted && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-alert-300 text-alert-600"
+                      onClick={() => {
+                        if (confirm("Cancel acceptance?"))
+                          cancelAcceptance.mutate();
+                      }}
+                      disabled={cancelAcceptance.isPending}
+                    >
+                      {cancelAcceptance.isPending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <X className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
+                  )}
                 </div>
                 <label className="text-[10px] font-medium uppercase tracking-wide text-warning-700 dark:text-warning-200">
                   Optional responder note
@@ -1068,8 +1075,8 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
               </div>
             )}
 
-            {/* Step 3: Team Lead Accept/Reject Assignment */}
-            {isAssigned && isAuthority && (
+            {/* Step 3: Team Lead Accept/Reject Assignment (member_authority only) */}
+            {isAssigned && isAuthority && !isAdmin && !isSuperAdmin && (
               <div className="rounded-lg border border-info-200 bg-info-50 p-3 dark:border-info-800 dark:bg-info-900/20">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="flex h-5 w-5 items-center justify-center rounded-full bg-info-600 text-[10px] font-bold text-white">
@@ -1080,8 +1087,8 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
                   </p>
                 </div>
                 <p className="text-xs text-info-700 dark:text-info-300 mb-2">
-                  {emergency.assigned_to_team_name
-                    ? `Assigned to ${emergency.assigned_to_team_name}`
+                  {(emergency.team_assignments?.length ?? 0) > 0
+                    ? `Assigned to ${emergency.team_assignments!.map((ta) => ta.team_name || "Team").join(", ")}`
                     : "Awaiting team lead acceptance"}
                 </p>
                 {!showRejectForm ? (
@@ -1147,126 +1154,23 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
               </div>
             )}
 
-            {/* Step 4-6: Progress Actions */}
-            {(isDispatched || isOnScene) && isMyAuthority && (
+            {/* Step 4-5: Dispatched → Resolve (team lead only) */}
+            {isDispatched && isAuthority && !isAdmin && !isSuperAdmin && (
               <div className="space-y-2">
-                {/* Progress indicators */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
-                        currentStep >= 3
-                          ? "bg-primary-600 text-white"
-                          : "bg-gray-200 text-gray-600",
-                      )}
-                    >
-                      3
-                    </div>
-                    <p
-                      className={cn(
-                        "text-xs font-medium",
-                        currentStep >= 3 ? "text-primary-700" : "text-gray-500",
-                      )}
-                    >
-                      Assigned
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
-                        currentStep >= 4
-                          ? "bg-primary-600 text-white"
-                          : "bg-gray-200 text-gray-600",
-                      )}
-                    >
-                      4
-                    </div>
-                    <p
-                      className={cn(
-                        "text-xs font-medium",
-                        currentStep >= 4 ? "text-primary-700" : "text-gray-500",
-                      )}
-                    >
-                      Dispatched
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
-                        currentStep >= 5
-                          ? "bg-primary-600 text-white"
-                          : "bg-gray-200 text-gray-600",
-                      )}
-                    >
-                      5
-                    </div>
-                    <p
-                      className={cn(
-                        "text-xs font-medium",
-                        currentStep >= 5 ? "text-primary-700" : "text-gray-500",
-                      )}
-                    >
-                      On Scene
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
-                        currentStep >= 6
-                          ? "bg-primary-600 text-white"
-                          : "bg-gray-200 text-gray-600",
-                      )}
-                    >
-                      6
-                    </div>
-                    <p
-                      className={cn(
-                        "text-xs font-medium",
-                        currentStep >= 6 ? "text-primary-700" : "text-gray-500",
-                      )}
-                    >
-                      Resolved
-                    </p>
-                  </div>
-                </div>
-
-                {/* Action buttons */}
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                  {isDispatched && (
-                    <Button
-                      size="sm"
-                      onClick={() => updateOnScene.mutate()}
-                      disabled={updateOnScene.isPending}
-                    >
-                      {updateOnScene.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                      ) : (
-                        <MapPin className="h-3.5 w-3.5 mr-1" />
-                      )}
-                      On Scene
-                    </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => resolve.mutate()}
+                  disabled={resolve.isPending}
+                  className="w-full border-success-300 text-success-700 hover:bg-success-50"
+                >
+                  {resolve.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                  ) : (
+                    <CheckCircle className="h-3.5 w-3.5 mr-1" />
                   )}
-                  {isOnScene && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => resolve.mutate()}
-                      disabled={resolve.isPending}
-                      className="border-success-300 text-success-700 hover:bg-success-50"
-                    >
-                      {resolve.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                      ) : (
-                        <CheckCircle className="h-3.5 w-3.5 mr-1" />
-                      )}
-                      Resolve
-                    </Button>
-                  )}
-                </div>
+                  Resolve Emergency
+                </Button>
               </div>
             )}
 

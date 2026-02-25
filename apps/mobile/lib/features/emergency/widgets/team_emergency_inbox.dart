@@ -299,8 +299,12 @@ class _EmergencyListItem extends StatelessWidget {
 
     final statusColor = emergencyStatusColor(emergency.status);
     final timeAgo = formatTimeAgo(emergency.createdAt);
-    final assignedTeam =
-        emergency.assignedToTeamName ?? emergency.assignedToTeam;
+    final assignedTeam = emergency.teamAssignments.isNotEmpty
+        ? emergency.teamAssignments
+              .map((ta) => ta.teamName)
+              .where((n) => n.isNotEmpty)
+              .join(', ')
+        : null;
 
     return Material(
       color: Colors.transparent,

@@ -318,8 +318,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     // Check if emergency is assigned to user's team
     final myTeamIds = ref.read(myTeamIdsProvider);
     final isMyTeamEmergency =
-        emergency.assignedToTeam != null &&
-        myTeamIds.contains(emergency.assignedToTeam);
+        emergency.teamAssignments.isNotEmpty &&
+        emergency.teamAssignments.any((ta) => myTeamIds.contains(ta.teamId));
 
     showModalBottomSheet<void>(
       context: context,
@@ -379,14 +379,14 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
   Color _getEmergencyPulseColor(EmergencyStatus status) {
     switch (status) {
       case EmergencyStatus.pending:
-        return Colors.red;
+        return AppColors.alert;
       case EmergencyStatus.accepted:
       case EmergencyStatus.assigned:
-        return Colors.orange;
-      case EmergencyStatus.onScene:
-        return Colors.green;
+        return AppColors.warning;
+      case EmergencyStatus.dispatched:
+        return AppColors.success;
       default:
-        return Colors.grey;
+        return AppColors.neutral400;
     }
   }
 
@@ -868,8 +868,6 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     // Watch device providers for reactive updates
     ref.watch(deviceInfoProvider);
     final devices = ref.watch(devicesProvider);
-    final alertDevices = ref.watch(alertDevicesProvider);
-    final alertCount = alertDevices.length;
 
     // Watch emergency provider and stream for real-time updates
     final initialEmergency = ref.watch(currentEmergencyProvider);
@@ -925,14 +923,6 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  // Alert Badge - Modern pill design with clear visual hierarchy
-                  if (alertCount > 0)
-                    _AlertBadge(
-                      count: alertCount,
-                      isDark: isDark,
-                      scheme: scheme,
-                      onTap: () => _showAlertsList(alertDevices),
-                    ),
                   const Spacer(),
                   // Emergency Button - Prominent, accessible, clear states
                   _EmergencyButton(
@@ -951,12 +941,35 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
         Positioned(
           right: 16,
           bottom: 100,
-          child: FloatingActionButton.small(
-            onPressed: _recenterToUserLocation,
-            backgroundColor: scheme.surface,
-            foregroundColor: scheme.primary,
-            elevation: 2,
-            child: const Icon(Icons.my_location),
+          child: GestureDetector(
+            onTap: _recenterToUserLocation,
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.darkSurfaceElevated
+                    : AppColors.neutral0,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark
+                      ? AppColors.darkBorder.withOpacity(0.3)
+                      : AppColors.neutral200,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.3 : 0.1),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.my_location_rounded,
+                size: 20,
+                color: AppColors.primary,
+              ),
+            ),
           ),
         ),
       ],
@@ -1119,9 +1132,6 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
       case EmergencyStatus.dispatched:
         newStatusText = 'Team Dispatched';
         break;
-      case EmergencyStatus.onScene:
-        newStatusText = 'Team On Scene';
-        break;
       default:
         newStatusText = '';
     }
@@ -1137,8 +1147,7 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
     return status == EmergencyStatus.pending ||
         status == EmergencyStatus.accepted ||
         status == EmergencyStatus.assigned ||
-        status == EmergencyStatus.dispatched ||
-        status == EmergencyStatus.onScene;
+        status == EmergencyStatus.dispatched;
   }
 
   StatusType get _statusType {
@@ -1150,7 +1159,6 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
       case EmergencyStatus.assigned:
         return StatusType.info;
       case EmergencyStatus.dispatched:
-      case EmergencyStatus.onScene:
         return StatusType.success;
       default:
         return StatusType.neutral;
@@ -1168,8 +1176,6 @@ class _EmergencyButtonState extends State<_EmergencyButton> {
         return Icons.group_add_rounded;
       case EmergencyStatus.dispatched:
         return Icons.directions_car_rounded;
-      case EmergencyStatus.onScene:
-        return Icons.location_on_rounded;
       default:
         return Icons.emergency_rounded;
     }
@@ -1246,8 +1252,6 @@ class _AlertsListSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.7,
@@ -1286,13 +1290,15 @@ class _AlertsListSheet extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: scheme.error.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.alert.withOpacity(
+                      context.isDark ? 0.15 : 0.08,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(
+                  child: const Icon(
                     Icons.warning_rounded,
-                    color: scheme.error,
-                    size: 24,
+                    color: AppColors.alert,
+                    size: 22,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1302,15 +1308,17 @@ class _AlertsListSheet extends StatelessWidget {
                     children: [
                       Text(
                         'Active Alerts',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: context.textPrimary,
+                            ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${alertDevices.length} device${alertDevices.length > 1 ? 's' : ''} reporting alerts',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: context.textSecondary,
+                          color: context.textTertiary,
                         ),
                       ),
                     ],
@@ -1322,13 +1330,15 @@ class _AlertsListSheet extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.error.withValues(alpha: 0.1),
+                    color: AppColors.alert.withOpacity(
+                      context.isDark ? 0.15 : 0.08,
+                    ),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     '${alertDevices.length}',
-                    style: TextStyle(
-                      color: scheme.error,
+                    style: const TextStyle(
+                      color: AppColors.alert,
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
                     ),
@@ -1432,11 +1442,11 @@ class _AlertsListSheet extends StatelessWidget {
 
   Color _getAlertColor(String severity) {
     return switch (severity) {
-      'critical' => Colors.red,
-      'danger' => Colors.orange,
-      'warning' => Colors.amber.shade700,
-      'info' => Colors.blue,
-      _ => Colors.grey,
+      'critical' => AppColors.alert,
+      'danger' => AppColors.warning,
+      'warning' => AppColors.warningDark,
+      'info' => AppColors.info,
+      _ => AppColors.neutral400,
     };
   }
 }

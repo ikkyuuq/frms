@@ -23,8 +23,6 @@ Color emergencyStatusColor(EmergencyStatus status) {
       return const Color(0xFF9C27B0); // Purple
     case EmergencyStatus.dispatched:
       return const Color(0xFF7B1FA2); // Deep Purple
-    case EmergencyStatus.onScene:
-      return const Color(0xFF00C853); // Green
     case EmergencyStatus.resolved:
       return const Color(0xFF1B5E20); // Dark Green
     case EmergencyStatus.expired:

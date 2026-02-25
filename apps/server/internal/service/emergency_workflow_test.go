@@ -31,22 +31,24 @@ func TestEmergencyWorkflow(t *testing.T) {
 	db, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	// Initialize the test engine
 	engine := NewTestEngine(t, db)
 
 	// --- Setup Test Data ---
-	// admin := engine.NewUser("AdminBob").Role("super_admin").Save()
 	operator := engine.NewUser("OperatorAlice").Role("admin_authority").Save()
 	lead := engine.NewUser("LeadCat").Role("member_authority").Save()
+	lead2 := engine.NewUser("LeadFox").Role("member_authority").Save()
 	citizen := engine.NewUser("CitizenDog").Role("user").Save()
 
 	authority := engine.NewAuthority("Central Command").WithAdmin(operator).Save()
 	team := operator.CreateTeam(authority, "Rescue Alpha")
 	operator.AssignUserToTeam(team, lead, "lead")
 
+	team2 := operator.CreateTeam(authority, "Rescue Bravo")
+	operator.AssignUserToTeam(team2, lead2, "lead")
+
 	// --- Workflows ---
 
-	t.Run("Happy Path: requested -> accepted -> assigned -> dispatched -> on_scene -> resolved", func(t *testing.T) {
+	t.Run("Happy Path: pending -> accepted -> assigned -> dispatched -> resolved", func(t *testing.T) {
 		req := citizen.RequestEmergency("Flood at my house")
 		req.AssertStatus("pending")
 
@@ -56,20 +58,16 @@ func TestEmergencyWorkflow(t *testing.T) {
 		engine.TrackingChannel.Reset()
 		operator.AssignToTeam(req, team)
 		req.AssertStatus("assigned")
-		// The team lead must be notified so they can accept/reject from push notification or in-app dialog.
 		engine.AssertUserNotified(lead.ID, "team assignment - happy path")
 
-		lead.AcceptTeamAssignment(req)
+		lead.AcceptTeamAssignment(req, team)
 		req.AssertStatus("dispatched")
-
-		lead.ArriveOnScene(req)
-		req.AssertStatus("on_scene")
 
 		lead.Resolve(req, "All clear")
 		req.AssertStatus("resolved")
 	})
 
-	t.Run("Cancellation Workflow: requested -> cancelled", func(t *testing.T) {
+	t.Run("Cancellation: pending -> deleted by user", func(t *testing.T) {
 		req := citizen.RequestEmergency("Medical issue")
 		req.AssertStatus("pending")
 
@@ -82,7 +80,7 @@ func TestEmergencyWorkflow(t *testing.T) {
 		}
 	})
 
-	t.Run("Reject Assignment Workflow: requested -> accepted -> assigned -> rejected(by team lead)", func(t *testing.T) {
+	t.Run("Reject Assignment: team rejects, stays assigned for reassignment", func(t *testing.T) {
 		req := citizen.RequestEmergency("Evacuation needed")
 		req.AssertStatus("pending")
 
@@ -90,17 +88,16 @@ func TestEmergencyWorkflow(t *testing.T) {
 		engine.TrackingChannel.Reset()
 		operator.AssignToTeam(req, team)
 		req.AssertStatus("assigned")
-		// The team lead must be notified on every assignment, including re-assignments after rejection.
 		engine.AssertUserNotified(lead.ID, "team assignment - reject workflow")
 
-		lead.RejectTeamAssignment(req, "Not enough equipment")
+		lead.RejectTeamAssignment(req, team, "Not enough equipment")
 
-		// After rejection, the emergency stays in 'assigned' state,
-		// but the team assignment fields are cleared, awaiting reassignment by operator.
+		// After rejection, the emergency stays in 'assigned' state.
+		// The team assignment record is marked 'rejected' in the junction table.
 		req.AssertStatus("assigned")
 	})
 
-	t.Run("operator Cancellation Workflow: requested -> accepted -> cancelled(by operator)", func(t *testing.T) {
+	t.Run("Authority Cancellation: accepted -> back to pending", func(t *testing.T) {
 		req := citizen.RequestEmergency("Trapped")
 		req.AssertStatus("pending")
 
@@ -109,7 +106,60 @@ func TestEmergencyWorkflow(t *testing.T) {
 
 		operator.CancelAuthorityAcceptance(req)
 
-		// After operator cancels authority acceptance, it goes back to 'pending' for other authorities.
+		// After operator cancels authority acceptance, it goes back to 'pending'.
 		req.AssertStatus("pending")
+	})
+
+	t.Run("Multi-team: assign 2 teams, first accepts dispatches, second rejects", func(t *testing.T) {
+		req := citizen.RequestEmergency("Major flooding")
+		req.AssertStatus("pending")
+
+		operator.AcceptEmergency(req, authority)
+		req.AssertStatus("accepted")
+
+		// Assign first team
+		engine.TrackingChannel.Reset()
+		operator.AssignToTeam(req, team)
+		req.AssertStatus("assigned")
+		engine.AssertUserNotified(lead.ID, "team1 assignment")
+
+		// Assign second team (additional assignment while in 'assigned' state)
+		engine.TrackingChannel.Reset()
+		operator.AssignToTeam(req, team2)
+		req.AssertStatus("assigned") // stays assigned
+		engine.AssertUserNotified(lead2.ID, "team2 assignment")
+
+		// First team accepts -> emergency transitions to dispatched
+		lead.AcceptTeamAssignment(req, team)
+		req.AssertStatus("dispatched")
+
+		// Second team rejects -> emergency stays dispatched (first team already accepted)
+		lead2.RejectTeamAssignment(req, team2, "Too far away")
+		req.AssertStatus("dispatched")
+
+		// First team resolves
+		lead.Resolve(req, "Area secured")
+		req.AssertStatus("resolved")
+	})
+
+	t.Run("Multi-team: both teams accept then resolve", func(t *testing.T) {
+		req := citizen.RequestEmergency("Large-scale evacuation")
+		req.AssertStatus("pending")
+
+		operator.AcceptEmergency(req, authority)
+		operator.AssignToTeam(req, team)
+		operator.AssignToTeam(req, team2)
+		req.AssertStatus("assigned")
+
+		// First team accepts -> dispatched
+		lead.AcceptTeamAssignment(req, team)
+		req.AssertStatus("dispatched")
+
+		// Second team also accepts -> stays dispatched
+		lead2.AcceptTeamAssignment(req, team2)
+		req.AssertStatus("dispatched")
+
+		lead.Resolve(req, "All people evacuated")
+		req.AssertStatus("resolved")
 	})
 }

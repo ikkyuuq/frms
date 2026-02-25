@@ -243,7 +243,7 @@ func main() {
 			r.Use(mw.RequireAdminAuthority())
 
 			// Admin controls the workflow: accept, assign
-			// Simplified workflow: pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
+			// Workflow: pending -> accepted -> assigned -> dispatched -> resolved
 			r.Post("/api/v1/emergency/{emergency_id}/accept", emergencyHandler.AcceptEmergency)
 			r.Post("/api/v1/emergency/{emergency_id}/assign", emergencyHandler.AssignEmergency)
 			r.Post("/api/v1/emergency/{emergency_id}/cancel-acceptance", emergencyHandler.CancelAuthorityAcceptance)

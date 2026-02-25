@@ -131,11 +131,6 @@ class _EmergencyContentState extends State<_EmergencyContent> {
         status == EmergencyStatus.assigned ||
         status == EmergencyStatus.dispatched) {
       return _AcceptedView(emergency: _emergency);
-    } else if (status == EmergencyStatus.onScene) {
-      return _OnSceneView(
-        emergency: _emergency,
-        onClose: () => Navigator.pop(context),
-      );
     } else if (status == EmergencyStatus.resolved) {
       return _ResolvedView(onClose: () => Navigator.pop(context));
     } else if (status == EmergencyStatus.cancelled) {
@@ -215,10 +210,14 @@ class _AcceptedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authorityName = emergency.authorityName ?? 'Emergency Authority';
-    final teamName = emergency.assignedToTeamName ?? emergency.assignedToTeam;
+    final teamNames = emergency.teamAssignments
+        .map((ta) => ta.teamName)
+        .where((n) => n.isNotEmpty)
+        .toList();
     final status = emergency.status;
     final isDispatched = status == EmergencyStatus.dispatched;
-    final isAssigned = teamName != null;
+    final hasTeams = teamNames.isNotEmpty;
+    final teamLabel = teamNames.join(', ');
 
     // Status-aware header
     final String title;
@@ -228,14 +227,16 @@ class _AcceptedView extends StatelessWidget {
 
     if (isDispatched) {
       title = 'Team Dispatched!';
-      subtitle =
-          '${teamName ?? 'Response team'} is on the way to your location';
+      subtitle = teamNames.length > 1
+          ? '${teamNames.length} teams are on the way to your location'
+          : '${teamLabel.isNotEmpty ? teamLabel : 'Response team'} is on the way to your location';
       headerIcon = Icons.directions_car;
       headerColor = Colors.green;
-    } else if (isAssigned) {
+    } else if (hasTeams) {
       title = 'Team Assigned!';
-      subtitle =
-          '$teamName from $authorityName has been assigned to your emergency';
+      subtitle = teamNames.length > 1
+          ? '${teamNames.length} teams from $authorityName have been assigned'
+          : '$teamLabel from $authorityName has been assigned to your emergency';
       headerIcon = Icons.group_add;
       headerColor = context.scheme.primary;
     } else {
@@ -251,7 +252,7 @@ class _AcceptedView extends StatelessWidget {
     if (isDispatched) {
       infoMessage =
           'The team is on their way. Stay calm and remain in a safe position if possible.';
-    } else if (isAssigned) {
+    } else if (hasTeams) {
       infoMessage =
           'The team is preparing their equipment. You\'ll be notified when they are dispatched.';
     } else {
@@ -314,7 +315,7 @@ class _AcceptedView extends StatelessWidget {
                   ),
                 ),
                 // Team info (if assigned or dispatched)
-                if (isAssigned) ...[
+                if (hasTeams) ...[
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -325,7 +326,7 @@ class _AcceptedView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        isDispatched ? 'Response Team' : 'Assigned Team',
+                        isDispatched ? 'Response Teams' : 'Assigned Teams',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -335,12 +336,35 @@ class _AcceptedView extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    teamName,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: context.scheme.onSurface,
+                  ...emergency.teamAssignments.map(
+                    (ta) => Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Row(
+                        children: [
+                          Icon(
+                            ta.isAccepted
+                                ? Icons.check_circle
+                                : ta.isRejected
+                                ? Icons.cancel
+                                : Icons.schedule,
+                            size: 14,
+                            color: ta.isAccepted
+                                ? Colors.green
+                                : ta.isRejected
+                                ? Colors.red
+                                : Colors.orange,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            ta.teamName.isNotEmpty ? ta.teamName : 'Team',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: context.scheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -377,154 +401,6 @@ class _AcceptedView extends StatelessWidget {
             label: 'Close',
             onPressed: () => Navigator.pop(context),
             icon: Icons.close,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// STEP 2: RESPONDERS ON SCENE
-// ============================================================================
-class _OnSceneView extends StatelessWidget {
-  const _OnSceneView({required this.emergency, required this.onClose});
-
-  final Emergency emergency;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final authorityName = emergency.authorityName ?? 'Emergency Authority';
-    final teamName =
-        emergency.assignedToTeamName ??
-        emergency.assignedToTeam ??
-        'Emergency Response Team';
-
-    return ModernBottomSheet(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 20),
-          // Step indicator
-          EmergencyTimelineIndicator(status: emergency.status),
-          const SizedBox(height: 32),
-          // On scene header
-          StatusHeader(
-            title: 'Team On Scene',
-            subtitle:
-                '$teamName from $authorityName has arrived at your location',
-            icon: Icons.location_on,
-            iconColor: Colors.green,
-          ),
-          const SizedBox(height: 24),
-          // Authority & Team info card
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: context.scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Authority info
-                Row(
-                  children: [
-                    Icon(
-                      Icons.business,
-                      size: 20,
-                      color: context.scheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Managing Authority',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: context.scheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  authorityName,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: context.scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Team info
-                Row(
-                  children: [
-                    Icon(Icons.people, size: 20, color: context.scheme.primary),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Response Team',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: context.scheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  teamName,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: context.scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          // Emergency info
-          EmergencyInfoCard(
-            type: emergency.emergencyType.toJson(),
-            peopleCount: emergency.numberOfPeople,
-            message: emergency.message,
-          ),
-          const SizedBox(height: 24),
-          // Safety notice
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.green.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.green.withValues(alpha: 0.1)),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.health_and_safety,
-                  color: Colors.green,
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Follow the instructions from the response team. They are here to help.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          // Close button
-          ModernActionButton(
-            label: 'Got it',
-            onPressed: onClose,
-            icon: Icons.check,
           ),
         ],
       ),

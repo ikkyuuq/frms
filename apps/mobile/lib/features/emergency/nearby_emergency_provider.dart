@@ -34,7 +34,7 @@ final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
     debugPrint('[INBOX] API returned ${emergencies.length} emergencies');
     for (final e in emergencies) {
       debugPrint(
-        '[INBOX] Emergency ${e.id}: status=${e.status}, assignedToTeam=${e.assignedToTeam}',
+        '[INBOX] Emergency ${e.id}: status=${e.status}, teamAssignments=${e.teamAssignments.length}',
       );
     }
 
@@ -132,14 +132,14 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
     }
 
     // Authority members (member_authority): see emergencies assigned to any of their teams
-    // Migration 002: use assigned_to_team (renamed from accepted_by_team)
     if (backendUser.isAuthority && !backendUser.isAdmin) {
-      final assignedTeam = e.assignedToTeam;
-      final contains = myTeamIds.contains(assignedTeam);
-      debugPrint(
-        '[MAP FILTER] Emergency ${e.id}: assignedTeam=$assignedTeam, myTeamIds=$myTeamIds, contains=$contains',
+      final hasTeamMatch = e.teamAssignments.any(
+        (ta) => myTeamIds.contains(ta.teamId),
       );
-      if (assignedTeam != null && contains) {
+      debugPrint(
+        '[MAP FILTER] Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, myTeamIds=$myTeamIds, hasTeamMatch=$hasTeamMatch',
+      );
+      if (e.teamAssignments.isNotEmpty && hasTeamMatch) {
         debugPrint('[MAP FILTER] Emergency ${e.id} accepted: team match');
         return true;
       }
@@ -177,9 +177,8 @@ final myTeamEmergenciesProvider = Provider<List<Emergency>>((ref) {
 
   return allEmergencies.where((e) {
     // Only include emergencies assigned to user's teams
-    // Migration 002: assigned_to_team (renamed from accepted_by_team)
-    if (e.assignedToTeam == null) return false;
-    return myTeamIds.contains(e.assignedToTeam);
+    if (e.teamAssignments.isEmpty) return false;
+    return e.teamAssignments.any((ta) => myTeamIds.contains(ta.teamId));
   }).toList();
 });
 
@@ -190,10 +189,10 @@ final leadEmergenciesProvider = Provider<List<Emergency>>((ref) {
   final myTeamRoles = ref.watch(myTeamRolesProvider);
 
   return myTeamEmergencies.where((e) {
-    final teamId = e.assignedToTeam;
-    if (teamId == null) return false;
-    // Only include if user is a lead in that team
-    return myTeamRoles[teamId] == TeamMemberRole.lead;
+    // Only include if user is a lead in any assigned team
+    return e.teamAssignments.any(
+      (ta) => myTeamRoles[ta.teamId] == TeamMemberRole.lead,
+    );
   }).toList();
 });
 
@@ -204,10 +203,10 @@ final memberEmergenciesProvider = Provider<List<Emergency>>((ref) {
   final myTeamRoles = ref.watch(myTeamRolesProvider);
 
   return myTeamEmergencies.where((e) {
-    final teamId = e.assignedToTeam;
-    if (teamId == null) return false;
-    // Only include if user is a member (not lead) in that team
-    return myTeamRoles[teamId] == TeamMemberRole.member;
+    // Only include if user is a member (not lead) in any assigned team
+    return e.teamAssignments.any(
+      (ta) => myTeamRoles[ta.teamId] == TeamMemberRole.member,
+    );
   }).toList();
 });
 
@@ -215,9 +214,12 @@ final memberEmergenciesProvider = Provider<List<Emergency>>((ref) {
 final teamRoleForEmergencyProvider =
     Provider.family<TeamMemberRole?, Emergency>((ref, emergency) {
       final myTeamRoles = ref.watch(myTeamRolesProvider);
-      final teamId = emergency.assignedToTeam;
-      if (teamId == null) return null;
-      return myTeamRoles[teamId];
+      // Find the first team assignment where the user has a role
+      for (final ta in emergency.teamAssignments) {
+        final role = myTeamRoles[ta.teamId];
+        if (role != null) return role;
+      }
+      return null;
     });
 
 /// Provider to check if user can resolve a specific emergency
@@ -265,7 +267,7 @@ final acceptedEmergenciesForAdminProvider =
           final filtered = emergencies.where((e) {
             if (e.status != EmergencyStatus.accepted) return false;
             // Check if this emergency is accepted but not assigned to a team yet
-            return e.assignedToTeam == null || e.assignedToTeam!.isEmpty;
+            return e.teamAssignments.isEmpty;
           }).toList();
           return AsyncValue.data(filtered);
         },
@@ -279,8 +281,7 @@ final emergenciesNeedingAssignmentProvider = Provider<List<Emergency>>((ref) {
   final allEmergencies = ref.watch(nearbyEmergencyListProvider);
 
   return allEmergencies.where((e) {
-    return e.status == EmergencyStatus.accepted &&
-        (e.assignedToTeam == null || e.assignedToTeam!.isEmpty);
+    return e.status == EmergencyStatus.accepted && e.teamAssignments.isEmpty;
   }).toList();
 });
 
@@ -290,7 +291,7 @@ final emergenciesReadyForDispatchProvider = Provider<List<Emergency>>((ref) {
 
   return allEmergencies.where((e) {
     return e.status == EmergencyStatus.assigned ||
-        (e.status == EmergencyStatus.accepted && e.assignedToTeam != null);
+        (e.status == EmergencyStatus.accepted && e.teamAssignments.isNotEmpty);
   }).toList();
 });
 
@@ -315,11 +316,10 @@ final pendingTeamAssignmentsProvider = Provider<List<Emergency>>((ref) {
     // Must be in 'assigned' state and awaiting team acceptance
     if (!e.isAwaitingTeamAcceptance) return false;
 
-    final teamId = e.assignedToTeam;
-    if (teamId == null) return false;
-
-    // Only team leads get the force dialog
-    return myTeamRoles[teamId] == TeamMemberRole.lead;
+    // Only team leads in a pending-assigned team get the force dialog
+    return e.teamAssignments.any(
+      (ta) => ta.isPending && myTeamRoles[ta.teamId] == TeamMemberRole.lead,
+    );
   }).toList();
 
   if (pending.isNotEmpty) {
@@ -328,7 +328,7 @@ final pendingTeamAssignmentsProvider = Provider<List<Emergency>>((ref) {
     );
     for (final e in pending) {
       debugPrint(
-        '[ASSIGNMENT]   Emergency ${e.id}: assignedToTeam=${e.assignedToTeam}, teamAcceptedBy=${e.teamAcceptedBy}',
+        '[ASSIGNMENT]   Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, hasTeamAccepted=${e.hasTeamAccepted}',
       );
     }
   }

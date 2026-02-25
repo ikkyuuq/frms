@@ -39,7 +39,7 @@ const STATUS_FILTERS: {
   { value: "accepted", label: "Accepted", color: "info" },
   { value: "assigned", label: "Assigned", color: "info" },
   { value: "dispatched", label: "Dispatched", color: "info" },
-  { value: "on_scene", label: "On Scene", color: "success" },
+
   { value: "resolved", label: "Resolved", color: "success" },
 ];
 
@@ -74,7 +74,7 @@ export default function EmergencyListPage() {
     return {
       pending: emergencies.filter((e) => e.status === "pending").length,
       active: emergencies.filter((e) =>
-        ["accepted", "assigned", "dispatched", "on_scene"].includes(e.status),
+        ["accepted", "assigned", "dispatched"].includes(e.status),
       ).length,
       total: emergencies.length,
       resolved: emergencies.filter((e) => e.status === "resolved").length,

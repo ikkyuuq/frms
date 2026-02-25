@@ -102,9 +102,7 @@ class EmergencyRepository {
       // Filter to only include emergencies that have a team assigned
       final emergencies = data
           .map((e) => Emergency.fromJson(e as Map<String, dynamic>))
-          .where(
-            (e) => e.assignedToTeam != null && e.assignedToTeam!.isNotEmpty,
-          )
+          .where((e) => e.teamAssignments.isNotEmpty)
           .toList();
 
       return emergencies;
@@ -231,10 +229,9 @@ class EmergencyRepository {
     }
   }
 
-  // REMOVED: dispatchEmergency method - dispatch status removed from workflow
-  // Simplified workflow: pending -> accepted -> assigned -> on_scene -> resolved
+  // Simplified workflow: pending -> accepted -> assigned -> dispatched -> resolved
 
-  /// Update emergency status (on_scene) (authority+ only).
+  /// Update emergency status (authority+ only).
   Future<void> updateStatus(String emergencyId, String status) async {
     try {
       await _apiClient.post(
@@ -298,7 +295,7 @@ class EmergencyRepository {
 
       // If emergency is expired (only pending emergencies can expire),
       // treat it as null so user can create a new one
-      // Non-pending emergencies (accepted, assigned, on_scene, etc.) should NEVER be treated as expired
+      // Non-pending emergencies (accepted, assigned, dispatched, etc.) should NEVER be treated as expired
       // even if they are past the original expires_at time
       if (emergency.isExpired) {
         debugPrint(

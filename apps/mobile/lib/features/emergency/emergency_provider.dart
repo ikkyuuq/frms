@@ -191,7 +191,7 @@ final rejectTeamAssignmentProvider =
       };
     });
 
-/// Provider for updating emergency status (on_scene) (authority+)
+/// Provider for updating emergency status (authority+)
 final updateEmergencyStatusProvider =
     Provider<Future<void> Function(String emergencyId, String status)>((ref) {
       return (String emergencyId, String status) async {

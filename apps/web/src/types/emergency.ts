@@ -3,7 +3,6 @@ export type EmergencyStatus =
   | "accepted"
   | "assigned"
   | "dispatched"
-  | "on_scene"
   | "resolved"
   | "expired"
   | "cancelled";
@@ -16,6 +15,8 @@ export type EmergencyType =
   | "others";
 
 export type EmergencyPriority = "low" | "medium" | "high" | "critical";
+
+export type TeamAssignmentStatus = "pending" | "accepted" | "rejected";
 
 export interface EmergencyLocation {
   latitude: number;
@@ -31,6 +32,20 @@ export interface EmergencyEvent {
   new_status?: string;
   metadata?: Record<string, unknown>;
   created_at: string;
+}
+
+export interface TeamAssignment {
+  id: string;
+  emergency_id: string;
+  team_id: string;
+  team_name?: string;
+  status: TeamAssignmentStatus;
+  assigned_by?: string;
+  assigned_at: string;
+  accepted_by?: string;
+  accepted_at?: string;
+  rejected_at?: string;
+  rejection_reason?: string;
 }
 
 export interface Emergency {
@@ -55,17 +70,12 @@ export interface Emergency {
   accepted_by_user?: string;
   accepted_at?: string;
 
-  // Team assignment
-  assigned_to_team?: string;
-  assigned_to_team_name?: string;
+  // Assignment tracking
   assigned_by_user?: string;
   assigned_at?: string;
 
-  // Team acceptance/rejection
-  team_accepted_by?: string;
-  team_accepted_at?: string;
-  team_rejected_at?: string;
-  team_rejection_reason?: string;
+  // Multi-team assignments
+  team_assignments?: TeamAssignment[];
 
   // Dispatch and resolution
   dispatched_at?: string;
@@ -85,7 +95,7 @@ export interface DashboardStats {
   pending: number;
   accepted: number;
   assigned: number;
-  on_scene: number;
+  dispatched: number;
   resolved_today: number;
   expired_today: number;
   as_of: string;
@@ -104,7 +114,6 @@ export const STATUS_LABELS: Record<EmergencyStatus, string> = {
   accepted: "Accepted",
   assigned: "Assigned",
   dispatched: "Dispatched",
-  on_scene: "On Scene",
   resolved: "Resolved",
   expired: "Expired",
   cancelled: "Cancelled",
@@ -122,5 +131,4 @@ export const ACTIVE_STATUSES: EmergencyStatus[] = [
   "accepted",
   "assigned",
   "dispatched",
-  "on_scene",
 ];

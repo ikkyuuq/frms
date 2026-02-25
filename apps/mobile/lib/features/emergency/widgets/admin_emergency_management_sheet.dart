@@ -85,7 +85,7 @@ class _AdminEmergencyManagementSheetState
           const SizedBox(height: 16),
 
           // Team assignment section (if applicable)
-          if (emergency.assignedToTeam != null)
+          if (emergency.teamAssignments.isNotEmpty)
             _buildTeamAssignmentInfo(context, colorScheme)
           else if (emergency.status == EmergencyStatus.accepted)
             teamsAsync.when(
@@ -240,8 +240,6 @@ class _AdminEmergencyManagementSheetState
     ColorScheme colorScheme,
   ) {
     final emergency = widget.emergency;
-    final assignedTeam =
-        emergency.assignedToTeamName ?? emergency.assignedToTeam;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -256,7 +254,7 @@ class _AdminEmergencyManagementSheetState
               Icon(Icons.people, size: 20, color: colorScheme.primary),
               const SizedBox(width: 8),
               Text(
-                'Assigned Team',
+                'Assigned Teams',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
@@ -266,20 +264,54 @@ class _AdminEmergencyManagementSheetState
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            assignedTeam ?? 'Unknown Team',
-            style: TextStyle(fontSize: 14, color: colorScheme.onSurfaceVariant),
-          ),
-          if (emergency.acceptedAt != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Accepted: ${_formatDateTime(emergency.acceptedAt!)}',
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant.withOpacity(0.7),
+          ...emergency.teamAssignments.map(
+            (ta) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    ta.isAccepted
+                        ? Icons.check_circle
+                        : ta.isRejected
+                        ? Icons.cancel
+                        : Icons.schedule,
+                    size: 16,
+                    color: ta.isAccepted
+                        ? Colors.green
+                        : ta.isRejected
+                        ? Colors.red
+                        : Colors.orange,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ta.teamName.isNotEmpty ? ta.teamName : 'Unknown Team',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    ta.isAccepted
+                        ? 'Accepted'
+                        : ta.isRejected
+                        ? 'Rejected'
+                        : 'Pending',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: ta.isAccepted
+                          ? Colors.green
+                          : ta.isRejected
+                          ? Colors.red
+                          : Colors.orange,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -769,38 +801,11 @@ class _AdminEmergencyManagementSheetState
       );
     }
 
-    // Assigned - can mark on_scene
+    // Assigned/Dispatched - can resolve directly
     if (emergency.status == EmergencyStatus.assigned ||
         emergency.status == EmergencyStatus.dispatched ||
         (emergency.status == EmergencyStatus.accepted &&
-            emergency.assignedToTeam != null)) {
-      return Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _isLoading ? null : () => _markOnScene(context, ref),
-              icon: _isLoading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.local_police),
-              label: Text(_isLoading ? 'Updating...' : 'Mark On Scene'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // On scene - can resolve
-    if (emergency.status == EmergencyStatus.onScene) {
+            emergency.teamAssignments.isNotEmpty)) {
       return Column(
         children: [
           SizedBox(
@@ -924,37 +929,6 @@ class _AdminEmergencyManagementSheetState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to assign team: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _markOnScene(BuildContext context, WidgetRef ref) async {
-    setState(() => _isLoading = true);
-    HapticFeedback.mediumImpact();
-
-    try {
-      final updateFn = ref.read(updateEmergencyStatusProvider);
-      await updateFn(widget.emergency.id, 'on_scene');
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Status updated to On Scene'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        _tryPop(context);
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update status: $e'),
             backgroundColor: Colors.red,
           ),
         );

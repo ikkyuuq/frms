@@ -6,8 +6,7 @@ import (
 	"time"
 )
 
-// Emergency represents a V2 emergency with full lifecycle tracking.
-// Maps to the `emergencies` table (migration 000014).
+// Emergency represents an emergency with full lifecycle tracking.
 type Emergency struct {
 	ID             string            `json:"id"`
 	RequesterID    string            `json:"requester_id"`
@@ -22,25 +21,17 @@ type Emergency struct {
 	Message        string            `json:"message"`
 	Status         EmergencyStatus   `json:"status"`
 
-	// Authority Assignment (new hierarchy)
-	AuthorityID   *string `json:"authority_id,omitempty"`   // The authority responsible for this emergency
-	AuthorityName *string `json:"authority_name,omitempty"` // Populated via JOIN for display
+	// Authority Assignment
+	AuthorityID   *string `json:"authority_id,omitempty"`
+	AuthorityName *string `json:"authority_name,omitempty"` // Populated via JOIN
 
-	// Acceptance
-	AcceptedByUser     *string    `json:"accepted_by_user,omitempty"`
-	AssignedToTeam     *string    `json:"assigned_to_team,omitempty"`
-	AssignedToTeamName *string    `json:"assigned_to_team_name,omitempty"` // Populated via JOIN for display
-	AcceptedAt         *time.Time `json:"accepted_at,omitempty"`
+	// Acceptance (by authority admin)
+	AcceptedByUser *string    `json:"accepted_by_user,omitempty"`
+	AcceptedAt     *time.Time `json:"accepted_at,omitempty"`
 
-	// Assignment
+	// Assignment tracking (when first team was assigned)
 	AssignedByUser *string    `json:"assigned_by_user,omitempty"`
 	AssignedAt     *time.Time `json:"assigned_at,omitempty"`
-
-	// Team Acceptance/Rejection
-	TeamAcceptedBy      *string    `json:"team_accepted_by,omitempty"`
-	TeamAcceptedAt      *time.Time `json:"team_accepted_at,omitempty"`
-	TeamRejectedAt      *time.Time `json:"team_rejected_at,omitempty"`
-	TeamRejectionReason *string    `json:"team_rejection_reason,omitempty"`
 
 	// Dispatch and resolution
 	DispatchedAt    *time.Time `json:"dispatched_at,omitempty"`
@@ -52,8 +43,26 @@ type Emergency struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 
+	// Multi-team assignments (populated separately)
+	TeamAssignments []TeamAssignment `json:"team_assignments,omitempty"`
+
 	// Populated via JOINs (not stored)
 	Events []EmergencyEvent `json:"events,omitempty"`
+}
+
+// TeamAssignment represents a single team assigned to an emergency.
+type TeamAssignment struct {
+	ID              string     `json:"id"`
+	EmergencyID     string     `json:"emergency_id"`
+	TeamID          string     `json:"team_id"`
+	TeamName        string     `json:"team_name,omitempty"` // Populated via JOIN
+	Status          string     `json:"status"`              // pending, accepted, rejected
+	AssignedBy      *string    `json:"assigned_by,omitempty"`
+	AssignedAt      time.Time  `json:"assigned_at"`
+	AcceptedBy      *string    `json:"accepted_by,omitempty"`
+	AcceptedAt      *time.Time `json:"accepted_at,omitempty"`
+	RejectedAt      *time.Time `json:"rejected_at,omitempty"`
+	RejectionReason *string    `json:"rejection_reason,omitempty"`
 }
 
 // EmergencyEvent is an immutable audit log entry for an emergency.
@@ -77,7 +86,6 @@ const (
 	EmergencyStatusAccepted   EmergencyStatus = "accepted"
 	EmergencyStatusAssigned   EmergencyStatus = "assigned"
 	EmergencyStatusDispatched EmergencyStatus = "dispatched"
-	EmergencyStatusOnScene    EmergencyStatus = "on_scene"
 	EmergencyStatusResolved   EmergencyStatus = "resolved"
 	EmergencyStatusExpired    EmergencyStatus = "expired"
 	EmergencyStatusCancelled  EmergencyStatus = "cancelled"
@@ -142,13 +150,12 @@ func (st EmergencyType) String() string {
 }
 
 // --- Valid status transitions ---
-// Simplified workflow: pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
+// Workflow: pending -> accepted -> assigned -> dispatched -> resolved
 var validTransitions = map[EmergencyStatus][]EmergencyStatus{
 	EmergencyStatusPending:    {EmergencyStatusAccepted, EmergencyStatusExpired, EmergencyStatusCancelled},
 	EmergencyStatusAccepted:   {EmergencyStatusAssigned, EmergencyStatusCancelled},
 	EmergencyStatusAssigned:   {EmergencyStatusDispatched, EmergencyStatusCancelled},
-	EmergencyStatusDispatched: {EmergencyStatusOnScene, EmergencyStatusCancelled},
-	EmergencyStatusOnScene:    {EmergencyStatusResolved, EmergencyStatusCancelled},
+	EmergencyStatusDispatched: {EmergencyStatusResolved, EmergencyStatusCancelled},
 }
 
 // CanTransitionTo checks if a status transition is valid.

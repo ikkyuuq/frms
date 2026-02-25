@@ -162,7 +162,7 @@ class StatusStepIndicator extends StatelessWidget {
 /// Replaces all duplicated `_timelineStep` + `StatusStepIndicator` combos
 /// across emergency sheets with a single, icon-based widget.
 ///
-/// Workflow: Reported → Accepted → Assigned → Dispatched → On Scene → Resolved
+/// Workflow: Reported → Accepted → Assigned → Dispatched → Resolved
 class EmergencyTimelineIndicator extends StatelessWidget {
   const EmergencyTimelineIndicator({super.key, required this.status});
 
@@ -173,7 +173,6 @@ class EmergencyTimelineIndicator extends StatelessWidget {
     Icons.check_circle_outline, // Accepted
     Icons.group_add, // Assigned
     Icons.directions_car, // Dispatched
-    Icons.location_on, // On Scene
     Icons.task_alt, // Resolved
   ];
 
@@ -187,13 +186,11 @@ class EmergencyTimelineIndicator extends StatelessWidget {
         return 2;
       case EmergencyStatus.dispatched:
         return 3;
-      case EmergencyStatus.onScene:
-        return 4;
       case EmergencyStatus.resolved:
-        return 5;
+        return 4;
       case EmergencyStatus.expired:
       case EmergencyStatus.cancelled:
-        return 5;
+        return 4;
     }
   }
 

@@ -371,24 +371,17 @@ func (u *TestUser) AssignToTeam(req *TestEmergency, team *TestTeam) {
 	}
 }
 
-func (u *TestUser) AcceptTeamAssignment(req *TestEmergency) {
-	err := u.engine.EmergencySvc.AcceptByTeam(u.Context(), req.ID, u.ID)
+func (u *TestUser) AcceptTeamAssignment(req *TestEmergency, team *TestTeam) {
+	err := u.engine.EmergencySvc.AcceptByTeam(u.Context(), req.ID, team.ID, u.ID)
 	if err != nil {
 		u.engine.t.Fatalf("%s failed to accept team assignment: %v", u.Name, err)
 	}
 }
 
-func (u *TestUser) RejectTeamAssignment(req *TestEmergency, reason string) {
-	err := u.engine.EmergencySvc.RejectByTeam(u.Context(), req.ID, u.ID, reason)
+func (u *TestUser) RejectTeamAssignment(req *TestEmergency, team *TestTeam, reason string) {
+	err := u.engine.EmergencySvc.RejectByTeam(u.Context(), req.ID, team.ID, u.ID, reason)
 	if err != nil {
 		u.engine.t.Fatalf("%s failed to reject team assignment: %v", u.Name, err)
-	}
-}
-
-func (u *TestUser) ArriveOnScene(req *TestEmergency) {
-	err := u.engine.EmergencySvc.UpdateStatus(u.Context(), req.ID, u.ID, model.EmergencyStatusOnScene)
-	if err != nil {
-		u.engine.t.Fatalf("%s failed to arrive on scene: %v", u.Name, err)
 	}
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/dashboard/dashboard.dart';
 import 'package:fms/features/weather/weather.dart';
 import 'package:intl/intl.dart';
@@ -10,134 +11,214 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
-
     final dashboardAsync = ref.watch(dashboardWeatherProvider);
     final selectedLocation = ref.watch(selectedLocationProvider);
 
     return RefreshIndicator(
-      onRefresh: () async {
-        await ref.read(dashboardWeatherProvider.notifier).refresh();
-      },
+      onRefresh: () => ref.read(dashboardWeatherProvider.notifier).refresh(),
+      color: AppColors.primary,
       child: CustomScrollView(
         slivers: [
-          // Minimal App Bar
-          SliverAppBar(
-            expandedHeight: 80,
-            floating: true,
-            pinned: true,
-            backgroundColor: isDark ? scheme.surface : Colors.white,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            flexibleSpace: FlexibleSpaceBar(
-              titlePadding: const EdgeInsets.only(left: 20, bottom: 14),
-              title: Text(
-                selectedLocation?.fullName ?? 'Dashboard',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? scheme.onSurface : Colors.black87,
-                ),
-              ),
+          // Header
+          SliverToBoxAdapter(
+            child: _DashboardHeader(
+              title: selectedLocation?.fullName ?? 'Dashboard',
+              onRefresh: () =>
+                  ref.read(dashboardWeatherProvider.notifier).refresh(),
             ),
-            actions: [
-              IconButton(
-                onPressed: () {
-                  ref.read(dashboardWeatherProvider.notifier).refresh();
-                },
-                icon: Icon(
-                  Icons.refresh_rounded,
-                  size: 22,
-                  color: isDark ? scheme.onSurface : Colors.black87,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
           ),
 
           // Content
           dashboardAsync.when(
             loading: () => const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
             ),
-            error: (error, stack) => SliverFillRemaining(
-              child: _buildErrorState(context, scheme, isDark, error, ref),
+            error: (error, _) => SliverFillRemaining(
+              child: _ErrorState(
+                onRetry: () =>
+                    ref.read(dashboardWeatherProvider.notifier).refresh(),
+              ),
             ),
             data: (state) {
               if (!state.hasData) {
-                return SliverFillRemaining(
-                  child: _buildEmptyState(context, scheme, isDark),
-                );
+                return const SliverFillRemaining(child: _EmptyState());
               }
-              return _buildContent(context, scheme, isDark, state);
+              return _DashboardContent(state: state);
             },
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildEmptyState(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-  ) {
+// =============================================================================
+// Header
+// =============================================================================
+class _DashboardHeader extends StatelessWidget {
+  const _DashboardHeader({required this.title, required this.onRefresh});
+
+  final String title;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Weather Dashboard',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: context.textPrimary,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.location_on_rounded,
+                        size: 13,
+                        color: context.textTertiary,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: context.textTertiary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            GestureDetector(
+              onTap: onRefresh,
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.isDark
+                      ? AppColors.darkSurfaceElevated
+                      : AppColors.neutral0,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: context.isDark
+                        ? AppColors.darkBorder.withOpacity(0.3)
+                        : AppColors.neutral200,
+                  ),
+                ),
+                child: Icon(
+                  Icons.refresh_rounded,
+                  size: 20,
+                  color: context.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Empty & Error States
+// =============================================================================
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.location_off_rounded,
-            size: 48,
-            color: scheme.onSurface.withValues(alpha: 0.3),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No Location Selected',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isDark ? scheme.onSurface : Colors.black87,
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(
+              Icons.location_off_rounded,
+              size: 40,
+              color: context.textTertiary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 20),
           Text(
-            'Select a location from Home',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.5),
+            'No Location Selected',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: context.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Select a location from Home to view weather',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: context.textTertiary,
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildErrorState(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    Object error,
-    WidgetRef ref,
-  ) {
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline_rounded, size: 48, color: scheme.error),
-            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.alert.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Icon(
+                Icons.error_outline_rounded,
+                size: 40,
+                color: AppColors.alert,
+              ),
+            ),
+            const SizedBox(height: 20),
             Text(
               'Failed to load data',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: context.textPrimary,
+              ),
             ),
             const SizedBox(height: 16),
             TextButton.icon(
-              onPressed: () {
-                ref.read(dashboardWeatherProvider.notifier).refresh();
-              },
+              onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Retry'),
             ),
@@ -146,67 +227,57 @@ class DashboardScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  SliverList _buildContent(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    DashboardWeatherState state,
-  ) {
+// =============================================================================
+// Dashboard Content
+// =============================================================================
+class _DashboardContent extends StatelessWidget {
+  const _DashboardContent({required this.state});
+
+  final DashboardWeatherState state;
+
+  @override
+  Widget build(BuildContext context) {
     final current = state.current;
     final hourly = state.hourly ?? [];
     final daily = state.daily ?? [];
 
     return SliverList(
       delegate: SliverChildListDelegate([
-        // Current Weather Card - Compact
+        const SizedBox(height: 16),
+
+        // Current Weather Card
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-          child: _buildCurrentWeatherCard(context, scheme, isDark, current),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _CurrentWeatherCard(current: current),
         ),
 
-        // Flood Risk Indicators
+        const SizedBox(height: 16),
+
+        // Flood Risk
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: _buildFloodRiskCard(context, scheme, isDark, current, hourly),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _FloodRiskCard(current: current, hourly: hourly),
         ),
+
+        const SizedBox(height: 24),
 
         // Hourly Rain Forecast
         if (hourly.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Text(
-              'Hourly Rain Forecast',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.7),
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 120,
-            child: _buildHourlyRainSlider(context, scheme, isDark, hourly),
-          ),
-          const SizedBox(height: 20),
+          _SectionHeader(title: 'Hourly Rain Forecast'),
+          const SizedBox(height: 10),
+          SizedBox(height: 120, child: _HourlyRainSlider(hourly: hourly)),
+          const SizedBox(height: 24),
         ],
 
-        // Daily Forecast
+        // 7-Day Forecast
         if (daily.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Text(
-              '7-Day Forecast',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.7),
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
+          _SectionHeader(title: '7-Day Forecast'),
+          const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: _buildDailyForecastList(context, scheme, isDark, daily),
+            child: _DailyForecastList(daily: daily),
           ),
         ],
 
@@ -217,7 +288,7 @@ class DashboardScreen extends ConsumerWidget {
             'Updated ${_formatLastUpdated(state.lastUpdated)}',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.4),
+              color: context.textTertiary.withOpacity(0.7),
             ),
           ),
         ),
@@ -226,14 +297,44 @@ class DashboardScreen extends ConsumerWidget {
       ]),
     );
   }
+}
 
-  Widget _buildCurrentWeatherCard(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    Current? current,
-  ) {
+// =============================================================================
+// Section Header
+// =============================================================================
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 22, right: 20),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: context.textSecondary,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Current Weather Card
+// =============================================================================
+class _CurrentWeatherCard extends StatelessWidget {
+  const _CurrentWeatherCard({this.current});
+
+  final Current? current;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = context.isDark;
     final temp = current?.temperature.round() ?? 0;
     final description = current?.weatherDescription ?? '';
     final humidity = current?.humidity.round() ?? 0;
@@ -242,13 +343,22 @@ class DashboardScreen extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? scheme.surfaceContainerHigh : Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: isDark
-              ? scheme.outlineVariant.withValues(alpha: 0.3)
-              : Colors.black.withValues(alpha: 0.05),
+              ? AppColors.darkBorder.withOpacity(0.3)
+              : AppColors.neutral200,
         ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: AppColors.primary.withOpacity(0.06),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
       ),
       child: Row(
         children: [
@@ -256,12 +366,10 @@ class DashboardScreen extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isDark
-                  ? scheme.primary.withValues(alpha: 0.15)
-                  : scheme.primary.withValues(alpha: 0.1),
+              color: AppColors.primary.withOpacity(isDark ? 0.15 : 0.08),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: _getWeatherIcon(current?.weatherIcon, 32, scheme.primary),
+            child: _getWeatherIcon(current?.weatherIcon, 28, AppColors.primary),
           ),
           const SizedBox(width: 16),
 
@@ -277,24 +385,29 @@ class DashboardScreen extends ConsumerWidget {
                       '$temp',
                       style: theme.textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w300,
-                        color: isDark ? scheme.onSurface : Colors.black87,
+                        color: context.textPrimary,
                         height: 1,
                       ),
                     ),
-                    Text(
-                      '°C',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w300,
-                        color: scheme.onSurface.withValues(alpha: 0.5),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '°C',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w300,
+                          color: context.textTertiary,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  description,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.7),
+                  description.isNotEmpty
+                      ? description[0].toUpperCase() + description.substring(1)
+                      : '',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -305,20 +418,11 @@ class DashboardScreen extends ConsumerWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildMiniStat(
-                context,
-                scheme,
-                isDark,
-                Icons.water_drop_outlined,
-                '$humidity%',
-              ),
+              _MiniStat(icon: Icons.water_drop_outlined, value: '$humidity%'),
               const SizedBox(height: 8),
-              _buildMiniStat(
-                context,
-                scheme,
-                isDark,
-                Icons.grain_rounded,
-                '${rain.toStringAsFixed(1)}mm',
+              _MiniStat(
+                icon: Icons.grain_rounded,
+                value: '${rain.toStringAsFixed(1)}mm',
               ),
             ],
           ),
@@ -326,77 +430,74 @@ class DashboardScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _buildMiniStat(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    IconData icon,
-    String value,
-  ) {
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.icon, required this.value});
+
+  final IconData icon;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: scheme.onSurface.withValues(alpha: 0.5)),
+        Icon(icon, size: 14, color: context.textTertiary),
         const SizedBox(width: 4),
         Text(
           value,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w500,
-            color: scheme.onSurface.withValues(alpha: 0.7),
+            color: context.textSecondary,
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildFloodRiskCard(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    Current? current,
-    List<Hourly> hourly,
-  ) {
+// =============================================================================
+// Flood Risk Card
+// =============================================================================
+class _FloodRiskCard extends StatelessWidget {
+  const _FloodRiskCard({this.current, required this.hourly});
+
+  final Current? current;
+  final List<Hourly> hourly;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = context.isDark;
 
-    // Calculate flood risk indicators based on WMO rainfall intensity standards
-    // Current rain intensity (mm/h equivalent from last hour data)
-    final currentRainIntensity = current?.rain ?? 0;
-
-    // Accumulated rain expected in next 6 hours (mm)
+    final currentRain = current?.rain ?? 0;
     final next6HoursRain = hourly
         .take(6)
         .fold<double>(0, (sum, h) => sum + h.rain);
-
-    // Find max hourly rain intensity expected in next 12 hours (mm/h)
-    final maxHourlyIntensity = hourly
+    final maxIntensity = hourly
         .take(12)
         .fold<double>(0, (max, h) => h.rain > max ? h.rain : max);
 
-    // Determine risk level using meteorological thresholds
-    final riskLevel = _calculateFloodRisk(
-      currentRainIntensity,
-      next6HoursRain,
-      maxHourlyIntensity,
-    );
-    final riskColor = _getRiskColor(riskLevel, scheme);
+    final risk = _calculateFloodRisk(currentRain, next6HoursRain, maxIntensity);
+    final riskColor = _getRiskColor(risk);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: riskColor.withValues(alpha: isDark ? 0.15 : 0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: riskColor.withValues(alpha: 0.3)),
+        color: riskColor.withOpacity(isDark ? 0.12 : 0.06),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: riskColor.withOpacity(0.25)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: riskColor.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
+              color: riskColor.withOpacity(isDark ? 0.2 : 0.12),
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(_getRiskIcon(riskLevel), color: riskColor, size: 24),
+            child: Icon(_getRiskIcon(risk), color: riskColor, size: 22),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -404,7 +505,7 @@ class DashboardScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Flood Risk: ${_getRiskLabel(riskLevel)}',
+                  'Flood Risk: ${_getRiskLabel(risk)}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: riskColor,
@@ -414,7 +515,7 @@ class DashboardScreen extends ConsumerWidget {
                 Text(
                   'Next 6h: ${next6HoursRain.toStringAsFixed(1)}mm expected',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.6),
+                    color: context.textTertiary,
                   ),
                 ),
               ],
@@ -424,16 +525,16 @@ class DashboardScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${maxHourlyIntensity.toStringAsFixed(1)}',
+                maxIntensity.toStringAsFixed(1),
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: riskColor,
                 ),
               ),
               Text(
                 'mm/h peak',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.5),
+                  color: context.textTertiary,
                   fontSize: 10,
                 ),
               ),
@@ -443,14 +544,19 @@ class DashboardScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _buildHourlyRainSlider(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    List<Hourly> hourly,
-  ) {
-    // Take next 24 hours
+// =============================================================================
+// Hourly Rain Slider
+// =============================================================================
+class _HourlyRainSlider extends StatelessWidget {
+  const _HourlyRainSlider({required this.hourly});
+
+  final List<Hourly> hourly;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
     final hours = hourly.take(24).toList();
 
     return ListView.builder(
@@ -463,10 +569,8 @@ class DashboardScreen extends ConsumerWidget {
         final time = DateFormat('HH:mm').format(hour.timestamp);
         final rain = hour.rain;
         final pop = hour.precipitationProbability;
-
-        // Rain intensity (0-1 scale for visual)
-        final intensity = (rain).clamp(0.0, 1.0);
-        final rainColor = _getRainIntensityColor(intensity, scheme);
+        final intensity = rain.clamp(0.0, 1.0);
+        final rainColor = _getRainIntensityColor(intensity);
 
         return Container(
           width: 56,
@@ -474,17 +578,15 @@ class DashboardScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           decoration: BoxDecoration(
             color: isNow
-                ? (isDark
-                      ? scheme.primary.withValues(alpha: 0.15)
-                      : scheme.primary.withValues(alpha: 0.1))
-                : (isDark ? scheme.surfaceContainerHigh : Colors.white),
+                ? AppColors.primary.withOpacity(isDark ? 0.15 : 0.08)
+                : (isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isNow
-                  ? scheme.primary.withValues(alpha: 0.3)
+                  ? AppColors.primary.withOpacity(0.3)
                   : (isDark
-                        ? scheme.outlineVariant.withValues(alpha: 0.2)
-                        : Colors.black.withValues(alpha: 0.05)),
+                        ? AppColors.darkBorder.withOpacity(0.2)
+                        : AppColors.neutral200),
             ),
           ),
           child: Column(
@@ -495,22 +597,22 @@ class DashboardScreen extends ConsumerWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontWeight: isNow ? FontWeight.w600 : FontWeight.w500,
                   fontSize: 10,
-                  color: isNow
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.6),
+                  color: isNow ? AppColors.primary : context.textTertiary,
                 ),
               ),
               _getWeatherIcon(
                 hour.weather.first.icon,
                 20,
-                scheme.onSurface.withValues(alpha: 0.7),
+                context.textSecondary,
               ),
               // Rain bar
               Container(
                 height: 24,
                 width: 6,
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
+                  color: isDark
+                      ? AppColors.darkSurfaceHigh
+                      : AppColors.neutral200,
                   borderRadius: BorderRadius.circular(3),
                 ),
                 child: Align(
@@ -529,9 +631,7 @@ class DashboardScreen extends ConsumerWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w500,
                   fontSize: 9,
-                  color: pop > 0.5
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.5),
+                  color: pop > 0.5 ? AppColors.primary : context.textTertiary,
                 ),
               ),
             ],
@@ -540,48 +640,61 @@ class DashboardScreen extends ConsumerWidget {
       },
     );
   }
+}
 
-  Widget _buildDailyForecastList(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    List<Daily> daily,
-  ) {
-    // Take next 7 days
+// =============================================================================
+// Daily Forecast List
+// =============================================================================
+class _DailyForecastList extends StatelessWidget {
+  const _DailyForecastList({required this.daily});
+
+  final List<Daily> daily;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
     final days = daily.take(7).toList();
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? scheme.surfaceContainerHigh : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
-              ? scheme.outlineVariant.withValues(alpha: 0.2)
-              : Colors.black.withValues(alpha: 0.05),
+              ? AppColors.darkBorder.withOpacity(0.3)
+              : AppColors.neutral200,
         ),
       ),
       child: Column(
         children: days.asMap().entries.map((entry) {
           final index = entry.key;
           final day = entry.value;
-          final isLast = index == days.length - 1;
-          final isToday = index == 0;
-
-          return _buildDailyRow(context, scheme, isDark, day, isToday, isLast);
+          return _DailyRow(
+            day: day,
+            isToday: index == 0,
+            isLast: index == days.length - 1,
+          );
         }).toList(),
       ),
     );
   }
+}
 
-  Widget _buildDailyRow(
-    BuildContext context,
-    ColorScheme scheme,
-    bool isDark,
-    Daily day,
-    bool isToday,
-    bool isLast,
-  ) {
+class _DailyRow extends StatelessWidget {
+  const _DailyRow({
+    required this.day,
+    required this.isToday,
+    required this.isLast,
+  });
+
+  final Daily day;
+  final bool isToday;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = context.isDark;
     final dayName = isToday ? 'Today' : DateFormat('EEE').format(day.timestamp);
     final date = DateFormat('d MMM').format(day.timestamp);
     final tempMin = day.temperature.min.round();
@@ -596,13 +709,15 @@ class DashboardScreen extends ConsumerWidget {
             ? null
             : Border(
                 bottom: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.2),
+                  color: isDark
+                      ? AppColors.darkBorder.withOpacity(0.15)
+                      : AppColors.neutral200.withOpacity(0.7),
                 ),
               ),
       ),
       child: Row(
         children: [
-          // Day name
+          // Day
           SizedBox(
             width: 70,
             child: Column(
@@ -612,13 +727,13 @@ class DashboardScreen extends ConsumerWidget {
                   dayName,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
-                    color: isToday ? scheme.primary : scheme.onSurface,
+                    color: isToday ? AppColors.primary : context.textPrimary,
                   ),
                 ),
                 Text(
                   date,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                    color: context.textTertiary,
                     fontSize: 10,
                   ),
                 ),
@@ -626,25 +741,17 @@ class DashboardScreen extends ConsumerWidget {
             ),
           ),
 
-          // Weather icons (day/night representation)
-          Row(
-            children: [
-              _getWeatherIcon(
-                day.weather.first.icon,
-                22,
-                scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ],
-          ),
+          // Weather icon
+          _getWeatherIcon(day.weather.first.icon, 22, context.textSecondary),
 
           const Spacer(),
 
-          // Rain probability with icon
+          // Rain probability
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: pop > 0.5
-                  ? scheme.primary.withValues(alpha: isDark ? 0.2 : 0.1)
+                  ? AppColors.primary.withOpacity(isDark ? 0.15 : 0.08)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(8),
             ),
@@ -654,18 +761,14 @@ class DashboardScreen extends ConsumerWidget {
                 Icon(
                   Icons.water_drop_outlined,
                   size: 12,
-                  color: pop > 0.5
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.4),
+                  color: pop > 0.5 ? AppColors.primary : context.textTertiary,
                 ),
                 const SizedBox(width: 4),
                 Text(
                   '${(pop * 100).round()}%',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w500,
-                    color: pop > 0.5
-                        ? scheme.primary
-                        : scheme.onSurface.withValues(alpha: 0.5),
+                    color: pop > 0.5 ? AppColors.primary : context.textTertiary,
                   ),
                 ),
               ],
@@ -674,7 +777,7 @@ class DashboardScreen extends ConsumerWidget {
 
           const SizedBox(width: 12),
 
-          // Expected rain amount
+          // Rain amount
           SizedBox(
             width: 45,
             child: Text(
@@ -682,16 +785,14 @@ class DashboardScreen extends ConsumerWidget {
               textAlign: TextAlign.right,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w500,
-                color: rain > 5
-                    ? scheme.error
-                    : scheme.onSurface.withValues(alpha: 0.6),
+                color: rain > 5 ? AppColors.alert : context.textTertiary,
               ),
             ),
           ),
 
           const Spacer(),
 
-          // Temperature range
+          // Temp range
           SizedBox(
             width: 70,
             child: Row(
@@ -700,20 +801,20 @@ class DashboardScreen extends ConsumerWidget {
                 Text(
                   '$tempMin°',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
+                    color: context.textTertiary,
                   ),
                 ),
                 Text(
                   ' / ',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.3),
+                    color: context.textTertiary.withOpacity(0.5),
                   ),
                 ),
                 Text(
                   '$tempMax°',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
+                    color: context.textPrimary,
                   ),
                 ),
               ],
@@ -723,146 +824,120 @@ class DashboardScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  /// Calculate flood risk based on WMO rainfall intensity standards:
-  /// - Light rain: < 2.5 mm/h
-  /// - Moderate rain: 2.5 - 7.5 mm/h
-  /// - Heavy rain: 7.5 - 50 mm/h
-  /// - Violent rain: > 50 mm/h
-  String _calculateFloodRisk(
-    double currentRainIntensity,
-    double next6HoursRain,
-    double maxHourlyIntensity,
-  ) {
-    // High risk: Violent rain or heavy accumulation
-    // > 50mm in 6h can cause flash floods in urban areas
-    // > 15mm/h is heavy rain approaching violent
-    if (next6HoursRain >= 50 ||
-        currentRainIntensity >= 15 ||
-        maxHourlyIntensity >= 20) {
+// =============================================================================
+// Shared Helpers
+// =============================================================================
+
+String _calculateFloodRisk(
+  double currentRain,
+  double next6HoursRain,
+  double maxIntensity,
+) {
+  if (next6HoursRain >= 50 || currentRain >= 15 || maxIntensity >= 20) {
+    return 'high';
+  }
+  if (next6HoursRain >= 30 || currentRain >= 7.5 || maxIntensity >= 10) {
+    return 'moderate';
+  }
+  if (next6HoursRain >= 10 || currentRain >= 2.5 || maxIntensity >= 5) {
+    return 'low';
+  }
+  return 'none';
+}
+
+Color _getRiskColor(String risk) {
+  switch (risk) {
+    case 'high':
+      return AppColors.alert;
+    case 'moderate':
+      return AppColors.warning;
+    case 'low':
+      return AppColors.info;
+    default:
+      return AppColors.success;
+  }
+}
+
+IconData _getRiskIcon(String risk) {
+  switch (risk) {
+    case 'high':
+      return Symbols.warning_rounded;
+    case 'moderate':
+      return Symbols.flood_rounded;
+    case 'low':
+      return Symbols.water_drop_rounded;
+    default:
+      return Symbols.check_circle_rounded;
+  }
+}
+
+String _getRiskLabel(String risk) {
+  switch (risk) {
+    case 'high':
       return 'High';
-    }
-
-    // Moderate risk: Heavy rain
-    // 30-50mm in 6h may cause localized flooding
-    // 7.5-15mm/h is heavy rain
-    if (next6HoursRain >= 30 ||
-        currentRainIntensity >= 7.5 ||
-        maxHourlyIntensity >= 10) {
+    case 'moderate':
       return 'Moderate';
-    }
-
-    // Low risk: Moderate rain
-    // 10-30mm in 6h - drainage systems may struggle
-    // 2.5-7.5mm/h is moderate rain
-    if (next6HoursRain >= 10 ||
-        currentRainIntensity >= 2.5 ||
-        maxHourlyIntensity >= 5) {
+    case 'low':
       return 'Low';
-    }
-
-    // Minimal risk: Light rain or dry
-    return 'None';
+    default:
+      return 'Minimal';
   }
+}
 
-  Color _getRiskColor(String risk, ColorScheme scheme) {
-    switch (risk) {
-      case 'high':
-        return Colors.red;
-      case 'moderate':
-        return Colors.orange;
-      case 'low':
-        return scheme.primary;
-      default:
-        return Colors.green;
-    }
-  }
+Color _getRainIntensityColor(double intensity) {
+  if (intensity > 0.7) return AppColors.alert;
+  if (intensity > 0.4) return AppColors.warning;
+  if (intensity > 0.1) return AppColors.primary;
+  return AppColors.primary.withOpacity(0.5);
+}
 
-  IconData _getRiskIcon(String risk) {
-    switch (risk) {
-      case 'high':
-        return Symbols.warning_rounded;
-      case 'moderate':
-        return Symbols.flood_rounded;
-      case 'low':
-        return Symbols.water_drop_rounded;
-      default:
-        return Symbols.check_circle_rounded;
-    }
-  }
+String _formatLastUpdated(DateTime? time) {
+  if (time == null) return 'Unknown';
+  final diff = DateTime.now().difference(time);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  return DateFormat('d MMM, HH:mm').format(time);
+}
 
-  String _getRiskLabel(String risk) {
-    switch (risk) {
-      case 'high':
-        return 'High';
-      case 'moderate':
-        return 'Moderate';
-      case 'low':
-        return 'Low';
-      default:
-        return 'Minimal';
-    }
-  }
-
-  Color _getRainIntensityColor(double intensity, ColorScheme scheme) {
-    if (intensity > 0.7) return Colors.red;
-    if (intensity > 0.4) return Colors.orange;
-    if (intensity > 0.1) return scheme.primary;
-    return scheme.primary.withValues(alpha: 0.5);
-  }
-
-  String _formatLastUpdated(DateTime? time) {
-    if (time == null) return 'Unknown';
-    final now = DateTime.now();
-    final diff = now.difference(time);
-
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return DateFormat('d MMM, HH:mm').format(time);
-  }
-
-  Icon _getWeatherIcon(String? code, double size, Color color) {
-    switch (code) {
-      case "01d":
-        return Icon(Symbols.sunny_rounded, size: size, color: color);
-      case "01n":
-        return Icon(Symbols.dark_mode_rounded, size: size, color: color);
-      case "02d":
-        return Icon(
-          Symbols.partly_cloudy_day_rounded,
-          size: size,
-          color: color,
-        );
-      case "02n":
-        return Icon(
-          Symbols.partly_cloudy_night_rounded,
-          size: size,
-          color: color,
-        );
-      case "03d":
-      case "03n":
-        return Icon(Symbols.cloud_rounded, size: size, color: color);
-      case "04d":
-      case "04n":
-        return Icon(Symbols.filter_drama_rounded, size: size, color: color);
-      case "09d":
-      case "09n":
-        return Icon(Symbols.rainy_rounded, size: size, color: color);
-      case "10d":
-      case "10n":
-        return Icon(Symbols.rainy_heavy_rounded, size: size, color: color);
-      case "11d":
-      case "11n":
-        return Icon(Symbols.thunderstorm_rounded, size: size, color: color);
-      case "13d":
-      case "13n":
-        return Icon(Symbols.weather_snowy_rounded, size: size, color: color);
-      case "50d":
-      case "50n":
-        return Icon(Symbols.mist_rounded, size: size, color: color);
-      default:
-        return Icon(Symbols.cloud_rounded, size: size, color: color);
-    }
+Icon _getWeatherIcon(String? code, double size, Color color) {
+  switch (code) {
+    case '01d':
+      return Icon(Symbols.sunny_rounded, size: size, color: color);
+    case '01n':
+      return Icon(Symbols.dark_mode_rounded, size: size, color: color);
+    case '02d':
+      return Icon(Symbols.partly_cloudy_day_rounded, size: size, color: color);
+    case '02n':
+      return Icon(
+        Symbols.partly_cloudy_night_rounded,
+        size: size,
+        color: color,
+      );
+    case '03d':
+    case '03n':
+      return Icon(Symbols.cloud_rounded, size: size, color: color);
+    case '04d':
+    case '04n':
+      return Icon(Symbols.filter_drama_rounded, size: size, color: color);
+    case '09d':
+    case '09n':
+      return Icon(Symbols.rainy_rounded, size: size, color: color);
+    case '10d':
+    case '10n':
+      return Icon(Symbols.rainy_heavy_rounded, size: size, color: color);
+    case '11d':
+    case '11n':
+      return Icon(Symbols.thunderstorm_rounded, size: size, color: color);
+    case '13d':
+    case '13n':
+      return Icon(Symbols.weather_snowy_rounded, size: size, color: color);
+    case '50d':
+    case '50n':
+      return Icon(Symbols.mist_rounded, size: size, color: color);
+    default:
+      return Icon(Symbols.cloud_rounded, size: size, color: color);
   }
 }

@@ -313,7 +313,7 @@ export default function HomePage() {
       accepted: 0,
       assigned: 0,
       dispatched: 0,
-      on_scene: 0,
+
       resolved: 0,
       expired: 0,
       cancelled: 0,
@@ -327,7 +327,7 @@ export default function HomePage() {
   const responseQueue = useMemo(() => {
     return (emergencies ?? [])
       .filter((emergency) =>
-        ["pending", "accepted", "assigned", "dispatched", "on_scene"].includes(
+        ["pending", "accepted", "assigned", "dispatched"].includes(
           emergency.status,
         ),
       )

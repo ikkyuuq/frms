@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:fms/core/theme/app_theme.dart';
 
 /// Social login provider types
 enum SocialProvider { google, facebook }
 
-/// Social login button with provider branding
+/// Full-width social login button
 class SocialLoginButton extends StatelessWidget {
   const SocialLoginButton({
     super.key,
@@ -19,23 +20,21 @@ class SocialLoginButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
-
-    final config = _getProviderConfig(isDark);
+    final isDark = context.isDark;
+    final config = _providerConfig(provider, isDark);
 
     return SizedBox(
-      height: 56,
+      height: 54,
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: config.backgroundColor,
-          foregroundColor: config.foregroundColor,
+          backgroundColor: isDark
+              ? AppColors.darkSurfaceElevated
+              : AppColors.neutral0,
           side: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.1)
-                : Colors.black.withValues(alpha: 0.08),
-            width: 1,
+                ? AppColors.darkBorder.withOpacity(0.3)
+                : AppColors.neutral200,
           ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -43,13 +42,10 @@ class SocialLoginButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24),
         ),
         child: isLoading
-            ? SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: config.foregroundColor,
-                ),
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -58,9 +54,9 @@ class SocialLoginButton extends StatelessWidget {
                   const SizedBox(width: 12),
                   Text(
                     config.label,
-                    style: const TextStyle(
-                      fontSize: 15,
+                    style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
+                      color: context.textPrimary,
                     ),
                   ),
                 ],
@@ -68,44 +64,6 @@ class SocialLoginButton extends StatelessWidget {
       ),
     );
   }
-
-  _ProviderConfig _getProviderConfig(bool isDark) {
-    switch (provider) {
-      case SocialProvider.google:
-        return _ProviderConfig(
-          label: 'Continue with Google',
-          icon: Image.network(
-            'https://www.google.com/favicon.ico',
-            width: 20,
-            height: 20,
-            errorBuilder: (_, _, _) => const Icon(Icons.g_mobiledata, size: 24),
-          ),
-          backgroundColor: isDark ? const Color(0xFF2D2D2D) : Colors.white,
-          foregroundColor: isDark ? Colors.white : Colors.black87,
-        );
-      case SocialProvider.facebook:
-        return _ProviderConfig(
-          label: 'Continue with Facebook',
-          icon: const Icon(Icons.facebook, size: 24, color: Color(0xFF1877F2)),
-          backgroundColor: isDark ? const Color(0xFF2D2D2D) : Colors.white,
-          foregroundColor: isDark ? Colors.white : Colors.black87,
-        );
-    }
-  }
-}
-
-class _ProviderConfig {
-  final String label;
-  final Widget icon;
-  final Color backgroundColor;
-  final Color foregroundColor;
-
-  const _ProviderConfig({
-    required this.label,
-    required this.icon,
-    required this.backgroundColor,
-    required this.foregroundColor,
-  });
 }
 
 /// Compact social login button (icon only)
@@ -123,46 +81,25 @@ class SocialLoginIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
+    final isDark = context.isDark;
 
-    return Container(
-      width: 70,
-      height: 58,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [
-                  Colors.white.withValues(alpha: 0.08),
-                  Colors.white.withValues(alpha: 0.02),
-                ]
-              : [const Color(0xFFFFFFFF), const Color(0xFFF4F7FB)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.06),
-          width: 1,
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: isLoading ? null : onPressed,
-          borderRadius: BorderRadius.circular(18),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: isLoading ? null : onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 70,
+          height: 56,
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.darkBorder.withOpacity(0.3)
+                  : AppColors.neutral200,
+            ),
+          ),
           child: Center(
             child: isLoading
                 ? SizedBox(
@@ -170,32 +107,14 @@ class SocialLoginIconButton extends StatelessWidget {
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: colorScheme.primary,
+                      color: AppColors.primary,
                     ),
                   )
-                : _getProviderIcon(isDark),
+                : _providerIcon(provider, isDark),
           ),
         ),
       ),
     );
-  }
-
-  Widget _getProviderIcon(bool isDark) {
-    switch (provider) {
-      case SocialProvider.google:
-        return Image.network(
-          'https://www.google.com/favicon.ico',
-          width: 24,
-          height: 24,
-          errorBuilder: (_, __, ___) => Icon(
-            Icons.g_mobiledata,
-            size: 28,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-        );
-      case SocialProvider.facebook:
-        return const Icon(Icons.facebook, size: 28, color: Color(0xFF1877F2));
-    }
   }
 }
 
@@ -208,14 +127,16 @@ class OrDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = context.isDark;
 
     return Row(
       children: [
         Expanded(
           child: Container(
             height: 1,
-            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+            color: isDark
+                ? AppColors.darkBorder.withOpacity(0.2)
+                : AppColors.neutral200,
           ),
         ),
         Padding(
@@ -223,7 +144,7 @@ class OrDivider extends StatelessWidget {
           child: Text(
             text,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+              color: context.textTertiary,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -231,7 +152,9 @@ class OrDivider extends StatelessWidget {
         Expanded(
           child: Container(
             height: 1,
-            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+            color: isDark
+                ? AppColors.darkBorder.withOpacity(0.2)
+                : AppColors.neutral200,
           ),
         ),
       ],
@@ -239,7 +162,7 @@ class OrDivider extends StatelessWidget {
   }
 }
 
-/// Modern text field for auth forms
+/// Text field for auth forms
 class AuthTextField extends StatelessWidget {
   const AuthTextField({
     super.key,
@@ -271,8 +194,7 @@ class AuthTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
+    final isDark = context.isDark;
 
     return TextFormField(
       controller: controller,
@@ -282,45 +204,58 @@ class AuthTextField extends StatelessWidget {
       validator: validator,
       onFieldSubmitted: onFieldSubmitted,
       autofillHints: autofillHints,
-      style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+      style: theme.textTheme.bodyLarge?.copyWith(
+        fontWeight: FontWeight.w500,
+        color: context.textPrimary,
+      ),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 22) : null,
+        prefixIcon: prefixIcon != null
+            ? Icon(prefixIcon, size: 22, color: context.textTertiary)
+            : null,
         suffixIcon: suffixIcon,
         filled: true,
         fillColor: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.03),
+            ? AppColors.darkSurfaceHigh.withOpacity(0.4)
+            : AppColors.neutral100.withOpacity(0.5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+            color: isDark
+                ? AppColors.darkBorder.withOpacity(0.3)
+                : AppColors.neutral200,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.08),
+                ? AppColors.darkBorder.withOpacity(0.3)
+                : AppColors.neutral200,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.primary, width: 2),
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.error),
+          borderSide: const BorderSide(color: AppColors.alert),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.error, width: 2),
+          borderSide: const BorderSide(color: AppColors.alert, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
           vertical: 18,
+        ),
+        labelStyle: theme.textTheme.bodyMedium?.copyWith(
+          color: context.textTertiary,
+        ),
+        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+          color: context.textTertiary.withOpacity(0.6),
         ),
       ),
     );
@@ -342,29 +277,26 @@ class AuthPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return SizedBox(
-      height: 56,
+      height: 54,
       width: double.infinity,
       child: FilledButton(
         onPressed: isLoading ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
           elevation: 0,
         ),
         child: isLoading
-            ? SizedBox(
-                width: 24,
-                height: 24,
+            ? const SizedBox(
+                width: 22,
+                height: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: colorScheme.onPrimary,
+                  color: Colors.white,
                 ),
               )
             : Text(
@@ -372,7 +304,7 @@ class AuthPrimaryButton extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
+                  letterSpacing: 0.3,
                 ),
               ),
       ),
@@ -388,26 +320,29 @@ class AuthErrorMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = context.isDark;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colorScheme.errorContainer.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.error.withValues(alpha: 0.3)),
+        color: AppColors.alert.withOpacity(isDark ? 0.12 : 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.alert.withOpacity(0.25)),
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline_rounded, color: colorScheme.error, size: 22),
-          const SizedBox(width: 12),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppColors.alert,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(
-                color: colorScheme.error,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.alert,
                 fontWeight: FontWeight.w500,
-                fontSize: 14,
               ),
             ),
           ),
@@ -417,7 +352,7 @@ class AuthErrorMessage extends StatelessWidget {
   }
 }
 
-/// Auth page header with logo and title
+/// Auth page header with title and subtitle
 class AuthHeader extends StatelessWidget {
   const AuthHeader({super.key, required this.title, required this.subtitle});
 
@@ -427,30 +362,23 @@ class AuthHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
 
     return Column(
       children: [
-        // Title
         Text(
           title,
           style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onSurface,
+            fontWeight: FontWeight.w700,
+            color: context.textPrimary,
             letterSpacing: -0.5,
           ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
-
-        // Subtitle
         Text(
           subtitle,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: isDark
-                ? colorScheme.onSurface.withValues(alpha: 0.7)
-                : colorScheme.onSurfaceVariant,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: context.textTertiary,
           ),
           textAlign: TextAlign.center,
         ),
@@ -475,16 +403,15 @@ class AuthMethodTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
+    final isDark = context.isDark;
 
     return Container(
-      height: 48,
+      height: 46,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.05),
+            ? AppColors.darkSurfaceHigh.withOpacity(0.5)
+            : AppColors.neutral100,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -498,14 +425,16 @@ class AuthMethodTabs extends StatelessWidget {
                 curve: Curves.easeInOut,
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? (isDark ? colorScheme.surface : Colors.white)
+                      ? (isDark
+                            ? AppColors.darkSurfaceElevated
+                            : AppColors.neutral0)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 8,
+                            color: Colors.black.withOpacity(0.06),
+                            blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),
                         ]
@@ -519,8 +448,8 @@ class AuthMethodTabs extends StatelessWidget {
                           ? FontWeight.w600
                           : FontWeight.w500,
                       color: isSelected
-                          ? colorScheme.onSurface
-                          : colorScheme.onSurface.withValues(alpha: 0.6),
+                          ? context.textPrimary
+                          : context.textTertiary,
                     ),
                   ),
                 ),
@@ -553,8 +482,7 @@ class PhoneInputField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
+    final isDark = context.isDark;
 
     return TextFormField(
       controller: controller,
@@ -562,7 +490,10 @@ class PhoneInputField extends StatelessWidget {
       textInputAction: TextInputAction.done,
       validator: validator,
       onFieldSubmitted: onFieldSubmitted,
-      style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+      style: theme.textTheme.bodyLarge?.copyWith(
+        fontWeight: FontWeight.w500,
+        color: context.textPrimary,
+      ),
       decoration: InputDecoration(
         labelText: 'Phone Number',
         hintText: '12-345-6789',
@@ -573,8 +504,8 @@ class PhoneInputField extends StatelessWidget {
             margin: const EdgeInsets.only(left: 8, top: 4, bottom: 4),
             decoration: BoxDecoration(
               color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.black.withValues(alpha: 0.05),
+                  ? AppColors.darkSurfaceHigh.withOpacity(0.6)
+                  : AppColors.neutral100,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -584,13 +515,14 @@ class PhoneInputField extends StatelessWidget {
                   countryCode,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
+                    color: context.textPrimary,
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 18,
-                  color: colorScheme.onSurfaceVariant,
+                  color: context.textTertiary,
                 ),
               ],
             ),
@@ -598,39 +530,237 @@ class PhoneInputField extends StatelessWidget {
         ),
         filled: true,
         fillColor: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.03),
+            ? AppColors.darkSurfaceHigh.withOpacity(0.4)
+            : AppColors.neutral100.withOpacity(0.5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+            color: isDark
+                ? AppColors.darkBorder.withOpacity(0.3)
+                : AppColors.neutral200,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.08),
+                ? AppColors.darkBorder.withOpacity(0.3)
+                : AppColors.neutral200,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.primary, width: 2),
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.error),
+          borderSide: const BorderSide(color: AppColors.alert),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.error, width: 2),
+          borderSide: const BorderSide(color: AppColors.alert, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
           vertical: 18,
         ),
+        labelStyle: theme.textTheme.bodyMedium?.copyWith(
+          color: context.textTertiary,
+        ),
       ),
     );
+  }
+}
+
+/// Back button used at top of auth screens
+class AuthBackButton extends StatelessWidget {
+  const AuthBackButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.darkBorder.withOpacity(0.3)
+                  : AppColors.neutral200,
+            ),
+          ),
+          child: Icon(
+            Icons.arrow_back_rounded,
+            size: 20,
+            color: context.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// App logo icon used on auth screens
+class AuthLogo extends StatelessWidget {
+  const AuthLogo({super.key, this.icon = Icons.water_drop_outlined});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+
+    return Center(
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: AppColors.primary.withOpacity(isDark ? 0.15 : 0.08),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppColors.primary.withOpacity(0.2),
+            width: 2,
+          ),
+        ),
+        child: const Icon(
+          Icons.water_drop_outlined,
+          color: AppColors.primary,
+          size: 26,
+        ),
+      ),
+    );
+  }
+}
+
+/// Info card used on auth screens (e.g. "We'll send you a verification code")
+class AuthInfoCard extends StatelessWidget {
+  const AuthInfoCard({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = context.isDark;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.info.withOpacity(isDark ? 0.1 : 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.info.withOpacity(0.15)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppColors.info),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Card container for auth forms (replaces the glass card)
+class AuthFormCard extends StatelessWidget {
+  const AuthFormCard({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDark
+              ? AppColors.darkBorder.withOpacity(0.3)
+              : AppColors.neutral200,
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: AppColors.primary.withOpacity(0.04),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+      ),
+      child: child,
+    );
+  }
+}
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+class _ProviderConfig {
+  final String label;
+  final Widget icon;
+
+  const _ProviderConfig({required this.label, required this.icon});
+}
+
+_ProviderConfig _providerConfig(SocialProvider provider, bool isDark) {
+  switch (provider) {
+    case SocialProvider.google:
+      return _ProviderConfig(
+        label: 'Continue with Google',
+        icon: Image.network(
+          'https://www.google.com/favicon.ico',
+          width: 20,
+          height: 20,
+          errorBuilder: (_, __, ___) => Icon(
+            Icons.g_mobiledata,
+            size: 24,
+            color: isDark ? Colors.white : Colors.black87,
+          ),
+        ),
+      );
+    case SocialProvider.facebook:
+      return _ProviderConfig(
+        label: 'Continue with Facebook',
+        icon: const Icon(Icons.facebook, size: 24, color: Color(0xFF1877F2)),
+      );
+  }
+}
+
+Widget _providerIcon(SocialProvider provider, bool isDark) {
+  switch (provider) {
+    case SocialProvider.google:
+      return Image.network(
+        'https://www.google.com/favicon.ico',
+        width: 24,
+        height: 24,
+        errorBuilder: (_, __, ___) => Icon(
+          Icons.g_mobiledata,
+          size: 28,
+          color: isDark ? Colors.white : Colors.black87,
+        ),
+      );
+    case SocialProvider.facebook:
+      return const Icon(Icons.facebook, size: 28, color: Color(0xFF1877F2));
   }
 }

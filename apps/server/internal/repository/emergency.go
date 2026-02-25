@@ -19,7 +19,33 @@ func NewEmergencyRepository(db *pgxpool.Pool) *EmergencyRepository {
 	return &EmergencyRepository{db: db}
 }
 
-// scanEmergency scans a row into an Emergency struct. Column order must match the SELECT list.
+// --- Column constants (post migration 004: no single-team columns, no on_scene) ---
+
+const emergencySelectCols = `
+	e.id, e.requester_id, e.alert_id, e.type, e.priority,
+	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
+	e.message, e.status,
+	e.authority_id,
+	e.accepted_by_user, e.accepted_at,
+	e.assigned_by_user, e.assigned_at,
+	e.dispatched_at, e.resolved_at, e.resolution_notes,
+	e.created_at, e.updated_at, e.expires_at
+`
+
+const emergencyWithNamesSelectCols = `
+	e.id, e.requester_id, e.alert_id, e.type, e.priority,
+	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
+	e.message, e.status,
+	e.authority_id,
+	a.name AS authority_name,
+	e.accepted_by_user, e.accepted_at,
+	e.assigned_by_user, e.assigned_at,
+	e.dispatched_at, e.resolved_at, e.resolution_notes,
+	e.created_at, e.updated_at, e.expires_at
+`
+
+// --- Scanners ---
+
 func scanEmergency(scanner interface{ Scan(dest ...any) error }) (*model.Emergency, error) {
 	e := &model.Emergency{Location: &model.Location{}}
 	err := scanner.Scan(
@@ -27,33 +53,173 @@ func scanEmergency(scanner interface{ Scan(dest ...any) error }) (*model.Emergen
 		&e.NumberOfPeople, &e.Location.Longitude, &e.Location.Latitude,
 		&e.Message, &e.Status,
 		&e.AuthorityID,
-		&e.AcceptedByUser, &e.AssignedToTeam, &e.AcceptedAt,
+		&e.AcceptedByUser, &e.AcceptedAt,
 		&e.AssignedByUser, &e.AssignedAt,
-		&e.TeamAcceptedBy, &e.TeamAcceptedAt, &e.TeamRejectedAt, &e.TeamRejectionReason,
 		&e.DispatchedAt, &e.ResolvedAt, &e.ResolutionNotes,
 		&e.CreatedAt, &e.UpdatedAt, &e.ExpiresAt,
 	)
 	return e, err
 }
 
-const emergencySelectCols = `
-	e.id, e.requester_id, e.alert_id, e.type, e.priority,
-	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
-	e.message, e.status,
-	e.authority_id,
-	e.accepted_by_user, e.assigned_to_team, e.accepted_at,
-	e.assigned_by_user, e.assigned_at,
-	e.team_accepted_by, e.team_accepted_at, e.team_rejected_at, e.team_rejection_reason,
-	e.dispatched_at, e.resolved_at, e.resolution_notes,
-	e.created_at, e.updated_at, e.expires_at
-`
+func scanEmergencyWithNames(scanner interface{ Scan(dest ...any) error }) (*model.Emergency, error) {
+	e := &model.Emergency{}
+	var authorityID, alertID, message *string
+	var locationLongitude, locationLatitude *float64
+	var authorityName *string
+
+	err := scanner.Scan(
+		&e.ID, &e.RequesterID, &alertID, &e.EmergencyType, &e.Priority,
+		&e.NumberOfPeople, &locationLongitude, &locationLatitude,
+		&message, &e.Status,
+		&authorityID, &authorityName,
+		&e.AcceptedByUser, &e.AcceptedAt,
+		&e.AssignedByUser, &e.AssignedAt,
+		&e.DispatchedAt, &e.ResolvedAt, &e.ResolutionNotes,
+		&e.CreatedAt, &e.UpdatedAt, &e.ExpiresAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if locationLongitude != nil && locationLatitude != nil {
+		e.Location = &model.Location{Longitude: *locationLongitude, Latitude: *locationLatitude}
+	}
+	if alertID != nil {
+		e.AlertID = alertID
+	}
+	if message != nil {
+		e.Message = *message
+	}
+	if authorityID != nil {
+		e.AuthorityID = authorityID
+	}
+	if authorityName != nil {
+		e.AuthorityName = authorityName
+	}
+
+	return e, nil
+}
+
+// --- Team Assignments ---
+
+// LoadTeamAssignments loads team assignments for a slice of emergencies.
+func (r *EmergencyRepository) LoadTeamAssignments(ctx context.Context, emergencies []model.Emergency) error {
+	if len(emergencies) == 0 {
+		return nil
+	}
+
+	ids := make([]string, len(emergencies))
+	for i := range emergencies {
+		ids[i] = emergencies[i].ID
+	}
+
+	query := `
+		SELECT eta.id, eta.emergency_id, eta.team_id, t.name,
+		       eta.status, eta.assigned_by, eta.assigned_at,
+		       eta.accepted_by, eta.accepted_at,
+		       eta.rejected_at, eta.rejection_reason
+		FROM emergency_team_assignments eta
+		LEFT JOIN teams t ON t.id = eta.team_id
+		WHERE eta.emergency_id = ANY($1)
+		ORDER BY eta.assigned_at ASC
+	`
+	rows, err := r.db.Query(ctx, query, ids)
+	if err != nil {
+		return fmt.Errorf("failed to load team assignments: %w", err)
+	}
+	defer rows.Close()
+
+	assignmentMap := make(map[string][]model.TeamAssignment)
+	for rows.Next() {
+		var ta model.TeamAssignment
+		var teamName *string
+		if err := rows.Scan(
+			&ta.ID, &ta.EmergencyID, &ta.TeamID, &teamName,
+			&ta.Status, &ta.AssignedBy, &ta.AssignedAt,
+			&ta.AcceptedBy, &ta.AcceptedAt,
+			&ta.RejectedAt, &ta.RejectionReason,
+		); err != nil {
+			continue
+		}
+		if teamName != nil {
+			ta.TeamName = *teamName
+		}
+		assignmentMap[ta.EmergencyID] = append(assignmentMap[ta.EmergencyID], ta)
+	}
+
+	for i := range emergencies {
+		emergencies[i].TeamAssignments = assignmentMap[emergencies[i].ID]
+	}
+	return nil
+}
+
+// LoadTeamAssignmentsForOne loads team assignments for a single emergency.
+func (r *EmergencyRepository) LoadTeamAssignmentsForOne(ctx context.Context, e *model.Emergency) error {
+	if e == nil {
+		return nil
+	}
+	slice := []model.Emergency{*e}
+	if err := r.LoadTeamAssignments(ctx, slice); err != nil {
+		return err
+	}
+	e.TeamAssignments = slice[0].TeamAssignments
+	return nil
+}
+
+// CreateTeamAssignment inserts a new team assignment.
+func (r *EmergencyRepository) CreateTeamAssignment(ctx context.Context, emergencyID, teamID, assignerID string) error {
+	query := `
+		INSERT INTO emergency_team_assignments (emergency_id, team_id, assigned_by)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (emergency_id, team_id) DO NOTHING
+	`
+	_, err := r.db.Exec(ctx, query, emergencyID, teamID, assignerID)
+	if err != nil {
+		return fmt.Errorf("failed to create team assignment: %w", err)
+	}
+	return nil
+}
+
+// AcceptTeamAssignment marks a team assignment as accepted.
+func (r *EmergencyRepository) AcceptTeamAssignment(ctx context.Context, emergencyID, teamID, userID string) error {
+	query := `
+		UPDATE emergency_team_assignments
+		SET status = 'accepted', accepted_by = $3, accepted_at = NOW()
+		WHERE emergency_id = $1 AND team_id = $2 AND status = 'pending'
+	`
+	result, err := r.db.Exec(ctx, query, emergencyID, teamID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to accept team assignment: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("team assignment not found or not in pending state")
+	}
+	return nil
+}
+
+// RejectTeamAssignment marks a team assignment as rejected.
+func (r *EmergencyRepository) RejectTeamAssignment(ctx context.Context, emergencyID, teamID, userID, reason string) error {
+	query := `
+		UPDATE emergency_team_assignments
+		SET status = 'rejected', rejected_at = NOW(), rejection_reason = $3,
+		    accepted_by = NULL, accepted_at = NULL
+		WHERE emergency_id = $1 AND team_id = $2 AND status = 'pending'
+	`
+	result, err := r.db.Exec(ctx, query, emergencyID, teamID, reason)
+	if err != nil {
+		return fmt.Errorf("failed to reject team assignment: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("team assignment not found or not in pending state")
+	}
+	return nil
+}
 
 // --- Create ---
 
 func (r *EmergencyRepository) CreateEmergency(ctx context.Context, emergency *model.Emergency) (string, error) {
 	log := util.GetLogger()
 
-	// Resolve firebase_uid → user.id
 	var userID string
 	err := r.db.QueryRow(ctx, `SELECT id FROM users WHERE firebase_uid = $1`, emergency.RequesterID).Scan(&userID)
 	if err != nil {
@@ -76,10 +242,7 @@ func (r *EmergencyRepository) CreateEmergency(ctx context.Context, emergency *mo
 		return "", err
 	}
 
-	// Update RequesterID to the resolved UUID so Firebase RTDB sync
-	// stores the consistent server UUID (not the Firebase UID).
 	emergency.RequesterID = userID
-
 	return userID, nil
 }
 
@@ -105,7 +268,7 @@ func (r *EmergencyRepository) FindRecentByUser(ctx context.Context, firebaseUID 
 		FROM emergencies e
 		JOIN users u ON u.firebase_uid = $1
 		WHERE e.requester_id = u.id
-		AND e.status IN ('pending', 'accepted', 'assigned', 'on_scene')
+		AND e.status IN ('pending', 'accepted', 'assigned', 'dispatched')
 		ORDER BY e.created_at DESC
 		LIMIT 1
 	`
@@ -127,7 +290,6 @@ func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
-		LEFT JOIN teams t ON t.id = e.assigned_to_team
 		ORDER BY e.created_at DESC
 		LIMIT 200
 	`
@@ -147,7 +309,16 @@ func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency
 		}
 		emergencies = append(emergencies, *e)
 	}
-	return emergencies, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// Bulk load team assignments
+	if err := r.LoadTeamAssignments(ctx, emergencies); err != nil {
+		log.Error().Err(err).Msg("Failed to load team assignments")
+	}
+
+	return emergencies, nil
 }
 
 func (r *EmergencyRepository) FindByStatus(ctx context.Context, statuses []string) ([]model.Emergency, error) {
@@ -157,7 +328,6 @@ func (r *EmergencyRepository) FindByStatus(ctx context.Context, statuses []strin
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
-		LEFT JOIN teams t ON t.id = e.assigned_to_team
 		WHERE e.status = ANY($1)
 		ORDER BY e.created_at DESC
 		LIMIT 200
@@ -173,15 +343,19 @@ func (r *EmergencyRepository) FindByStatus(ctx context.Context, statuses []strin
 	for rows.Next() {
 		e, err := scanEmergencyWithNames(rows)
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to scan emergency row")
 			continue
 		}
 		emergencies = append(emergencies, *e)
 	}
+
+	if err := r.LoadTeamAssignments(ctx, emergencies); err != nil {
+		log.Error().Err(err).Msg("Failed to load team assignments")
+	}
+
 	return emergencies, rows.Err()
 }
 
-// FindByTeamID returns emergencies assigned to a specific team.
+// FindByTeamID returns emergencies with at least one assignment for this team.
 func (r *EmergencyRepository) FindByTeamID(ctx context.Context, teamID string) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -189,8 +363,9 @@ func (r *EmergencyRepository) FindByTeamID(ctx context.Context, teamID string) (
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
-		LEFT JOIN teams t ON t.id = e.assigned_to_team
-		WHERE e.assigned_to_team = $1
+		WHERE EXISTS (
+			SELECT 1 FROM emergency_team_assignments eta WHERE eta.emergency_id = e.id AND eta.team_id = $1
+		)
 		ORDER BY e.created_at DESC
 		LIMIT 100
 	`
@@ -205,11 +380,15 @@ func (r *EmergencyRepository) FindByTeamID(ctx context.Context, teamID string) (
 	for rows.Next() {
 		e, err := scanEmergencyWithNames(rows)
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to scan emergency row")
 			continue
 		}
 		emergencies = append(emergencies, *e)
 	}
+
+	if err := r.LoadTeamAssignments(ctx, emergencies); err != nil {
+		log.Error().Err(err).Msg("Failed to load team assignments")
+	}
+
 	return emergencies, rows.Err()
 }
 
@@ -218,26 +397,22 @@ func (r *EmergencyRepository) FindByUserTeams(ctx context.Context, teamIDs []str
 	log := util.GetLogger()
 
 	if len(teamIDs) == 0 {
-		log.Debug().Msg("[REPO DEBUG] No team IDs provided")
 		return []model.Emergency{}, nil
 	}
-
-	log.Debug().Strs("team_ids", teamIDs).Msg("[REPO DEBUG] FindByUserTeams called")
 
 	query := `
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
-		LEFT JOIN teams t ON t.id = e.assigned_to_team
-		WHERE e.assigned_to_team = ANY($1)
+		WHERE EXISTS (
+			SELECT 1 FROM emergency_team_assignments eta WHERE eta.emergency_id = e.id AND eta.team_id = ANY($1)
+		)
 		ORDER BY e.created_at DESC
 		LIMIT 100
 	`
-	log.Debug().Str("query", query).Msg("[REPO DEBUG] Executing query")
-
 	rows, err := r.db.Query(ctx, query, teamIDs)
 	if err != nil {
-		log.Error().Err(err).Msg("[REPO DEBUG] Failed to find emergencies by user teams")
+		log.Error().Err(err).Msg("Failed to find emergencies by user teams")
 		return nil, err
 	}
 	defer rows.Close()
@@ -246,13 +421,15 @@ func (r *EmergencyRepository) FindByUserTeams(ctx context.Context, teamIDs []str
 	for rows.Next() {
 		e, err := scanEmergencyWithNames(rows)
 		if err != nil {
-			log.Error().Err(err).Msg("[REPO DEBUG] Failed to scan emergency row")
 			continue
 		}
 		emergencies = append(emergencies, *e)
 	}
 
-	log.Debug().Int("count", len(emergencies)).Msg("[REPO DEBUG] FindByUserTeams completed")
+	if err := r.LoadTeamAssignments(ctx, emergencies); err != nil {
+		log.Error().Err(err).Msg("Failed to load team assignments")
+	}
+
 	return emergencies, rows.Err()
 }
 
@@ -260,7 +437,6 @@ func (r *EmergencyRepository) FindByUserTeams(ctx context.Context, teamIDs []str
 
 func (r *EmergencyRepository) UpdateStatus(ctx context.Context, id string, status model.EmergencyStatus) error {
 	log := util.GetLogger()
-
 	_, err := r.db.Exec(ctx,
 		`UPDATE emergencies SET status = $1, updated_at = NOW() WHERE id = $2`,
 		status, id,
@@ -271,14 +447,12 @@ func (r *EmergencyRepository) UpdateStatus(ctx context.Context, id string, statu
 	return err
 }
 
-// UpdateEmergencyStatus is an alias for backward compatibility.
 func (r *EmergencyRepository) UpdateEmergencyStatus(ctx context.Context, status model.EmergencyStatus, id string) error {
 	return r.UpdateStatus(ctx, id, status)
 }
 
 func (r *EmergencyRepository) UpdateEmergencyAlertID(ctx context.Context, emergencyID, alertID string) error {
 	log := util.GetLogger()
-
 	_, err := r.db.Exec(ctx,
 		`UPDATE emergencies SET alert_id = $1, updated_at = NOW() WHERE id = $2`,
 		alertID, emergencyID,
@@ -289,16 +463,15 @@ func (r *EmergencyRepository) UpdateEmergencyAlertID(ctx context.Context, emerge
 	return err
 }
 
-// AcceptEmergency transitions pending → accepted.
+// AcceptEmergency transitions pending -> accepted.
 func (r *EmergencyRepository) AcceptEmergency(ctx context.Context, emergencyID, userID string, teamID *string) error {
 	log := util.GetLogger()
-
 	query := `
 		UPDATE emergencies
-		SET status = 'accepted', accepted_by_user = $2, assigned_to_team = $3, accepted_at = NOW(), updated_at = NOW()
+		SET status = 'accepted', accepted_by_user = $2, accepted_at = NOW(), updated_at = NOW()
 		WHERE id = $1 AND status = 'pending'
 	`
-	result, err := r.db.Exec(ctx, query, emergencyID, userID, teamID)
+	result, err := r.db.Exec(ctx, query, emergencyID, userID)
 	if err != nil {
 		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to accept emergency")
 		return err
@@ -309,10 +482,9 @@ func (r *EmergencyRepository) AcceptEmergency(ctx context.Context, emergencyID, 
 	return nil
 }
 
-// AcceptEmergencyForAuthority transitions pending → accepted and assigns to authority.
+// AcceptEmergencyForAuthority transitions pending -> accepted and assigns to authority.
 func (r *EmergencyRepository) AcceptEmergencyForAuthority(ctx context.Context, emergencyID, userID, authorityID string) error {
 	log := util.GetLogger()
-
 	query := `
 		UPDATE emergencies
 		SET status = 'accepted',
@@ -333,10 +505,9 @@ func (r *EmergencyRepository) AcceptEmergencyForAuthority(ctx context.Context, e
 	return nil
 }
 
-// CancelAuthorityAcceptance transitions accepted → pending and clears authority assignment.
+// CancelAuthorityAcceptance transitions accepted -> pending.
 func (r *EmergencyRepository) CancelAuthorityAcceptance(ctx context.Context, emergencyID string) error {
 	log := util.GetLogger()
-
 	query := `
 		UPDATE emergencies
 		SET status = 'pending',
@@ -357,34 +528,32 @@ func (r *EmergencyRepository) CancelAuthorityAcceptance(ctx context.Context, eme
 	return nil
 }
 
-// AssignEmergency transitions accepted → assigned and assigns to a team.
-func (r *EmergencyRepository) AssignEmergency(ctx context.Context, emergencyID, teamID, assignerID string) error {
+// AssignEmergency transitions accepted -> assigned (first team) or stays assigned/dispatched (additional teams).
+func (r *EmergencyRepository) AssignEmergency(ctx context.Context, emergencyID, assignerID string) error {
 	log := util.GetLogger()
-
+	// Only transition to assigned if currently accepted; otherwise leave status alone
 	query := `
 		UPDATE emergencies
-		SET status = 'assigned',
-		    assigned_to_team = $2,
-		    assigned_by_user = $3,
-		    assigned_at = NOW(),
+		SET status = CASE WHEN status = 'accepted' THEN 'assigned' ELSE status END,
+		    assigned_by_user = COALESCE(assigned_by_user, $2),
+		    assigned_at = COALESCE(assigned_at, NOW()),
 		    updated_at = NOW()
-		WHERE id = $1 AND status = 'accepted'
+		WHERE id = $1 AND status IN ('accepted', 'assigned', 'dispatched')
 	`
-	result, err := r.db.Exec(ctx, query, emergencyID, teamID, assignerID)
+	result, err := r.db.Exec(ctx, query, emergencyID, assignerID)
 	if err != nil {
 		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to assign emergency")
 		return err
 	}
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("emergency not found or not in accepted state")
+		return fmt.Errorf("emergency not found or not in a valid state for assignment")
 	}
 	return nil
 }
 
-// UpdateEmergencyLifecycle updates status for on_scene transition.
+// UpdateEmergencyLifecycle updates status generically.
 func (r *EmergencyRepository) UpdateEmergencyLifecycle(ctx context.Context, emergencyID string, newStatus model.EmergencyStatus) error {
 	log := util.GetLogger()
-
 	_, err := r.db.Exec(ctx,
 		`UPDATE emergencies SET status = $1, updated_at = NOW() WHERE id = $2`,
 		newStatus, emergencyID,
@@ -395,10 +564,29 @@ func (r *EmergencyRepository) UpdateEmergencyLifecycle(ctx context.Context, emer
 	return err
 }
 
+// DispatchEmergency transitions assigned -> dispatched.
+func (r *EmergencyRepository) DispatchEmergency(ctx context.Context, emergencyID string) error {
+	log := util.GetLogger()
+	query := `
+		UPDATE emergencies
+		SET status = 'dispatched', dispatched_at = NOW(), updated_at = NOW()
+		WHERE id = $1 AND status = 'assigned'
+	`
+	result, err := r.db.Exec(ctx, query, emergencyID)
+	if err != nil {
+		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to dispatch emergency")
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		// Already dispatched is fine (another team may have already triggered it)
+		return nil
+	}
+	return nil
+}
+
 // ResolveEmergency transitions to resolved with notes.
 func (r *EmergencyRepository) ResolveEmergency(ctx context.Context, emergencyID, notes string) error {
 	log := util.GetLogger()
-
 	query := `
 		UPDATE emergencies
 		SET status = 'resolved', resolved_at = NOW(), resolution_notes = $2, updated_at = NOW()
@@ -418,7 +606,6 @@ func (r *EmergencyRepository) ResolveEmergency(ctx context.Context, emergencyID,
 // Delete permanently removes an emergency and its events (CASCADE).
 func (r *EmergencyRepository) Delete(ctx context.Context, id string) error {
 	log := util.GetLogger()
-
 	_, err := r.db.Exec(ctx, `DELETE FROM emergencies WHERE id = $1`, id)
 	if err != nil {
 		log.Error().Err(err).Str("id", id).Msg("Failed to delete emergency")
@@ -426,56 +613,10 @@ func (r *EmergencyRepository) Delete(ctx context.Context, id string) error {
 	return err
 }
 
-// AcceptByTeam allows a team member to accept an assigned emergency.
-func (r *EmergencyRepository) AcceptByTeam(ctx context.Context, emergencyID, userID string) error {
-	log := util.GetLogger()
-
-	query := `
-		UPDATE emergencies
-		SET status = 'dispatched', dispatched_at = NOW(),
-		    team_accepted_by = $2, team_accepted_at = NOW(),
-		    team_rejected_at = NULL, team_rejection_reason = NULL,
-		    updated_at = NOW()
-		WHERE id = $1 AND status = 'assigned' AND assigned_to_team IS NOT NULL
-	`
-	result, err := r.db.Exec(ctx, query, emergencyID, userID)
-	if err != nil {
-		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to accept emergency by team")
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("emergency not found, not in assigned state, or not assigned to a team")
-	}
-	return nil
-}
-
-// RejectByTeam allows a team member to reject an assigned emergency.
-func (r *EmergencyRepository) RejectByTeam(ctx context.Context, emergencyID, userID, reason string) error {
-	log := util.GetLogger()
-
-	query := `
-		UPDATE emergencies
-		SET team_rejected_at = NOW(), team_rejection_reason = $2,
-		    team_accepted_by = NULL, team_accepted_at = NULL,
-		    updated_at = NOW()
-		WHERE id = $1 AND status = 'assigned' AND assigned_to_team IS NOT NULL
-	`
-	result, err := r.db.Exec(ctx, query, emergencyID, reason)
-	if err != nil {
-		log.Error().Err(err).Str("id", emergencyID).Msg("Failed to reject emergency by team")
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("emergency not found, not in assigned state, or not assigned to a team")
-	}
-	return nil
-}
-
 // --- Expiry ---
 
 func (r *EmergencyRepository) FindExpiredPendingEmergencies(ctx context.Context, minutes int) ([]*model.Emergency, error) {
 	log := util.GetLogger()
-
 	query := `
 		SELECT ` + emergencySelectCols + `
 		FROM emergencies e
@@ -494,7 +635,6 @@ func (r *EmergencyRepository) FindExpiredPendingEmergencies(ctx context.Context,
 	for rows.Next() {
 		e, err := scanEmergency(rows)
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to scan emergency row")
 			continue
 		}
 		emergencies = append(emergencies, e)
@@ -506,7 +646,6 @@ func (r *EmergencyRepository) FindExpiredPendingEmergencies(ctx context.Context,
 
 func (r *EmergencyRepository) CreateEvent(ctx context.Context, event *model.EmergencyEvent) error {
 	log := util.GetLogger()
-
 	query := `
 		INSERT INTO emergency_events (emergency_id, actor_id, event_type, old_status, new_status, metadata)
 		VALUES ($1, $2, $3, $4, $5, $6)
@@ -525,7 +664,6 @@ func (r *EmergencyRepository) CreateEvent(ctx context.Context, event *model.Emer
 
 func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emergencyID string) ([]model.EmergencyEvent, error) {
 	log := util.GetLogger()
-
 	query := `
 		SELECT id, emergency_id, actor_id, event_type, old_status, new_status, metadata, created_at
 		FROM emergency_events
@@ -547,10 +685,8 @@ func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emerg
 			&ev.ID, &ev.EmergencyID, &ev.ActorID, &ev.EventType,
 			&ev.OldStatus, &ev.NewStatus, &metadata, &ev.CreatedAt,
 		); err != nil {
-			log.Error().Err(err).Msg("Failed to scan event row")
 			continue
 		}
-
 		if len(metadata) > 0 {
 			var parsed map[string]any
 			if err := json.Unmarshal(metadata, &parsed); err == nil {
@@ -565,24 +701,23 @@ func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emerg
 // --- Dashboard ---
 
 type EmergencyStats struct {
-	Pending  int       `json:"pending"`
-	Accepted int       `json:"accepted"`
-	Assigned int       `json:"assigned"`
-	OnScene  int       `json:"on_scene"`
-	Resolved int       `json:"resolved_today"`
-	Expired  int       `json:"expired_today"`
-	AsOf     time.Time `json:"as_of"`
+	Pending    int       `json:"pending"`
+	Accepted   int       `json:"accepted"`
+	Assigned   int       `json:"assigned"`
+	Dispatched int       `json:"dispatched"`
+	Resolved   int       `json:"resolved_today"`
+	Expired    int       `json:"expired_today"`
+	AsOf       time.Time `json:"as_of"`
 }
 
 func (r *EmergencyRepository) GetDashboardStats(ctx context.Context) (*EmergencyStats, error) {
 	log := util.GetLogger()
-
 	query := `
 		SELECT
 			COUNT(*) FILTER (WHERE status = 'pending') AS pending,
 			COUNT(*) FILTER (WHERE status = 'accepted') AS accepted,
 			COUNT(*) FILTER (WHERE status = 'assigned') AS assigned,
-			COUNT(*) FILTER (WHERE status = 'on_scene') AS on_scene,
+			COUNT(*) FILTER (WHERE status = 'dispatched') AS dispatched,
 			COUNT(*) FILTER (WHERE status = 'resolved' AND resolved_at >= CURRENT_DATE) AS resolved_today,
 			COUNT(*) FILTER (WHERE status = 'expired' AND updated_at >= CURRENT_DATE) AS expired_today
 		FROM emergencies
@@ -590,7 +725,7 @@ func (r *EmergencyRepository) GetDashboardStats(ctx context.Context) (*Emergency
 	stats := &EmergencyStats{AsOf: time.Now()}
 	err := r.db.QueryRow(ctx, query).Scan(
 		&stats.Pending, &stats.Accepted, &stats.Assigned,
-		&stats.OnScene, &stats.Resolved, &stats.Expired,
+		&stats.Dispatched, &stats.Resolved, &stats.Expired,
 	)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to get dashboard stats")
@@ -599,30 +734,15 @@ func (r *EmergencyRepository) GetDashboardStats(ctx context.Context) (*Emergency
 	return stats, nil
 }
 
-// emergencyWithNamesSelectCols includes emergency data plus authority and team names
-const emergencyWithNamesSelectCols = `
-	e.id, e.requester_id, e.alert_id, e.type, e.priority,
-	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
-	e.message, e.status,
-	e.authority_id,
-	a.name AS authority_name,
-	e.accepted_by_user, e.assigned_to_team, e.accepted_at,
-	t.name AS assigned_to_team_name,
-	e.assigned_by_user, e.assigned_at,
-	e.team_accepted_by, e.team_accepted_at, e.team_rejected_at, e.team_rejection_reason,
-	e.dispatched_at, e.resolved_at, e.resolution_notes,
-	e.created_at, e.updated_at, e.expires_at
-`
+// --- Helpers ---
 
-// FindByIDWithNames returns an emergency by ID with authority and team names.
+// FindByIDWithNames returns an emergency by ID with authority name populated.
 func (r *EmergencyRepository) FindByIDWithNames(ctx context.Context, id string) (*model.Emergency, error) {
 	log := util.GetLogger()
-
 	query := `
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
-		LEFT JOIN teams t ON t.id = e.assigned_to_team
 		WHERE e.id = $1
 	`
 	e, err := scanEmergencyWithNames(r.db.QueryRow(ctx, query, id))
@@ -630,53 +750,20 @@ func (r *EmergencyRepository) FindByIDWithNames(ctx context.Context, id string) 
 		log.Error().Err(err).Str("id", id).Msg("Failed to find emergency with names")
 		return nil, err
 	}
+
+	if err := r.LoadTeamAssignmentsForOne(ctx, e); err != nil {
+		log.Error().Err(err).Msg("Failed to load team assignments")
+	}
+
 	return e, nil
 }
 
-// scanEmergencyWithNames scans a row into an Emergency including authority and team names.
-func scanEmergencyWithNames(scanner interface{ Scan(dest ...any) error }) (*model.Emergency, error) {
-	e := &model.Emergency{}
-	var authorityID, alertID, message *string
-	var locationLongitude, locationLatitude *float64
-	var authorityName, teamName *string
-
-	err := scanner.Scan(
-		&e.ID, &e.RequesterID, &alertID, &e.EmergencyType, &e.Priority,
-		&e.NumberOfPeople, &locationLongitude, &locationLatitude,
-		&message, &e.Status,
-		&authorityID, &authorityName,
-		&e.AcceptedByUser, &e.AssignedToTeam, &e.AcceptedAt,
-		&teamName,
-		&e.AssignedByUser, &e.AssignedAt,
-		&e.TeamAcceptedBy, &e.TeamAcceptedAt, &e.TeamRejectedAt, &e.TeamRejectionReason,
-		&e.DispatchedAt, &e.ResolvedAt, &e.ResolutionNotes,
-		&e.CreatedAt, &e.UpdatedAt, &e.ExpiresAt,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	if locationLongitude != nil && locationLatitude != nil {
-		e.Location = &model.Location{
-			Longitude: *locationLongitude,
-			Latitude:  *locationLatitude,
-		}
-	}
-	if alertID != nil {
-		e.AlertID = alertID
-	}
-	if message != nil {
-		e.Message = *message
-	}
-	if authorityID != nil {
-		e.AuthorityID = authorityID
-	}
-	if authorityName != nil {
-		e.AuthorityName = authorityName
-	}
-	if teamName != nil {
-		e.AssignedToTeamName = teamName
-	}
-
-	return e, nil
+// IsTeamAssignedToEmergency checks if a team has an assignment for the emergency.
+func (r *EmergencyRepository) IsTeamAssignedToEmergency(ctx context.Context, emergencyID, teamID string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM emergency_team_assignments WHERE emergency_id = $1 AND team_id = $2)`,
+		emergencyID, teamID,
+	).Scan(&exists)
+	return exists, err
 }

@@ -139,12 +139,7 @@ func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Req
 			Int("index", i).
 			Str("emergency_id", e.ID).
 			Str("status", string(e.Status)).
-			Str("assigned_to_team", func() string {
-				if e.AssignedToTeam != nil {
-					return *e.AssignedToTeam
-				}
-				return "null"
-			}()).
+			Int("team_assignments", len(e.TeamAssignments)).
 			Msg("[API DEBUG] Emergency details")
 	}
 
@@ -305,7 +300,7 @@ func (h *EmergencyHandler) AssignEmergency(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Emergency assigned to team", nil)
 }
 
-// UpdateEmergencyStatus updates lifecycle status (on_scene).
+// UpdateEmergencyStatus updates lifecycle status.
 // Requires authority+ role.
 func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
@@ -321,14 +316,12 @@ func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// Get emergency to check permissions
 	emergency, err := h.emergencyService.FindByID(r.Context(), emergencyID)
 	if err != nil {
 		respondNotFound(w, "Emergency not found")
 		return
 	}
 
-	// Check if user can act on this emergency (team lead check)
 	if !h.emergencyService.CanUserActOnEmergency(r.Context(), user, emergency) {
 		respondError(w, http.StatusForbidden, "Only team leads can update emergency status")
 		return
@@ -343,11 +336,6 @@ func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.
 	}
 
 	newStatus := model.EmergencyStatus(req.Status)
-	if newStatus != model.EmergencyStatusOnScene {
-		respondBadRequest(w, "status must be 'on_scene'")
-		return
-	}
-
 	if err := h.emergencyService.UpdateStatus(r.Context(), emergencyID, user.ID, newStatus); err != nil {
 		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to update status")
 		respondBadRequest(w, err.Error())
@@ -398,7 +386,7 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Emergency resolved", nil)
 }
 
-// AcceptByTeam allows a team lead to accept an assigned emergency.
+// AcceptByTeam allows a team lead to accept their team's assignment.
 func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -413,7 +401,15 @@ func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if err := h.emergencyService.AcceptByTeam(r.Context(), emergencyID, user.ID); err != nil {
+	var req struct {
+		TeamID string `json:"team_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.TeamID == "" {
+		respondBadRequest(w, "team_id is required")
+		return
+	}
+
+	if err := h.emergencyService.AcceptByTeam(r.Context(), emergencyID, req.TeamID, user.ID); err != nil {
 		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to accept by team")
 		respondBadRequest(w, err.Error())
 		return
@@ -422,7 +418,7 @@ func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Emergency accepted by team", nil)
 }
 
-// RejectByTeam allows a team lead to reject an assigned emergency.
+// RejectByTeam allows a team lead to reject their team's assignment.
 func (h *EmergencyHandler) RejectByTeam(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -438,14 +434,15 @@ func (h *EmergencyHandler) RejectByTeam(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var req struct {
+		TeamID string `json:"team_id"`
 		Reason string `json:"reason"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Reason == "" {
-		respondBadRequest(w, "reason is required")
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Reason == "" || req.TeamID == "" {
+		respondBadRequest(w, "team_id and reason are required")
 		return
 	}
 
-	if err := h.emergencyService.RejectByTeam(r.Context(), emergencyID, user.ID, req.Reason); err != nil {
+	if err := h.emergencyService.RejectByTeam(r.Context(), emergencyID, req.TeamID, user.ID, req.Reason); err != nil {
 		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to reject by team")
 		respondBadRequest(w, err.Error())
 		return

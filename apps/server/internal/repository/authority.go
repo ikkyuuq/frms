@@ -222,8 +222,8 @@ func (r *AuthorityRepository) FindEmergenciesByAuthority(ctx context.Context, au
 		SELECT e.id, e.requester_id, e.alert_id, e.type, e.priority,
 			e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
 			e.message, e.status,
-			e.accepted_by_user, e.assigned_to_team, e.accepted_at,
-			e.team_accepted_by, e.assigned_by_user, e.assigned_at,
+			e.accepted_by_user, e.accepted_at,
+			e.assigned_by_user, e.assigned_at,
 			e.dispatched_at, e.resolved_at, e.resolution_notes,
 			e.created_at, e.updated_at, e.expires_at
 		FROM emergencies e
@@ -246,8 +246,8 @@ func (r *AuthorityRepository) FindEmergenciesByAuthority(ctx context.Context, au
 			&e.ID, &e.RequesterID, &e.AlertID, &e.EmergencyType, &e.Priority,
 			&e.NumberOfPeople, &e.Location.Longitude, &e.Location.Latitude,
 			&e.Message, &e.Status,
-			&e.AcceptedByUser, &e.AssignedToTeam, &e.AcceptedAt,
-			&e.TeamAcceptedBy, &e.AssignedByUser, &e.AssignedAt,
+			&e.AcceptedByUser, &e.AcceptedAt,
+			&e.AssignedByUser, &e.AssignedAt,
 			&e.DispatchedAt, &e.ResolvedAt, &e.ResolutionNotes,
 			&e.CreatedAt, &e.UpdatedAt, &e.ExpiresAt,
 		); err != nil {

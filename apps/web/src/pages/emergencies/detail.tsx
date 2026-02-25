@@ -51,16 +51,16 @@ import { cn } from "@/lib/utils";
 /**
  * Emergency Detail Page
  *
- * Server workflow (from tests):
- *   pending → accepted → assigned → dispatched → on_scene → resolved
+ * Server workflow (migration 004 - multi-team):
+ *   pending → accepted → assigned → dispatched → resolved
  *
  * Role actions:
  *   - admin_authority / super_admin:
- *       Accept (pending→accepted), Assign team (accepted→assigned),
+ *       Accept (pending→accepted), Assign team(s) (accepted→assigned),
  *       Cancel acceptance (accepted→pending)
  *   - member_authority (team lead):
- *       Accept assignment (assigned→dispatched), Reject assignment (assigned, clears team),
- *       On Scene (dispatched→on_scene), Resolve (on_scene→resolved)
+ *       Accept assignment (assigned→dispatched), Reject assignment,
+ *       Resolve (dispatched→resolved)
  */
 export default function EmergencyDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -112,15 +112,16 @@ export default function EmergencyDetailPage() {
     !!em?.authority_id &&
     (isSuperAdmin || (!!myAuthority && em.authority_id === myAuthority.id));
 
-  // Check if the current user is a team lead for the assigned team
+  // Check if the current user is a team lead (member_authority only).
+  // admin_authority can only accept emergencies and assign teams, not act as team lead.
+  const isMemberAuthority =
+    user?.role === "member_authority";
   const isTeamLead = useMemo(() => {
-    if (!em?.assigned_to_team || !isAuthority) return false;
-    // Admin authority users also act as team leads for their authority's teams
-    if (isAdmin && isMyAuthority) return true;
-    // For member_authority, check if they're in the assigned team
-    // The server checks this on the backend, so we allow the action and let the server validate
-    return isAuthority;
-  }, [em, isAuthority, isAdmin, isMyAuthority]);
+    const hasAssignments = (em?.team_assignments?.length ?? 0) > 0;
+    if (!hasAssignments || !isMemberAuthority) return false;
+    // The server validates actual team membership on the backend
+    return true;
+  }, [em, isMemberAuthority]);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["emergency", id] });
@@ -176,11 +177,6 @@ export default function EmergencyDetailPage() {
     },
   });
 
-  const updateOnScene = useMutation({
-    mutationFn: () => emergencyService.updateStatus(id!, "on_scene"),
-    onSuccess: invalidate,
-  });
-
   const resolve = useMutation({
     mutationFn: () => emergencyService.resolve(id!, resolveNotes || undefined),
     onSuccess: invalidate,
@@ -191,9 +187,8 @@ export default function EmergencyDetailPage() {
   const WORKFLOW_STEPS = [
     { label: "Reported", description: "Emergency reported" },
     { label: "Accepted", description: "Authority assigned" },
-    { label: "Assigned", description: "Team assigned" },
+    { label: "Assigned", description: "Team(s) assigned" },
     { label: "Dispatched", description: "Team accepted" },
-    { label: "On Scene", description: "Team arrived" },
     { label: "Resolved", description: "Complete" },
   ];
 
@@ -204,8 +199,7 @@ export default function EmergencyDetailPage() {
       accepted: 1,
       assigned: 2,
       dispatched: 3,
-      on_scene: 4,
-      resolved: 5,
+      resolved: 4,
     };
     return map[em.status] ?? 0;
   };
@@ -232,7 +226,6 @@ export default function EmergencyDetailPage() {
         "accepted",
         "assigned",
         "dispatched",
-        "on_scene",
         "resolved",
       ];
       return order.indexOf(s);
@@ -266,7 +259,8 @@ export default function EmergencyDetailPage() {
 
     // 3. Assigned
     if (currentIdx >= 2) {
-      const teamLabel = em.assigned_to_team_name || "Response team assigned";
+      const teamNames = (em.team_assignments ?? []).map((ta) => ta.team_name || "Team").join(", ");
+      const teamLabel = teamNames || "Response team assigned";
       items.push({
         id: "assigned",
         title: "Team Assigned",
@@ -277,48 +271,44 @@ export default function EmergencyDetailPage() {
       });
     }
 
-    // 3b. Team rejection event (if present)
-    if (em.team_rejected_at) {
-      items.push({
-        id: "rejected",
-        title: "Team Rejected Assignment",
-        description: em.team_rejection_reason || "Rejected by team lead",
-        timestamp: formatRelativeTime(em.team_rejected_at),
-        icon: <X className="h-4 w-4" />,
-        status: "error",
-      });
+    // 3b. Team assignment statuses (rejected teams)
+    for (const ta of em.team_assignments ?? []) {
+      if (ta.status === "rejected" && ta.rejected_at) {
+        items.push({
+          id: `rejected-${ta.team_id}`,
+          title: `${ta.team_name || "Team"} Rejected`,
+          description: ta.rejection_reason || "Rejected by team lead",
+          timestamp: formatRelativeTime(ta.rejected_at),
+          icon: <X className="h-4 w-4" />,
+          status: "error",
+        });
+      }
     }
 
-    // 4. Dispatched (team accepted)
+    // 4. Dispatched (first team accepted)
     if (currentIdx >= 3) {
+      const acceptedTeams = (em.team_assignments ?? []).filter(
+        (ta) => ta.status === "accepted",
+      );
+      const firstAccepted = acceptedTeams[0];
       items.push({
         id: "dispatched",
         title: "Team Dispatched",
-        description: "Team lead accepted and is en route",
+        description: acceptedTeams.length > 0
+          ? `${acceptedTeams.map((t) => t.team_name || "Team").join(", ")} accepted`
+          : "Team accepted and dispatched",
         timestamp: em.dispatched_at
           ? formatRelativeTime(em.dispatched_at)
-          : em.team_accepted_at
-            ? formatRelativeTime(em.team_accepted_at)
+          : firstAccepted?.accepted_at
+            ? formatRelativeTime(firstAccepted.accepted_at)
             : "",
         icon: <Navigation className="h-4 w-4" />,
         status: currentIdx === 3 ? "current" : "completed",
       });
     }
 
-    // 5. On scene
+    // 5. Resolved
     if (currentIdx >= 4) {
-      items.push({
-        id: "on_scene",
-        title: "Team On Scene",
-        description: "Response team arrived at location",
-        timestamp: "",
-        icon: <MapPin className="h-4 w-4" />,
-        status: currentIdx === 4 ? "current" : "completed",
-      });
-    }
-
-    // 6. Resolved
-    if (currentIdx >= 5) {
       items.push({
         id: "resolved",
         title: "Emergency Resolved",
@@ -424,7 +414,6 @@ export default function EmergencyDetailPage() {
   const isAccepted = em.status === "accepted";
   const isAssigned = em.status === "assigned";
   const isDispatched = em.status === "dispatched";
-  const isOnScene = em.status === "on_scene";
   const currentStep = getCurrentStep();
 
   return (
@@ -635,13 +624,51 @@ export default function EmergencyDetailPage() {
                 </div>
               )}
 
-              {em.assigned_to_team && (
-                <div className="border-t pt-3">
-                  <PanelStat
-                    label="Response Team"
-                    value={em.assigned_to_team_name || "Team Assigned"}
-                    icon={<Shield className="h-4 w-4 text-info-600" />}
-                  />
+              {em.team_assignments && em.team_assignments.length > 0 && (
+                <div className="border-t pt-3 space-y-2">
+                  <p className="text-xs font-medium text-gray-500 dark:text-zinc-400 flex items-center gap-1.5">
+                    <Shield className="h-3.5 w-3.5 text-info-600" />
+                    Assigned Teams
+                  </p>
+                  {em.team_assignments.map((ta) => (
+                    <div
+                      key={ta.team_id}
+                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="font-medium text-gray-900 dark:text-zinc-100 truncate">
+                        {ta.team_name || "Team"}
+                      </span>
+                      <Badge
+                        variant={
+                          ta.status === "accepted"
+                            ? "success"
+                            : ta.status === "rejected"
+                              ? "alert"
+                              : "default"
+                        }
+                        className="text-[10px] shrink-0"
+                      >
+                        {ta.status === "accepted"
+                          ? "Accepted"
+                          : ta.status === "rejected"
+                            ? "Rejected"
+                            : "Pending"}
+                      </Badge>
+                    </div>
+                  ))}
+                  {em.team_assignments.some(
+                    (ta) => ta.status === "rejected" && ta.rejection_reason,
+                  ) && (
+                    <div className="rounded-md bg-alert-50 dark:bg-alert-900/10 p-2 text-xs text-alert-700 dark:text-alert-400">
+                      {em.team_assignments
+                        .filter((ta) => ta.status === "rejected" && ta.rejection_reason)
+                        .map((ta) => (
+                          <p key={ta.team_id}>
+                            <strong>{ta.team_name}:</strong> {ta.rejection_reason}
+                          </p>
+                        ))}
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -735,12 +762,17 @@ export default function EmergencyDetailPage() {
                 )}
 
                 {/* ---------------------------------------------------- */}
-                {/* ADMIN: Assign team to accepted emergency              */}
+                {/* ADMIN: Assign team(s) — available on accepted,        */}
+                {/* assigned, and dispatched states                       */}
                 {/* ---------------------------------------------------- */}
-                {isAdmin && isAccepted && isMyAuthority && (
+                {isAdmin &&
+                  (isAccepted || isAssigned || isDispatched) &&
+                  isMyAuthority && (
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-gray-900 dark:text-zinc-100">
-                      Assign Response Team
+                      {isAccepted
+                        ? "Assign Response Team"
+                        : "Assign Additional Team"}
                     </p>
                     <Select
                       value={selectedTeamId}
@@ -748,11 +780,18 @@ export default function EmergencyDetailPage() {
                       className="h-9 text-sm"
                     >
                       <option value="">Select a team...</option>
-                      {adminTeams?.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({t.member_count} members)
-                        </option>
-                      ))}
+                      {adminTeams
+                        ?.filter(
+                          (t) =>
+                            !em.team_assignments?.some(
+                              (ta) => ta.team_id === t.id,
+                            ),
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.member_count} members)
+                          </option>
+                        ))}
                     </Select>
                     <div className="flex gap-2">
                       <Button
@@ -768,26 +807,28 @@ export default function EmergencyDetailPage() {
                         )}
                         Assign
                       </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Cancel acceptance? Emergency will return to pending.",
+                      {isAccepted && (
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Cancel acceptance? Emergency will return to pending.",
+                              )
                             )
-                          )
-                            cancelAcceptance.mutate();
-                        }}
-                        disabled={cancelAcceptance.isPending}
-                        size="sm"
-                        className="border-alert-300 text-alert-600"
-                      >
-                        {cancelAcceptance.isPending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <X className="h-4 w-4" />
-                        )}
-                      </Button>
+                              cancelAcceptance.mutate();
+                          }}
+                          disabled={cancelAcceptance.isPending}
+                          size="sm"
+                          className="border-alert-300 text-alert-600"
+                        >
+                          {cancelAcceptance.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <X className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <label className="text-xs font-medium text-gray-500 dark:text-zinc-400">
@@ -819,10 +860,15 @@ export default function EmergencyDetailPage() {
                     </p>
                     <p className="text-xs text-gray-500 dark:text-zinc-400">
                       Your team has been assigned to this emergency.
-                      {em.assigned_to_team_name && (
+                      {(em.team_assignments?.length ?? 0) > 0 && (
                         <>
                           {" "}
-                          Team: <strong>{em.assigned_to_team_name}</strong>
+                          Team:{" "}
+                          <strong>
+                            {em.team_assignments!
+                              .map((ta) => ta.team_name || "Team")
+                              .join(", ")}
+                          </strong>
                         </>
                       )}
                     </p>
@@ -905,41 +951,9 @@ export default function EmergencyDetailPage() {
                 )}
 
                 {/* ---------------------------------------------------- */}
-                {/* TEAM LEAD: On Scene (dispatched → on_scene)           */}
+                {/* TEAM LEAD: Resolve (dispatched → resolved)            */}
                 {/* ---------------------------------------------------- */}
                 {isDispatched && isTeamLead && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium text-gray-900 dark:text-zinc-100">
-                      Update Status
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-zinc-400">
-                      Mark when your team arrives at the emergency location.
-                    </p>
-                    <Button
-                      onClick={() => updateOnScene.mutate()}
-                      disabled={updateOnScene.isPending}
-                      className="w-full"
-                      size="sm"
-                    >
-                      {updateOnScene.isPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin mr-1" />
-                      ) : (
-                        <MapPin className="h-4 w-4 mr-1" />
-                      )}
-                      Arrived On Scene
-                    </Button>
-                    {updateOnScene.isError && (
-                      <p className="text-xs text-alert-600">
-                        {(updateOnScene.error as Error).message}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* ---------------------------------------------------- */}
-                {/* TEAM LEAD: Resolve (on_scene → resolved)              */}
-                {/* ---------------------------------------------------- */}
-                {isOnScene && isTeamLead && (
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-gray-900 dark:text-zinc-100">
                       Resolve Emergency
@@ -1008,8 +1022,7 @@ export default function EmergencyDetailPage() {
                     {isPending && "Awaiting authority response"}
                     {isAccepted && "Ready for team assignment"}
                     {isAssigned && "Awaiting team lead acceptance"}
-                    {isDispatched && "Team en route to location"}
-                    {isOnScene && "Team at location"}
+                    {isDispatched && "Team dispatched - active response"}
                     {em.status === "resolved" && "Emergency resolved"}
                     {em.status === "expired" && "Emergency expired"}
                     {em.status === "cancelled" && "Emergency cancelled"}

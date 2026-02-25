@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../features/auth/auth.dart';
-import '../../features/user_settings/user_settings.dart';
+import 'package:fms/core/theme/app_theme.dart';
+import 'package:fms/features/auth/auth.dart';
+import 'package:fms/features/user_settings/user_settings.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -20,7 +20,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _displayNameFocusNode = FocusNode();
   final _emailFocusNode = FocusNode();
   Timer? _displayNameDebounce;
-  Timer? _emailDebounce;
   bool _isEditingDisplayName = false;
   bool _isEditingEmail = false;
 
@@ -33,8 +32,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     _displayNameController.dispose();
+    _emailController.dispose();
     _displayNameFocusNode.removeListener(_onDisplayNameFocusChange);
     _displayNameFocusNode.dispose();
+    _emailFocusNode.dispose();
     _displayNameDebounce?.cancel();
     super.dispose();
   }
@@ -56,7 +57,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _saveEmail() {
     final newEmail = _emailController.text.trim();
     if (newEmail.isNotEmpty) {
-      // Email is managed via Firebase Auth, not user settings API
       ref.read(authRepositoryProvider).updateEmail(newEmail);
     }
   }
@@ -70,15 +70,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
-
     final authState = ref.watch(authProvider);
     final user = authState is Authenticated ? authState.user : null;
     final settingsAsync = ref.watch(userSettingsProvider);
 
-    // Initialize display name controller when settings load
     ref.listen(userSettingsProvider, (previous, next) {
       if (next.hasValue && !_isEditingDisplayName) {
         final displayName = next.value!.displayName.isNotEmpty
@@ -91,259 +86,147 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     });
 
     return Scaffold(
+      backgroundColor: context.surfaceColor,
       body: SafeArea(
         child: settingsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.error_outline, size: 48, color: colorScheme.error),
-                const SizedBox(height: 16),
-                Text(
-                  'Failed to load settings',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () =>
-                      ref.read(userSettingsProvider.notifier).refresh(),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+          loading: () =>
+              const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          error: (error, _) => _ErrorState(
+            onRetry: () => ref.read(userSettingsProvider.notifier).refresh(),
           ),
-          data: (settings) => CustomScrollView(
-            slivers: [
-              // App Bar
-              SliverAppBar(
-                expandedHeight: 200,
-                pinned: true,
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          colorScheme.primary,
-                          colorScheme.primary.withValues(alpha: 0.7),
-                        ],
-                      ),
-                    ),
-                    child: SafeArea(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 20),
-                          // Avatar
-                          _buildAvatar(user, colorScheme, isDark),
-                          const SizedBox(height: 12),
-                          // Verification badge
-                          if (user != null)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  user.emailVerified
-                                      ? Icons.verified_rounded
-                                      : Icons.warning_rounded,
-                                  size: 16,
-                                  color: user.emailVerified
-                                      ? Colors.greenAccent
-                                      : Colors.orangeAccent,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  user.emailVerified
-                                      ? 'Verified'
-                                      : 'Unverified',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: user.emailVerified
-                                        ? Colors.greenAccent
-                                        : Colors.orangeAccent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
+          data: (settings) => ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+            children: [
+              // Header
+              const _ProfileHeader(),
+              const SizedBox(height: 24),
+
+              // Avatar Card
+              _AvatarCard(user: user),
+              const SizedBox(height: 24),
+
+              // Profile Section
+              _SectionLabel(title: 'Profile'),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                children: [
+                  _EditableField(
+                    icon: Icons.person_outline,
+                    label: 'Display Name',
+                    controller: _displayNameController,
+                    focusNode: _displayNameFocusNode,
+                    hintText: 'Enter your name',
+                    onTap: () => setState(() => _isEditingDisplayName = true),
+                    onChanged: _onDisplayNameChanged,
+                    onSubmitted: (_) => _saveDisplayName(),
                   ),
-                ),
+                  const _TileDivider(),
+                  _EditableField(
+                    icon: Icons.email_outlined,
+                    label: 'Email',
+                    controller: _emailController,
+                    focusNode: _emailFocusNode,
+                    hintText: 'Enter your email',
+                    onTap: () => setState(() => _isEditingEmail = true),
+                    onChanged: (_) {},
+                    onSubmitted: (_) => _saveEmail(),
+                  ),
+                  const _TileDivider(),
+                  _InfoTile(
+                    icon: Icons.phone_outlined,
+                    label: 'Phone',
+                    value: user?.phoneNumber ?? 'Not set',
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Add phone number coming soon'),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
 
-              // Settings Content
-              SliverPadding(
-                padding: const EdgeInsets.all(16),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    // Profile Section
-                    _buildSectionHeader(theme, 'Profile'),
-                    const SizedBox(height: 8),
-                    _buildSettingsCard(
-                      context,
-                      isDark,
-                      colorScheme,
-                      children: [
-                        // Display Name
-                        _buildDisplayNameField(
-                          theme,
-                          colorScheme,
-                          isDark,
-                          settings,
-                          user,
-                        ),
-                        _buildDivider(colorScheme),
-                        // Email
-                        _buildEmailField(
-                          theme,
-                          colorScheme,
-                          isDark,
-                          settings,
-                          user,
-                        ),
-                        _buildDivider(colorScheme),
-                        // Phone
-                        _buildInfoTile(
-                          theme,
-                          colorScheme,
-                          icon: Icons.phone_outlined,
-                          label: 'Phone',
-                          value: user?.phoneNumber ?? 'Not set',
-                          onTap: () {
-                            // TODO: Add phone number
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Add phone number coming soon'),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 24),
 
-                    const SizedBox(height: 24),
+              // Notifications Section
+              _SectionLabel(title: 'Notifications'),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                children: [
+                  _ToggleTile(
+                    icon: Icons.notifications_outlined,
+                    label: 'Push Notifications',
+                    subtitle: 'Receive alerts on your device',
+                    value: settings.notifications.pushEnabled,
+                    onChanged: (v) => ref
+                        .read(userSettingsProvider.notifier)
+                        .togglePushNotification(v),
+                  ),
+                  const _TileDivider(),
+                  _ToggleTile(
+                    icon: Icons.email_outlined,
+                    label: 'Email Notifications',
+                    subtitle: 'Receive updates via email',
+                    value: settings.notifications.emailEnabled,
+                    onChanged: (v) => ref
+                        .read(userSettingsProvider.notifier)
+                        .toggleEmailNotification(v),
+                  ),
+                  const _TileDivider(),
+                  _ToggleTile(
+                    icon: Icons.sms_outlined,
+                    label: 'SMS Notifications',
+                    subtitle: 'Receive alerts via text message',
+                    value: settings.notifications.smsEnabled,
+                    onChanged: (v) => ref
+                        .read(userSettingsProvider.notifier)
+                        .toggleSmsNotification(v),
+                  ),
+                ],
+              ),
 
-                    // Notifications Section
-                    _buildSectionHeader(theme, 'Notifications'),
-                    const SizedBox(height: 8),
-                    _buildSettingsCard(
-                      context,
-                      isDark,
-                      colorScheme,
-                      children: [
-                        _buildNotificationToggle(
-                          theme,
-                          colorScheme,
-                          icon: Icons.notifications_outlined,
-                          label: 'Push Notifications',
-                          subtitle: 'Receive alerts on your device',
-                          value: settings.notifications.pushEnabled,
-                          onChanged: (value) {
-                            ref
-                                .read(userSettingsProvider.notifier)
-                                .togglePushNotification(value);
-                          },
-                        ),
-                        _buildDivider(colorScheme),
-                        _buildNotificationToggle(
-                          theme,
-                          colorScheme,
-                          icon: Icons.email_outlined,
-                          label: 'Email Notifications',
-                          subtitle: 'Receive updates via email',
-                          value: settings.notifications.emailEnabled,
-                          onChanged: (value) {
-                            ref
-                                .read(userSettingsProvider.notifier)
-                                .toggleEmailNotification(value);
-                          },
-                        ),
-                        _buildDivider(colorScheme),
-                        _buildNotificationToggle(
-                          theme,
-                          colorScheme,
-                          icon: Icons.sms_outlined,
-                          label: 'SMS Notifications',
-                          subtitle: 'Receive alerts via text message',
-                          value: settings.notifications.smsEnabled,
-                          onChanged: (value) {
-                            ref
-                                .read(userSettingsProvider.notifier)
-                                .toggleSmsNotification(value);
-                          },
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 24),
 
-                    const SizedBox(height: 24),
+              // Location Alerts Section
+              _SectionLabel(title: 'Location Alerts'),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                children: [_RadiusSlider(settings: settings, ref: ref)],
+              ),
 
-                    // Location Section
-                    _buildSectionHeader(theme, 'Location Alerts'),
-                    const SizedBox(height: 8),
-                    _buildSettingsCard(
-                      context,
-                      isDark,
-                      colorScheme,
-                      children: [
-                        _buildRadiusSlider(
-                          theme,
-                          colorScheme,
-                          isDark,
-                          settings,
-                        ),
-                      ],
-                    ),
+              const SizedBox(height: 24),
 
-                    const SizedBox(height: 24),
-
-                    // Account Section
-                    _buildSectionHeader(theme, 'Account'),
-                    const SizedBox(height: 8),
-                    _buildSettingsCard(
-                      context,
-                      isDark,
-                      colorScheme,
-                      children: [
-                        _buildActionTile(
-                          theme,
-                          colorScheme,
-                          icon: Icons.lock_outline,
-                          label: 'Change Password',
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Change password coming soon'),
-                              ),
-                            );
-                          },
+              // Account Section
+              _SectionLabel(title: 'Account'),
+              const SizedBox(height: 10),
+              _SettingsCard(
+                children: [
+                  _ActionTile(
+                    icon: Icons.lock_outline,
+                    label: 'Change Password',
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Change password coming soon'),
                         ),
-                        _buildDivider(colorScheme),
-                        _buildActionTile(
-                          theme,
-                          colorScheme,
-                          icon: Icons.logout_rounded,
-                          label: 'Sign Out',
-                          isDestructive: false,
-                          onTap: () => _showSignOutDialog(context),
-                        ),
-                        _buildDivider(colorScheme),
-                        _buildActionTile(
-                          theme,
-                          colorScheme,
-                          icon: Icons.delete_outline,
-                          label: 'Delete Account',
-                          isDestructive: true,
-                          onTap: () => _showDeleteAccountDialog(context),
-                        ),
-                      ],
-                    ),
-
-                    // Bottom padding for navigation bar
-                    const SizedBox(height: 100),
-                  ]),
-                ),
+                      );
+                    },
+                  ),
+                  const _TileDivider(),
+                  _ActionTile(
+                    icon: Icons.logout_rounded,
+                    label: 'Sign Out',
+                    onTap: () => _showSignOutDialog(context),
+                  ),
+                  const _TileDivider(),
+                  _ActionTile(
+                    icon: Icons.delete_outline,
+                    label: 'Delete Account',
+                    isDestructive: true,
+                    onTap: () => _showDeleteAccountDialog(context),
+                  ),
+                ],
               ),
             ],
           ),
@@ -352,268 +235,431 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildAvatar(User? user, ColorScheme colorScheme, bool isDark) {
-    final photoUrl = user?.photoURL;
-    final displayName = user?.displayName ?? user?.email ?? 'U';
-    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
+  // --- Dialogs ---
 
-    return Container(
-      width: 80,
-      height: 80,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colorScheme.onPrimary.withValues(alpha: 0.2),
-        border: Border.all(
-          color: colorScheme.onPrimary.withValues(alpha: 0.3),
-          width: 3,
+  void _showSignOutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign Out'),
+        content: const Text('Are you sure you want to sign out?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ref.read(authProvider.notifier).signOut();
+              ref.read(userSettingsProvider.notifier).clearSettings();
+            },
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteAccountDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Account'),
+        content: const Text(
+          'Are you sure? This action cannot be undone and all your data will be permanently removed.',
         ),
-      ),
-      child: ClipOval(
-        child: photoUrl != null
-            ? Image.network(
-                photoUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onPrimary,
-                    ),
-                  ),
-                ),
-              )
-            : Center(
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onPrimary,
-                  ),
-                ),
-              ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Account deletion coming soon')),
+              );
+            },
+            style: FilledButton.styleFrom(backgroundColor: AppColors.alert),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildSectionHeader(ThemeData theme, String title) {
+// =============================================================================
+// Profile Header
+// =============================================================================
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader();
+
+  @override
+  Widget build(BuildContext context) {
     return Text(
-      title,
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
+      'Settings',
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: context.textPrimary,
+        letterSpacing: -0.3,
       ),
     );
   }
+}
 
-  Widget _buildSettingsCard(
-    BuildContext context,
-    bool isDark,
-    ColorScheme colorScheme, {
-    required List<Widget> children,
-  }) {
+// =============================================================================
+// Avatar Card
+// =============================================================================
+class _AvatarCard extends StatelessWidget {
+  const _AvatarCard({this.user});
+
+  final User? user;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = context.isDark;
+    final photoUrl = user?.photoURL;
+    final displayName = user?.displayName ?? user?.email ?? 'User';
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
+    final email = user?.email ?? '';
+    final isVerified = user?.emailVerified ?? false;
+
     return Container(
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark
-            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
+              ? AppColors.darkBorder.withOpacity(0.3)
+              : AppColors.neutral200,
         ),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+                  color: AppColors.primary.withOpacity(0.06),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
               ],
+      ),
+      child: Row(
+        children: [
+          // Avatar
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withOpacity(isDark ? 0.15 : 0.08),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: AppColors.primary.withOpacity(0.2),
+                width: 2,
+              ),
+            ),
+            child: ClipOval(
+              child: photoUrl != null
+                  ? Image.network(
+                      photoUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: Text(
+                        initial,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 16),
+
+          // Name + Email + Badge
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  displayName,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: context.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (email.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    email,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: context.textTertiary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isVerified ? AppColors.success : AppColors.warning)
+                        .withOpacity(isDark ? 0.15 : 0.08),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isVerified
+                            ? Icons.verified_rounded
+                            : Icons.warning_rounded,
+                        size: 14,
+                        color: isVerified
+                            ? AppColors.success
+                            : AppColors.warning,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isVerified ? 'Verified' : 'Unverified',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: isVerified
+                              ? AppColors.success
+                              : AppColors.warning,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Section Label
+// =============================================================================
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          color: context.textSecondary,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Settings Card Container
+// =============================================================================
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceElevated : AppColors.neutral0,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? AppColors.darkBorder.withOpacity(0.3)
+              : AppColors.neutral200,
+        ),
       ),
       child: Column(children: children),
     );
   }
+}
 
-  Widget _buildDivider(ColorScheme colorScheme) {
+// =============================================================================
+// Tile Divider
+// =============================================================================
+class _TileDivider extends StatelessWidget {
+  const _TileDivider();
+
+  @override
+  Widget build(BuildContext context) {
     return Divider(
       height: 1,
       thickness: 1,
       indent: 56,
-      color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+      color: context.isDark
+          ? AppColors.darkBorder.withOpacity(0.15)
+          : AppColors.neutral200.withOpacity(0.7),
     );
   }
+}
 
-  Widget _buildDisplayNameField(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    bool isDark,
-    UserSettingsState settings,
-    User? user,
-  ) {
-    // Initialize controller if empty
-    if (_displayNameController.text.isEmpty && !_isEditingDisplayName) {
-      _displayNameController.text = settings.displayName.isNotEmpty
-          ? settings.displayName
-          : (user?.displayName ?? '');
-    }
+// =============================================================================
+// Icon Box (tinted icon container used across tiles)
+// =============================================================================
+class _IconBox extends StatelessWidget {
+  const _IconBox({required this.icon, this.color});
 
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppColors.primary;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: c.withOpacity(context.isDark ? 0.15 : 0.08),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, color: c, size: 20),
+    );
+  }
+}
+
+// =============================================================================
+// Editable Field Tile
+// =============================================================================
+class _EditableField extends StatelessWidget {
+  const _EditableField({
+    required this.icon,
+    required this.label,
+    required this.controller,
+    required this.focusNode,
+    required this.hintText,
+    required this.onTap,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final IconData icon;
+  final String label;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String hintText;
+  final VoidCallback onTap;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.person_outline,
-              color: colorScheme.primary,
-              size: 22,
-            ),
-          ),
+          _IconBox(icon: icon),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Display Name',
+                  label,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                    color: context.textTertiary,
                   ),
                 ),
                 TextField(
-                  controller: _displayNameController,
-                  focusNode: _displayNameFocusNode,
+                  controller: controller,
+                  focusNode: focusNode,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
+                    color: context.textPrimary,
                   ),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     border: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.zero,
-                    hintText: 'Enter your name',
+                    hintText: hintText,
+                    hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                      color: context.textTertiary.withOpacity(0.5),
+                    ),
                   ),
-                  onTap: () => setState(() => _isEditingDisplayName = true),
-                  onChanged: _onDisplayNameChanged,
-                  onSubmitted: (_) => _saveDisplayName(),
+                  onTap: onTap,
+                  onChanged: onChanged,
+                  onSubmitted: onSubmitted,
                 ),
               ],
             ),
           ),
           Icon(
             Icons.edit_outlined,
-            size: 20,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+            size: 18,
+            color: context.textTertiary.withOpacity(0.5),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildEmailField(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    bool isDark,
-    UserSettingsState settings,
-    User? user,
-  ) {
-    // Initialize controller if empty
-    if (_emailController.text.isEmpty && !_isEditingEmail) {
-      _emailController.text = settings.email.isNotEmpty
-          ? settings.email
-          : (user?.email ?? '');
-    }
+// =============================================================================
+// Info Tile (read-only with chevron)
+// =============================================================================
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.person_outline,
-              color: colorScheme.primary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Email',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                TextField(
-                  controller: _emailController,
-                  focusNode: _emailFocusNode,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    hintText: 'Enter your email',
-                  ),
-                  onTap: () => setState(() => _isEditingEmail = true),
-                  onChanged: _onDisplayNameChanged,
-                  onSubmitted: (_) => _saveEmail(),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.edit_outlined,
-            size: 20,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-          ),
-        ],
-      ),
-    );
-  }
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
 
-  Widget _buildInfoTile(
-    ThemeData theme,
-    ColorScheme colorScheme, {
-    required IconData icon,
-    required String label,
-    required String value,
-    VoidCallback? onTap,
-  }) {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: colorScheme.primary, size: 22),
-            ),
+            _IconBox(icon: icon),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -622,7 +668,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   Text(
                     label,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                      color: context.textTertiary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -630,6 +676,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     value,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       fontWeight: FontWeight.w500,
+                      color: context.textPrimary,
                     ),
                   ),
                 ],
@@ -638,36 +685,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             if (onTap != null)
               Icon(
                 Icons.chevron_right_rounded,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                color: context.textTertiary.withOpacity(0.5),
               ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildNotificationToggle(
-    ThemeData theme,
-    ColorScheme colorScheme, {
-    required IconData icon,
-    required String label,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
+// =============================================================================
+// Toggle Tile
+// =============================================================================
+class _ToggleTile extends StatelessWidget {
+  const _ToggleTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: colorScheme.primary, size: 22),
-          ),
+          _IconBox(icon: icon),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -677,53 +729,46 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   label,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
+                    color: context.textPrimary,
                   ),
                 ),
                 Text(
                   subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                    color: context.textTertiary,
                   ),
                 ),
               ],
             ),
           ),
-          Switch.adaptive(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: colorScheme.primary,
-          ),
+          Switch.adaptive(value: value, onChanged: onChanged),
         ],
       ),
     );
   }
+}
 
-  Widget _buildRadiusSlider(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    bool isDark,
-    UserSettingsState settings,
-  ) {
+// =============================================================================
+// Radius Slider
+// =============================================================================
+class _RadiusSlider extends StatelessWidget {
+  const _RadiusSlider({required this.settings, required this.ref});
+
+  final UserSettingsState settings;
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = context.isDark;
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.radar_rounded,
-                  color: colorScheme.primary,
-                  size: 22,
-                ),
-              ),
+              const _IconBox(icon: Icons.radar_rounded),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -733,12 +778,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       'Notification Radius',
                       style: theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w500,
+                        color: context.textPrimary,
                       ),
                     ),
                     Text(
                       'Get alerts within this distance',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                        color: context.textTertiary,
                       ),
                     ),
                   ],
@@ -750,14 +796,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.1),
+                  color: AppColors.primary.withOpacity(isDark ? 0.15 : 0.08),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   '${settings.notifyRadius.round()} km',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: colorScheme.primary,
+                    color: AppColors.primary,
                   ),
                 ),
               ),
@@ -769,7 +815,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Text(
                 '${UserSettingsState.minNotifyRadius.round()}',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                  color: context.textTertiary,
                 ),
               ),
               Expanded(
@@ -778,17 +824,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   min: UserSettingsState.minNotifyRadius,
                   max: UserSettingsState.maxNotifyRadius,
                   divisions: 99,
-                  onChanged: (value) {
-                    ref
-                        .read(userSettingsProvider.notifier)
-                        .updateNotifyRadius(value);
-                  },
+                  onChanged: (v) => ref
+                      .read(userSettingsProvider.notifier)
+                      .updateNotifyRadius(v),
                 ),
               ),
               Text(
                 '${UserSettingsState.maxNotifyRadius.round()}',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                  color: context.textTertiary,
                 ),
               ),
             ],
@@ -797,112 +841,98 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
+}
 
-  Widget _buildActionTile(
-    ThemeData theme,
-    ColorScheme colorScheme, {
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool isDestructive = false,
-  }) {
-    final color = isDestructive ? colorScheme.error : colorScheme.onSurface;
+// =============================================================================
+// Action Tile
+// =============================================================================
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isDestructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = isDestructive ? AppColors.alert : null;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: (isDestructive ? colorScheme.error : colorScheme.primary)
-                    .withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                icon,
-                color: isDestructive ? colorScheme.error : colorScheme.primary,
-                size: 22,
-              ),
-            ),
+            _IconBox(icon: icon, color: color),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 label,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.w500,
-                  color: color,
+                  color: isDestructive ? AppColors.alert : context.textPrimary,
                 ),
               ),
             ),
             Icon(
               Icons.chevron_right_rounded,
-              color: color.withValues(alpha: 0.5),
+              color: context.textTertiary.withOpacity(0.5),
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  void _showSignOutDialog(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+// =============================================================================
+// Error State
+// =============================================================================
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
 
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.alert.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Icon(
+              Icons.error_outline_rounded,
+              size: 40,
+              color: AppColors.alert,
+            ),
           ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ref.read(authProvider.notifier).signOut();
-              ref.read(userSettingsProvider.notifier).clearSettings();
-            },
-            style: FilledButton.styleFrom(backgroundColor: colorScheme.primary),
-            child: const Text('Sign Out'),
+          const SizedBox(height: 20),
+          Text(
+            'Failed to load settings',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: context.textPrimary,
+            ),
           ),
-        ],
-      ),
-    );
-  }
-
-  void _showDeleteAccountDialog(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Account'),
-        content: const Text(
-          'Are you sure you want to delete your account? This action cannot be undone and all your data will be permanently removed.',
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // TODO: Implement account deletion
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Account deletion coming soon')),
-              );
-            },
-            style: FilledButton.styleFrom(backgroundColor: colorScheme.error),
-            child: const Text('Delete'),
+          const SizedBox(height: 16),
+          TextButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Retry'),
           ),
         ],
       ),

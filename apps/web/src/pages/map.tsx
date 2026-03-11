@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState, useMemo } from "react";
+import { useRef, useCallback, useState, useMemo, useEffect } from "react";
 import MapGL, {
   Marker,
   Source,
@@ -1271,6 +1271,13 @@ export default function MapPage() {
   const { user } = useAuth();
   const [selected, setSelected] = useState<SelectedItem | null>(null);
   const [filter, setFilter] = useState<MapFilter>("all");
+  const [userLocation, setUserLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [locationMode, setLocationMode] = useState<"gps" | "default">(
+    "default",
+  );
 
   const isAdmin = hasRole(user, "responder_admin");
   const isSuperAdmin = hasRole(user, "admin");
@@ -1316,20 +1323,62 @@ export default function MapPage() {
 
   const isEmergencyVisible = () => filter === "all" || filter === "emergencies";
 
-  const handleRecenter = useCallback(() => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        mapRef.current?.flyTo({
-          center: [pos.coords.longitude, pos.coords.latitude],
-          zoom: 14,
-        }),
-      () =>
+  const requestCurrentLocation = useCallback((shouldFly: boolean) => {
+    if (!navigator.geolocation) {
+      setLocationMode("default");
+      setUserLocation(null);
+      if (shouldFly) {
         mapRef.current?.flyTo({
           center: [DEFAULT_CENTER.lng, DEFAULT_CENTER.lat],
           zoom: DEFAULT_ZOOM,
-        }),
+        });
+      }
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nextLocation = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        };
+
+        setUserLocation(nextLocation);
+        setLocationMode("gps");
+
+        if (shouldFly) {
+          mapRef.current?.flyTo({
+            center: [nextLocation.longitude, nextLocation.latitude],
+            zoom: 14,
+          });
+        }
+      },
+      () => {
+        setLocationMode("default");
+        setUserLocation(null);
+
+        if (shouldFly) {
+          mapRef.current?.flyTo({
+            center: [DEFAULT_CENTER.lng, DEFAULT_CENTER.lat],
+            zoom: DEFAULT_ZOOM,
+          });
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      },
     );
   }, []);
+
+  useEffect(() => {
+    requestCurrentLocation(false);
+  }, [requestCurrentLocation]);
+
+  const handleRecenter = useCallback(() => {
+    requestCurrentLocation(true);
+  }, [requestCurrentLocation]);
 
   const flyToDevice = useCallback(
     (deviceId: string) => {
@@ -1443,6 +1492,19 @@ export default function MapPage() {
               isSelected={false}
             />
           ))}
+
+        {userLocation && (
+          <Marker
+            longitude={userLocation.longitude}
+            latitude={userLocation.latitude}
+            anchor="center"
+          >
+            <div className="relative flex items-center justify-center">
+              <span className="absolute h-10 w-10 rounded-full bg-info-500/30 animate-ping" />
+              <div className="relative z-10 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-info-500 shadow-lg" />
+            </div>
+          </Marker>
+        )}
       </MapGL>
 
       <MapFilterBar value={filter} onChange={setFilter} counts={counts} />
@@ -1457,6 +1519,10 @@ export default function MapPage() {
       >
         <MapPin className="h-4 w-4 text-gray-600 sm:h-5 sm:w-5" />
       </button>
+
+      <div className="absolute bottom-20 right-16 z-10 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-600 shadow sm:bottom-6 sm:right-28 sm:text-[11px]">
+        {locationMode === "gps" ? "GPS" : "Default"}
+      </div>
 
       {selected && (
         <DetailPanel

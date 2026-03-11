@@ -18,11 +18,11 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.notification?.title || "FMS Alert";
+  const title = payload.notification?.title || "FRMS Alert";
   const options = {
     body: payload.notification?.body || "",
-    icon: "/vite.svg",
-    badge: "/vite.svg",
+    icon: "/frms-logo.png",
+    badge: "/frms-logo.png",
     data: payload.data,
   };
   self.registration.showNotification(title, options);

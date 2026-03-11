@@ -2,19 +2,69 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/frms-logo.svg" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title>FMS - Flood Monitoring System</title>
+    <title>FRMS - Flood Risk Monitoring System</title>
     <link
       href="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css"
       rel="stylesheet"
     />
   </head>
   <body>
+    <div id="boot-splash" aria-hidden="true">
+      <img src="/frms-logo.svg" alt="FRMS" />
+      <p>FRMS</p>
+      <span>Loading dashboard...</span>
+    </div>
     <div id="root"></div>
+    <style>
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: linear-gradient(160deg, #e7f4ff 0%, #eefaf7 100%);
+        color: #0f172a;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      }
+
+      #boot-splash img {
+        width: 72px;
+        height: 72px;
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+
+      #boot-splash p {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+
+      #boot-splash span {
+        font-size: 14px;
+        color: #334155;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+        50% {
+          transform: scale(1.06);
+          opacity: 0.85;
+        }
+      }
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

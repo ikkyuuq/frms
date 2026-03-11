@@ -165,9 +165,9 @@ export function useFCM() {
       // Show notification if permission granted
       if (Notification.permission === "granted" && payload.notification) {
         try {
-          new Notification(payload.notification.title || "FMS Alert", {
+          new Notification(payload.notification.title || "FRMS Alert", {
             body: payload.notification.body || "",
-            icon: "/vite.svg",
+            icon: "/frms-logo.png",
             tag: payload.messageId || undefined, // Prevent duplicate notifications
           });
         } catch (e) {

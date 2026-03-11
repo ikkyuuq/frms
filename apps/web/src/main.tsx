@@ -8,3 +8,10 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+requestAnimationFrame(() => {
+  const splash = document.getElementById("boot-splash");
+  if (splash) {
+    splash.remove();
+  }
+});

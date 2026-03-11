@@ -10,7 +10,6 @@ import {
   Shield,
   Users,
   Settings,
-  Droplets,
   ChevronLeft,
   Building2,
   X,
@@ -67,9 +66,7 @@ export function Sidebar({ collapsed, onToggle, onMobileClose }: SidebarProps) {
       {/* Logo */}
       <div className="flex h-16 items-center justify-between border-b border-gray-200 px-4 dark:border-zinc-700">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-600">
-            <Droplets className="h-5 w-5 text-white" />
-          </div>
+          <img src="/frms-logo.svg" alt="FRMS" className="h-9 w-9 shrink-0 rounded-lg" />
           {(!collapsed || true) && (
             <span
               className={cn(
@@ -80,7 +77,7 @@ export function Sidebar({ collapsed, onToggle, onMobileClose }: SidebarProps) {
                 "max-md:block",
               )}
             >
-              FMS
+              FRMS
             </span>
           )}
         </div>

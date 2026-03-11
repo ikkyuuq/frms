@@ -25,7 +25,7 @@ type Emergency struct {
 	AuthorityID   *string `json:"authority_id,omitempty"`
 	AuthorityName *string `json:"authority_name,omitempty"` // Populated via JOIN
 
-	// Acceptance (by authority admin)
+	// Acceptance (by responder admin)
 	AcceptedByUser *string    `json:"accepted_by_user,omitempty"`
 	AcceptedAt     *time.Time `json:"accepted_at,omitempty"`
 

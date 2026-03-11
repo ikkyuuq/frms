@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
@@ -38,19 +40,21 @@ func (d *AlertDispatcher) DispatchAlert(ctx context.Context, alert *model.Alert)
 	case model.AlertEventEmergency:
 		// Emergency alerts go to BOTH authorities AND nearby users
 		log.Info().Str("alert_id", alert.ID).Msg("Dispatching emergency alert to authorities and nearby users")
+		var dispatchErr error
 
 		// Always notify authorities first (critical path)
 		if err := d.notificationService.NotifyAuthorities(ctx, alert); err != nil {
 			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to notify authorities for emergency")
-			// Don't return - still try to notify nearby users
+			dispatchErr = errors.Join(dispatchErr, fmt.Errorf("authorities notification failed: %w", err))
 		}
 
 		// Also notify nearby users so the community is aware
 		if err := d.notificationService.SendAlertToNearbyUsers(ctx, alert, radiusKm); err != nil {
 			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to notify nearby users for emergency")
+			dispatchErr = errors.Join(dispatchErr, fmt.Errorf("nearby user notification failed: %w", err))
 		}
 
-		return nil
+		return dispatchErr
 
 	case model.AlertEventFlood, model.AlertEventRain:
 		log.Info().Str("alert_id", alert.ID).Float64("notfiy_radius", radiusKm).Msg("Dispatching geo-targeted alert")

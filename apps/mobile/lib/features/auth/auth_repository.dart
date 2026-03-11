@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +19,7 @@ class AuthRepository {
   final AuthApiService _authApiService;
   final TokenStorage _tokenStorage;
   final SocialAuthService _socialAuthService;
+  StreamSubscription<String>? _tokenRefreshSubscription;
 
   AuthRepository({
     required ApiClient apiClient,
@@ -143,15 +146,6 @@ class AuthRepository {
     return userCredential;
   }
 
-  /// Sign in with X (Twitter)
-  Future<UserCredential> signInWithTwitter() async {
-    debugPrint('AuthRepository: Starting X (Twitter) Sign-In');
-    final userCredential = await _socialAuthService.signInWithTwitter();
-    await _syncUserWithBackend();
-    debugPrint('AuthRepository: X Sign-In complete');
-    return userCredential;
-  }
-
   /// Get list of linked providers for current user
   List<String> getLinkedProviders() {
     final user = _auth.currentUser;
@@ -221,6 +215,8 @@ class AuthRepository {
         );
         debugPrint('_syncUserWithBackend: User data saved locally');
 
+        _ensureTokenRefreshListener();
+
         // Register FCM device token
         await _registerDeviceToken();
       }
@@ -236,6 +232,8 @@ class AuthRepository {
       debugPrint('_registerDeviceToken: Starting');
       final messaging = FirebaseMessaging.instance;
       final deviceToken = await messaging.getToken();
+      final installationId = await _tokenStorage.getOrCreateInstallationId();
+      final platform = _notificationPlatform();
 
       if (deviceToken != null) {
         debugPrint(
@@ -247,7 +245,9 @@ class AuthRepository {
 
         // Register with backend
         final response = await _authApiService.registerDeviceToken(
-          deviceToken: deviceToken,
+          token: deviceToken,
+          installationId: installationId,
+          platform: platform,
         );
 
         debugPrint(
@@ -263,9 +263,15 @@ class AuthRepository {
 
   /// Delete FCM device token from backend and Firebase
   Future<void> _deleteDeviceToken() async {
+    final installationId = await _tokenStorage.getOrCreateInstallationId();
+    final platform = _notificationPlatform();
+
     try {
       debugPrint('_deleteDeviceToken: Starting');
-      final response = await _authApiService.deleteDeviceToken();
+      final response = await _authApiService.deleteDeviceToken(
+        installationId: installationId,
+        platform: platform,
+      );
       debugPrint(
         '_deleteDeviceToken: Backend response success=${response.success}',
       );
@@ -278,6 +284,46 @@ class AuthRepository {
       debugPrint('_deleteDeviceToken: Deleted Firebase token');
     } catch (e) {
       debugPrint('_deleteDeviceToken: Failed to delete Firebase token: $e');
+    }
+  }
+
+  void _ensureTokenRefreshListener() {
+    if (_tokenRefreshSubscription != null) {
+      return;
+    }
+
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
+      (newToken) async {
+        debugPrint(
+          'AuthRepository: FCM token refreshed ${newToken.substring(0, 20)}...',
+        );
+        await _tokenStorage.saveDeviceToken(newToken);
+
+        if (!isSignedIn) {
+          return;
+        }
+
+        try {
+          await _registerDeviceToken();
+        } catch (e) {
+          debugPrint('AuthRepository: Failed to sync refreshed token: $e');
+        }
+      },
+    );
+  }
+
+  String _notificationPlatform() {
+    if (kIsWeb) {
+      return 'web';
+    }
+
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return 'android';
+      case TargetPlatform.iOS:
+        return 'ios';
+      default:
+        return 'web';
     }
   }
 
@@ -339,8 +385,15 @@ class AuthRepository {
     await _tokenStorage.clearAll();
   }
 
+  void dispose() {
+    _tokenRefreshSubscription?.cancel();
+    _tokenRefreshSubscription = null;
+  }
+
   /// Initialize auth - call on app start
   Future<void> initialize() async {
+    _ensureTokenRefreshListener();
+
     final user = _auth.currentUser;
     if (user != null) {
       // Refresh token and sync with backend
@@ -362,6 +415,8 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
     tokenStorage: tokenStorage,
     socialAuthService: socialAuthService,
   );
+
+  ref.onDispose(repo.dispose);
 
   return repo;
 });

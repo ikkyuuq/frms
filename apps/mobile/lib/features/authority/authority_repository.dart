@@ -9,7 +9,7 @@ class AuthorityRepository {
 
   final ApiClient _apiClient;
 
-  /// Get the current user's authority (for admin_authority users).
+  /// Get the current user's authority (for responder_admin users).
   /// Returns null if user is not assigned to any authority.
   Future<Authority?> getMyAuthority() async {
     try {
@@ -25,7 +25,7 @@ class AuthorityRepository {
     }
   }
 
-  /// Get all authorities (super_admin only).
+  /// Get all authorities (admin only).
   Future<List<Authority>> listAll() async {
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
@@ -49,7 +49,7 @@ final authorityRepositoryProvider = Provider<AuthorityRepository>((ref) {
 });
 
 /// Provider that fetches the current user's authority.
-/// Only returns a value for admin_authority users.
+/// Only returns a value for responder_admin users.
 final myAuthorityProvider = FutureProvider<Authority?>((ref) async {
   final repository = ref.watch(authorityRepositoryProvider);
   return repository.getMyAuthority();

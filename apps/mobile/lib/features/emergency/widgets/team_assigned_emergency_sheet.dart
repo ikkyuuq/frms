@@ -13,7 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// Team Assigned Emergency Sheet
 ///
 /// Shows when a team member (lead or member) taps on an emergency annotation
-/// that has been assigned to their team by admin_authority.
+/// that has been assigned to their team by responder_admin.
 ///
 /// Features:
 /// - Timeline header with dispatched step (migration 002 workflow)

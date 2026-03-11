@@ -14,7 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Admin Emergency Management Sheet
 ///
-/// Provides full emergency management capabilities for admin_authority users:
+/// Provides full emergency management capabilities for responder_admin users:
 /// - Accept emergency on behalf of authority
 /// - Cancel acceptance (return to pending)
 /// - Assign team to emergency
@@ -972,7 +972,7 @@ class _AdminEmergencyManagementSheetState
       final resolveFn = ref.read(resolveEmergencyProvider);
       await resolveFn(
         widget.emergency.id,
-        notes: 'Resolved by authority admin via mobile app',
+        notes: 'Resolved by responder admin via mobile app',
       );
 
       if (context.mounted) {

@@ -107,8 +107,8 @@ func (h *EmergencyHandler) CancelEmergency(w http.ResponseWriter, r *http.Reques
 // --- List endpoints (all authenticated users can see nearby emergencies) ---
 
 // GetNearbyEmergency returns emergencies visible to the authenticated user.
-// member_authority users can only see emergencies assigned to their teams.
-// admin_authority+ can see all emergencies.
+// responder users can only see emergencies assigned to their teams.
+// responder_admin+ can see all emergencies.
 func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -152,7 +152,7 @@ func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Req
 }
 
 // GetEmergencyByID returns a single emergency with event log.
-// member_authority users can only view if their team is assigned to the emergency.
+// responder users can only view if their team is assigned to the emergency.
 func (h *EmergencyHandler) GetEmergencyByID(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -173,7 +173,7 @@ func (h *EmergencyHandler) GetEmergencyByID(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Check visibility for member_authority users
+	// Check visibility for responder users
 	if !h.emergencyService.CanUserViewEmergency(r.Context(), user, emergency) {
 		respondError(w, http.StatusForbidden, "You don't have permission to view this emergency")
 		return
@@ -225,8 +225,8 @@ func (h *EmergencyHandler) AcceptEmergency(w http.ResponseWriter, r *http.Reques
 		respondBadRequest(w, "authority_id is required")
 		return
 	}
-	if !user.HasRole(model.UserRoleAdminAuthority) {
-		respondError(w, http.StatusForbidden, "Only admin authority can accept on behalf of authority")
+	if !user.HasRole(model.UserRoleResponderAdmin) {
+		respondError(w, http.StatusForbidden, "Only responder admin can accept on behalf of authority")
 		return
 	}
 	if err := h.emergencyService.AcceptEmergencyForAuthority(r.Context(), emergencyID, user.ID, *req.AuthorityID); err != nil {
@@ -237,7 +237,7 @@ func (h *EmergencyHandler) AcceptEmergency(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Emergency accepted for authority", nil)
 }
 
-// CancelAuthorityAcceptance allows an authority admin to cancel their acceptance
+// CancelAuthorityAcceptance allows an responder admin to cancel their acceptance
 // and return the emergency to pending state for other authorities.
 func (h *EmergencyHandler) CancelAuthorityAcceptance(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
@@ -247,8 +247,8 @@ func (h *EmergencyHandler) CancelAuthorityAcceptance(w http.ResponseWriter, r *h
 		return
 	}
 
-	if !user.HasRole(model.UserRoleAdminAuthority) {
-		respondError(w, http.StatusForbidden, "Only admin authority can cancel acceptance")
+	if !user.HasRole(model.UserRoleResponderAdmin) {
+		respondError(w, http.StatusForbidden, "Only responder admin can cancel acceptance")
 		return
 	}
 
@@ -267,7 +267,7 @@ func (h *EmergencyHandler) CancelAuthorityAcceptance(w http.ResponseWriter, r *h
 	respondSuccess(w, "Authority acceptance cancelled, emergency is now pending", nil)
 }
 
-// AssignEmergency assigns an entire team to respond. Requires admin_authority+ role.
+// AssignEmergency assigns an entire team to respond. Requires responder_admin+ role.
 // All team members will be notified and can view the emergency, but only team leads can act on it.
 func (h *EmergencyHandler) AssignEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
@@ -477,7 +477,7 @@ func (h *EmergencyHandler) AddEmergencyNote(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Note added", nil)
 }
 
-// GetDashboard returns aggregated emergency stats. Requires admin_authority+ role.
+// GetDashboard returns aggregated emergency stats. Requires responder_admin+ role.
 func (h *EmergencyHandler) GetDashboard(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.emergencyService.GetDashboardStats(r.Context())
 	if err != nil {

@@ -27,7 +27,7 @@ func (s *SendGridClient) SendEmail(ctx context.Context, to *mail.Email, subject,
 	htmlContent := "<strong>" + content + "</strong>"
 	message := mail.NewSingleEmail(s.from, subject, to, content, htmlContent)
 
-	_, err := s.client.Send(message)
+	_, err := s.client.SendWithContext(ctx, message)
 	if err != nil {
 		log.Error().Err(err).Str("to", to.Address).Str("subject", subject).Msg("Failed to send email")
 		return err

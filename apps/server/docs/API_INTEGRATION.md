@@ -16,9 +16,9 @@ Errors: `{ "success": false, "message": "error reason" }`
 | Role | Level | Who | Can do |
 |------|-------|-----|--------|
 | `user` | 1 | Normal user (mobile) | Trigger/cancel emergencies, view nearby, manage own settings, view devices/alerts/weather |
-| `member_authority` | 2 | Field responder (mobile) | + Accept emergencies, update status (on_scene), resolve, add notes |
-| `admin_authority` | 3 | Team admin (web) | + Assign responders, dispatch, view dashboard, manage team members |
-| `super_admin` | 4 | System admin (web) | + Create/delete teams, assign roles to any user |
+| `responder` | 2 | Field responder (mobile) | + Accept emergencies, update status (on_scene), resolve, add notes |
+| `responder_admin` | 3 | Team admin (web) | + Assign responders, dispatch, view dashboard, manage team members |
+| `admin` | 4 | System admin (web) | + Create/delete teams, assign roles to any user |
 
 ---
 
@@ -42,10 +42,24 @@ GET /auth/me
 Response.data: User object with role, preferences, etc.
 ```
 
-### Register FCM Token (mobile — for push notifications)
+### Register Notification Endpoint (mobile/web — for push notifications)
 ```
 PUT /auth/device-token
-Body: { "device_token": "<fcm_token>" }
+Body: {
+  "token": "<fcm_token>",
+  "installation_id": "device-installation-id",
+  "platform": "web|android|ios",
+  "app_version": "1.0.0" // optional
+}
+```
+
+### Revoke Notification Endpoint (on logout for current installation)
+```
+DELETE /auth/device-token
+Body: {
+  "installation_id": "device-installation-id",
+  "platform": "web|android|ios"
+}
 ```
 
 ---
@@ -96,14 +110,14 @@ Body: { "team_id": "optional-team-uuid" }  // body is optional
 ```
 - Transitions: `pending` -> `accepted`
 
-### Assign Responder (admin_authority+)
+### Assign Responder (responder_admin+)
 ```
 POST /emergency/{emergency_id}/assign
 Body: { "assignee_id": "user-uuid" }
 ```
 - Transitions: `accepted` -> `assigned`
 
-### Dispatch (admin_authority+)
+### Dispatch (responder_admin+)
 ```
 POST /emergency/{emergency_id}/dispatch
 ```
@@ -129,7 +143,7 @@ POST /emergency/{emergency_id}/notes
 Body: { "note": "Approaching from north side" }
 ```
 
-### Dashboard Stats (admin_authority+, web only)
+### Dashboard Stats (responder_admin+, web only)
 ```
 GET /emergency/dashboard
 Response.data: {
@@ -221,7 +235,7 @@ Body: { "radius_km": 10.0, "alert_severity": "warning", "channels": ["push", "em
 
 ---
 
-## 6. Authorities (web — super_admin only)
+## 6. Authorities (web — admin only)
 
 ### List Authorities
 ```
@@ -235,7 +249,7 @@ GET /authorities/{id}
 Response.data: Authority with teams[]
 ```
 
-### Create Authority (super_admin only)
+### Create Authority (admin only)
 ```
 POST /authorities
 Body: {
@@ -251,16 +265,16 @@ Body: {
 ```
 - `center_latitude` and `center_longitude` define the authority's base location.
 - `response_radius_km` defines jurisdiction radius (default: 50km).
-- `admin_user_id` assigns an admin_authority user to manage this authority.
+- `admin_user_id` assigns an responder_admin user to manage this authority.
 
-### Update Authority (super_admin only)
+### Update Authority (admin only)
 ```
 PUT /authorities/{id}
 Body: { "name": "New Name", "response_radius_km": 75.0, "is_active": true }
 ```
 Partial update — only send changed fields. Updatable fields: `name`, `description`, `admin_user_id`, `center_latitude`, `center_longitude`, `response_radius_km`, `contact_email`, `contact_phone`, `is_active`.
 
-### Delete Authority (super_admin only)
+### Delete Authority (admin only)
 ```
 DELETE /authorities/{id}
 ```
@@ -274,20 +288,20 @@ Returns active teams whose authority covers the given location.
 
 ---
 
-## 7. Teams (web — admin_authority+ / super_admin)
+## 7. Teams (web — responder_admin+ / admin)
 
-### List Teams (admin_authority+)
+### List Teams (responder_admin+)
 ```
 GET /teams
 Response.data: Team[]
 ```
 
-### Get Team (admin_authority+)
+### Get Team (responder_admin+)
 ```
 GET /teams/{id}
 ```
 
-### Create Team (super_admin or admin_authority)
+### Create Team (admin or responder_admin)
 ```
 POST /teams
 Body: {
@@ -302,25 +316,25 @@ Body: {
 - Super admin can specify any `authority_id` or create unassigned teams.
 - Admin authority must create teams under their own authority (auto-assigned).
 
-### Update Team (admin_authority+)
+### Update Team (responder_admin+)
 ```
 PUT /teams/{id}
 Body: { "name": "New Name", "is_active": true, "contact_email": "new@email.com" }
 ```
-Partial update — only send changed fields. Updatable fields: `name`, `description`, `contact_email`, `contact_phone`, `is_active`, `authority_id` (super_admin only).
+Partial update — only send changed fields. Updatable fields: `name`, `description`, `contact_email`, `contact_phone`, `is_active`, `authority_id` (admin only).
 
-### Delete Team (super_admin only)
+### Delete Team (admin only)
 ```
 DELETE /teams/{id}
 ```
 
-### Get Team Members (admin_authority+)
+### Get Team Members (responder_admin+)
 ```
 GET /teams/{id}/members
 Response.data: TeamMember[] (with nested user object)
 ```
 
-### Add Member (admin_authority+)
+### Add Member (responder_admin+)
 ```
 POST /teams/{id}/members
 Body: { "user_id": "uuid", "role": "member" | "lead" }
@@ -328,13 +342,13 @@ Body: { "user_id": "uuid", "role": "member" | "lead" }
 - `role` defaults to `"member" if omitted.
 - Valid roles: `"member"` (can view assigned emergencies), `"lead"` (can resolve emergencies).
 
-### Update Member Role (admin_authority+)
+### Update Member Role (responder_admin+)
 ```
 PUT /teams/{id}/members/{user_id}
 Body: { "role": "lead" }
 ```
 
-### Remove Member (admin_authority+)
+### Remove Member (responder_admin+)
 ```
 DELETE /teams/{id}/members/{user_id}
 ```
@@ -345,10 +359,10 @@ GET /teams/mine
 Response.data: Team[]
 ```
 
-### Assign User Role (super_admin only)
+### Assign User Role (admin only)
 ```
 PUT /users/{id}/role
-Body: { "role": "member_authority" | "admin_authority" | "super_admin" | "user" }
+Body: { "role": "responder" | "responder_admin" | "admin" | "user" }
 ```
 
 ---
@@ -433,7 +447,6 @@ Removed from RTDB when resolved/cancelled/expired.
   "id": "uuid", "firebase_uid": "...", "email": "...",
   "country_code": "+60", "phone_number": "123456789",
   "display_name": "...", "photo_url": "...",
-  "device_token": "fcm-token-or-null",
   "provider": "google|password|...",
   "verified": true,
   "role": "user",
@@ -446,7 +459,7 @@ Removed from RTDB when resolved/cancelled/expired.
   "created_at": "...", "updated_at": "..."
 }
 ```
-Note: `latitude`, `longitude`, `device_token`, `last_login_at`, `firebase_uid`, `photo_url`, `provider` may be omitted when null/empty.
+Note: `latitude`, `longitude`, `last_login_at`, `firebase_uid`, `photo_url`, `provider` may be omitted when null/empty.
 
 ### Emergency
 ```json
@@ -596,7 +609,7 @@ Note: `error_message` and `sent_at` may be omitted when null/empty.
 - Notifications: fetch `GET /notifications`, poll unread count
 - Weather: fetch on map view, and dashboard
 
-### Flutter Mobile (team member / member_authority)
+### Flutter Mobile (team member / responder)
 - Same as normal user, plus:
 - `GET /teams/mine` to see assigned teams
 - Accept emergencies from push notification -> `POST /emergency/{id}/accept`
@@ -611,20 +624,20 @@ Note: `error_message` and `sent_at` may be omitted when null/empty.
 - Inbox view
 - Real-time updates via Firebase RTDB listener on active emergencies
 
-### Vite+React Web (member authority)
+### Vite+React Web (responder)
 - Same as normal user, plus:
 - Authority Dashboard view: `GET /emergency/dashboard` for stats
 - Real-time updates via Firebase RTDB listener on active emergencies
 
-### Vite+React Web (admin_authority)
-- Same as normal user and member authority, plus:
+### Vite+React Web (responder_admin)
+- Same as normal user and responder, plus:
 - Emergency list: `GET /emergency` -> click to see detail with event log
 - Accept/assign/dispatch workflow from emergency detail
 - Team management: CRUD teams, manage members
 - Real-time updates via Firebase RTDB listener on active emergencies
 
-### Vite+React Web (super_admin)
-- Everything normal user, member authority, and admin authority can do, plus:
+### Vite+React Web (admin)
+- Everything normal user, responder, and responder admin can do, plus:
 - `POST /teams` to create new teams
 - `DELETE /teams/{id}` to remove teams
 - `PUT /users/{id}/role` to promote/demote users

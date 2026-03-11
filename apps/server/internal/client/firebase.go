@@ -9,6 +9,7 @@ import (
 	"firebase.google.com/go/v4/messaging"
 	"github.com/fms/fms-server/internal/config"
 	"github.com/fms/fms-server/internal/util"
+	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
 
@@ -79,6 +80,45 @@ func (c *AuthClient) VerifyIDToken(ctx context.Context, idToken string) (*auth.T
 	return token, nil
 }
 
+func (c *AuthClient) GetUserByEmail(ctx context.Context, email string) (*auth.UserRecord, error) {
+	return c.client.GetUserByEmail(ctx, email)
+}
+
+func (c *AuthClient) CreateUser(ctx context.Context, user *auth.UserToCreate) (*auth.UserRecord, error) {
+	return c.client.CreateUser(ctx, user)
+}
+
+func (c *AuthClient) UpdateUser(ctx context.Context, uid string, user *auth.UserToUpdate) (*auth.UserRecord, error) {
+	return c.client.UpdateUser(ctx, uid, user)
+}
+
+func (c *AuthClient) SetCustomUserClaims(ctx context.Context, uid string, claims map[string]interface{}) error {
+	return c.client.SetCustomUserClaims(ctx, uid, claims)
+}
+
+func (c *AuthClient) ListUserUIDs(ctx context.Context) ([]string, error) {
+	iter := c.client.Users(ctx, "")
+	uids := make([]string, 0)
+
+	for {
+		user, err := iter.Next()
+		if err == iterator.Done {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		uids = append(uids, user.UID)
+	}
+
+	return uids, nil
+}
+
+func (c *AuthClient) DeleteUsers(ctx context.Context, uids []string) (*auth.DeleteUsersResult, error) {
+	return c.client.DeleteUsers(ctx, uids)
+}
+
 func (c *DatabaseClient) Set(ctx context.Context, path string, value interface{}) error {
 	ref := c.client.NewRef(path)
 	if err := ref.Set(ctx, value); err != nil {
@@ -89,6 +129,14 @@ func (c *DatabaseClient) Set(ctx context.Context, path string, value interface{}
 
 func (c *DatabaseClient) Remove(ctx context.Context, path string) error {
 	ref := c.client.NewRef(path)
+	if err := ref.Delete(ctx); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *DatabaseClient) Clear(ctx context.Context) error {
+	ref := c.client.NewRef("")
 	if err := ref.Delete(ctx); err != nil {
 		return err
 	}

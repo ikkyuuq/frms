@@ -400,7 +400,7 @@ func (r *TeamRepository) FindAdminsByTeam(ctx context.Context, teamID string) ([
 	log := util.GetLogger()
 
 	query := `
-		SELECT u.id, u.email, u.display_name, u.device_token, u.role,
+		SELECT u.id, u.email, u.display_name, u.role,
 		       u.push_enabled, u.email_enabled
 		FROM users u
 		JOIN team_members tm ON tm.user_id = u.id
@@ -420,7 +420,7 @@ func (r *TeamRepository) FindAdminsByTeam(ctx context.Context, teamID string) ([
 	for rows.Next() {
 		u := &model.User{}
 		if err := rows.Scan(
-			&u.ID, &u.Email, &u.DisplayName, &u.DeviceToken, &u.Role,
+			&u.ID, &u.Email, &u.DisplayName, &u.Role,
 			&u.PushEnabled, &u.EmailEnabled,
 		); err != nil {
 			log.Error().Err(err).Msg("Failed to scan user row")

@@ -127,9 +127,10 @@ class _RegisterState extends ConsumerState<Register> {
                           if (value == null || value.isEmpty) {
                             return 'Please enter your email';
                           }
+                          final email = value.trim();
                           if (!RegExp(
-                            r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                          ).hasMatch(value)) {
+                            r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$",
+                          ).hasMatch(email)) {
                             return 'Please enter a valid email';
                           }
                           return null;

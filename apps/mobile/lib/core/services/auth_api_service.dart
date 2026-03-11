@@ -58,12 +58,21 @@ class AuthApiService {
 
   /// Register device token for FCM push notifications
   Future<AuthApiResponse> registerDeviceToken({
-    required String deviceToken,
+    required String token,
+    required String installationId,
+    required String platform,
+    String? appVersion,
   }) async {
     try {
       final response = await _apiClient.put<Map<String, dynamic>>(
         '/api/v1/auth/device-token',
-        data: {'device_token': deviceToken},
+        data: {
+          'token': token,
+          'installation_id': installationId,
+          'platform': platform,
+          if (appVersion != null && appVersion.isNotEmpty)
+            'app_version': appVersion,
+        },
       );
       return AuthApiResponse.fromJson(response);
     } on ApiException {
@@ -74,10 +83,14 @@ class AuthApiService {
   }
 
   /// Delete device token on logout
-  Future<AuthApiResponse> deleteDeviceToken() async {
+  Future<AuthApiResponse> deleteDeviceToken({
+    required String installationId,
+    required String platform,
+  }) async {
     try {
       final response = await _apiClient.delete<Map<String, dynamic>>(
         '/api/v1/auth/device-token',
+        data: {'installation_id': installationId, 'platform': platform},
       );
       return AuthApiResponse.fromJson(response);
     } on ApiException {

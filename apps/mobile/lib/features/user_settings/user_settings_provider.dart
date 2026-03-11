@@ -121,13 +121,6 @@ class UserSettingsNotifier extends AsyncNotifier<UserSettingsState> {
     });
   }
 
-  /// Toggle SMS notifications with auto-save
-  Future<void> toggleSmsNotification(bool enabled) async {
-    await _updateNotificationType('sms', enabled, (notifications) {
-      return notifications.copyWith(smsEnabled: enabled);
-    });
-  }
-
   /// Generic notification type update.
   /// Uses updateNotificationChannels (V2 API).
   Future<void> _updateNotificationType(

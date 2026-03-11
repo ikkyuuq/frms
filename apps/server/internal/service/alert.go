@@ -164,6 +164,8 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 
 // createAndDispatch builds, persists, and dispatches a new alert.
 func (s *AlertService) createAndDispatch(ctx context.Context, device *model.Device, event model.AlertEvent, severity model.AlertSeverity, message string, isEscalation bool) {
+	log := util.GetLogger()
+
 	alert := NewAlertBuilder().
 		WithEvent(event).
 		WithSeverity(severity).
@@ -174,7 +176,9 @@ func (s *AlertService) createAndDispatch(ctx context.Context, device *model.Devi
 		WithMetadata("escalation", isEscalation).
 		Build()
 
-	s.CreateAlert(ctx, alert)
+	if _, err := s.CreateAlert(ctx, alert); err != nil {
+		log.Error().Err(err).Str("source", alert.Source).Str("event", string(alert.Event)).Msg("Failed to create and dispatch alert")
+	}
 }
 
 // CreateAlert creates and dispatches an alert.
@@ -188,12 +192,13 @@ func (s *AlertService) CreateAlert(ctx context.Context, alert *model.Alert) (*st
 
 	alert.ID = *id
 
-	if err := s.alertRepo.UpdateAlertStatus(ctx, alert.ID, model.AlertStatusActive); err != nil {
-		log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to activate alert")
-	}
-
 	if err := s.alertDispatcher.DispatchAlert(ctx, alert); err != nil {
 		log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to dispatch alert")
+		return id, err
+	}
+
+	if err := s.alertRepo.UpdateAlertStatus(ctx, alert.ID, model.AlertStatusActive); err != nil {
+		log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to activate alert")
 	}
 
 	return id, nil
@@ -242,6 +247,10 @@ func (s *AlertService) FindAlertsRecent(ctx context.Context, limit int) ([]model
 
 func (s *AlertService) FindAlertByID(ctx context.Context, alertID string) (*model.Alert, error) {
 	return s.alertRepo.FindAlertByID(ctx, alertID)
+}
+
+func (s *AlertService) DeleteAlert(ctx context.Context, alertID string) error {
+	return s.alertRepo.DeleteAlert(ctx, alertID)
 }
 
 func (s *AlertService) UpdateAlertStatus(ctx context.Context, alertID string, status model.AlertStatus) error {

@@ -146,7 +146,12 @@ Body: { "id_token": "<firebase_id_token>" }
 Response: { "success": true, "user_id": "...", "display_name": "..." }
 
 PUT /api/v1/auth/device-token
-Body: { "device_token": "<fcm_token>" }
+Body: {
+  "token": "<fcm_token>",
+  "installation_id": "<device_installation_id>",
+  "platform": "android",
+  "app_version": "1.0.0"
+}
 Response: { "success": true }
 ```
 

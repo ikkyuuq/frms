@@ -52,15 +52,15 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set authority_id based on user role
-	if user.Role == model.UserRoleSuperAdmin {
+	if user.Role == model.UserRoleAdmin {
 		// Super admin can specify authority_id or create unassigned team
 		team.AuthorityID = req.AuthorityID
-	} else if user.Role == model.UserRoleAdminAuthority {
+	} else if user.Role == model.UserRoleResponderAdmin {
 		// Admin authority must create team under their authority
 		// Fetch their authority and auto-assign
 		authority, err := h.teamService.GetAuthorityByAdminUser(r.Context(), user.ID)
 		if err != nil {
-			respondInternalError(w, "Failed to verify admin authority")
+			respondInternalError(w, "Failed to verify responder admin")
 			return
 		}
 		if authority == nil {
@@ -91,14 +91,14 @@ func (h *TeamHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
 	var teams []model.Team
 	var err error
 
-	if user.Role == model.UserRoleSuperAdmin {
+	if user.Role == model.UserRoleAdmin {
 		// Super admin sees all teams
 		teams, err = h.teamService.ListTeams(r.Context(), true)
-	} else if user.Role == model.UserRoleAdminAuthority {
+	} else if user.Role == model.UserRoleResponderAdmin {
 		// Admin authority sees only teams under their authority
 		authority, authErr := h.teamService.GetAuthorityByAdminUser(r.Context(), user.ID)
 		if authErr != nil {
-			respondInternalError(w, "Failed to verify admin authority")
+			respondInternalError(w, "Failed to verify responder admin")
 			return
 		}
 		if authority == nil {

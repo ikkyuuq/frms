@@ -8,11 +8,29 @@ import (
 
 type DeviceStatus string
 
+type AirQuality string
+
 const (
 	DeviceStatusActive      DeviceStatus = "active"
 	DeviceStatusInactive    DeviceStatus = "inactive"
 	DeviceStatusMaintenance DeviceStatus = "maintenance"
 )
+
+const (
+	AirQualityNormal        AirQuality = "normal"
+	AirQualityModerate      AirQuality = "moderate"
+	AirQualityUnhealthy     AirQuality = "unhealthy"
+	AirQualityVeryUnhealthy AirQuality = "very unhealthy"
+)
+
+func (aq AirQuality) IsValid() bool {
+	switch aq {
+	case AirQualityNormal, AirQualityModerate, AirQualityUnhealthy, AirQualityVeryUnhealthy:
+		return true
+	default:
+		return false
+	}
+}
 
 var validStatus = map[DeviceStatus]bool{
 	DeviceStatusActive:      true,
@@ -67,6 +85,7 @@ type DeviceReading struct {
 	HumidityBME      float64        `json:"humidity_bme"`
 	TemperatureDHT   float64        `json:"temperature_dht"`
 	HumidityDHT      float64        `json:"humidity_dht"`
+	AirQuality       string         `json:"air_quality"`
 	Pressure         float64        `json:"pressure"`
 	WaterLevel       float64        `json:"water_level"`
 	WaterFlowRate    *float64       `json:"water_flow_rate,omitempty"`

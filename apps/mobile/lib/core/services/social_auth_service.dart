@@ -1,13 +1,8 @@
-import 'dart:convert';
-import 'dart:math';
-
-import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:twitter_login/twitter_login.dart';
 
 /// Service for handling social authentication with Firebase
 class SocialAuthService {
@@ -122,70 +117,9 @@ class SocialAuthService {
     }
   }
 
-  /// Sign in with X (Twitter)
-  ///
-  /// Returns UserCredential on success, throws exception on failure
-  ///
-  /// Note: Requires Twitter API keys to be configured in Firebase Console
-  Future<UserCredential> signInWithTwitter() async {
-    try {
-      debugPrint('SocialAuthService: Starting X (Twitter) Sign-In');
-
-      // Create a TwitterLogin instance
-      final twitterLogin = TwitterLogin(
-        apiKey: 'YOUR_TWITTER_API_KEY', // Replace with your API key
-        apiSecretKey: 'YOUR_TWITTER_API_SECRET', // Replace with your API secret
-        redirectURI: 'twittersdk://',
-      );
-
-      // Trigger the sign-in flow
-      final authResult = await twitterLogin.loginV2();
-
-      if (authResult.status == TwitterLoginStatus.cancelledByUser) {
-        debugPrint('SocialAuthService: X Sign-In cancelled by user');
-        throw Exception('X Sign-In cancelled');
-      }
-
-      if (authResult.status == TwitterLoginStatus.error) {
-        debugPrint(
-          'SocialAuthService: X Sign-In error - ${authResult.errorMessage}',
-        );
-        throw Exception('X Sign-In failed: ${authResult.errorMessage}');
-      }
-
-      if (authResult.authToken == null || authResult.authTokenSecret == null) {
-        debugPrint('SocialAuthService: X auth tokens are null');
-        throw Exception('X authentication tokens are null');
-      }
-
-      debugPrint('SocialAuthService: Got X auth tokens');
-
-      // Create a credential from the access token
-      final credential = TwitterAuthProvider.credential(
-        accessToken: authResult.authToken!,
-        secret: authResult.authTokenSecret!,
-      );
-
-      // Sign in to Firebase with the Twitter credential
-      final userCredential = await _auth.signInWithCredential(credential);
-
-      debugPrint(
-        'SocialAuthService: Firebase X Sign-In successful: ${userCredential.user?.uid}',
-      );
-
-      return userCredential;
-    } on FirebaseAuthException catch (e) {
-      debugPrint('SocialAuthService: FirebaseAuthException - ${e.code}');
-      throw _handleFirebaseError(e);
-    } catch (e) {
-      debugPrint('SocialAuthService: X Sign-In error - $e');
-      throw Exception('X Sign-In failed: $e');
-    }
-  }
-
   /// Link social account to existing user
   ///
-  /// [provider] - The social provider to link (google, facebook, twitter)
+  /// [provider] - The social provider to link (google, facebook)
   /// [currentUser] - The currently signed in user
   Future<void> linkSocialAccount(String provider, User currentUser) async {
     try {
@@ -212,13 +146,6 @@ class SocialAuthService {
             result.accessToken!.tokenString,
           );
           break;
-
-        case 'twitter':
-        case 'x':
-          // For linking, user needs to sign in with Twitter first
-          throw Exception(
-            'To link X account, please sign in with X first, then link other accounts',
-          );
 
         default:
           throw Exception('Unknown provider: $provider');
@@ -324,7 +251,7 @@ final socialAuthServiceProvider = Provider<SocialAuthService>((ref) {
 });
 
 /// Enum for supported social providers
-enum SocialAuthProvider { google, facebook, twitter, apple }
+enum SocialAuthProvider { google, facebook, apple }
 
 /// Extension to get provider ID strings
 extension SocialAuthProviderExtension on SocialAuthProvider {
@@ -334,8 +261,6 @@ extension SocialAuthProviderExtension on SocialAuthProvider {
         return 'google.com';
       case SocialAuthProvider.facebook:
         return 'facebook.com';
-      case SocialAuthProvider.twitter:
-        return 'twitter.com';
       case SocialAuthProvider.apple:
         return 'apple.com';
     }
@@ -347,8 +272,6 @@ extension SocialAuthProviderExtension on SocialAuthProvider {
         return 'Google';
       case SocialAuthProvider.facebook:
         return 'Facebook';
-      case SocialAuthProvider.twitter:
-        return 'X';
       case SocialAuthProvider.apple:
         return 'Apple';
     }

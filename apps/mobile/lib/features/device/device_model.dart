@@ -95,6 +95,7 @@ class DeviceReading {
   final double humidityBme;
   final double temperatureDht;
   final double humidityDht;
+  final String airQuality;
   final double pressure;
   final double waterLevel;
   final bool rainDetected;
@@ -106,6 +107,7 @@ class DeviceReading {
     this.humidityBme = 0.0,
     this.temperatureDht = 0.0,
     this.humidityDht = 0.0,
+    this.airQuality = 'normal',
     this.pressure = 0.0,
     this.waterLevel = 0.0,
     this.rainDetected = false,
@@ -120,6 +122,7 @@ class DeviceReading {
       humidityBme: (json['humidity_bme'] as num?)?.toDouble() ?? 0.0,
       temperatureDht: (json['temperature_dht'] as num?)?.toDouble() ?? 0.0,
       humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
+      airQuality: json['air_quality'] as String? ?? 'normal',
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
@@ -135,6 +138,7 @@ class DeviceReading {
       humidityBme: (json['humidity_bme'] as num?)?.toDouble() ?? 0.0,
       temperatureDht: (json['temperature_dht'] as num?)?.toDouble() ?? 0.0,
       humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
+      airQuality: json['air_quality'] as String? ?? 'normal',
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,

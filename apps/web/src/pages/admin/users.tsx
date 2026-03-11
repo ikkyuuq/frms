@@ -11,7 +11,7 @@ import type { UserRole } from "@/types/user";
 
 export default function AdminUsersPage() {
   const [userId, setUserId] = useState("");
-  const [role, setRole] = useState<UserRole>("member_authority");
+  const [role, setRole] = useState<UserRole>("responder");
   const [success, setSuccess] = useState(false);
 
   const assignRole = useMutation({
@@ -59,9 +59,9 @@ export default function AdminUsersPage() {
                 onChange={(e) => setRole(e.target.value as UserRole)}
               >
                 <option value="user">User</option>
-                <option value="member_authority">Member Authority</option>
-                <option value="admin_authority">Admin Authority</option>
-                <option value="super_admin">Super Admin</option>
+                <option value="responder">Responder</option>
+                <option value="responder_admin">Responder Admin</option>
+                <option value="admin">Admin</option>
               </Select>
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -99,19 +99,19 @@ export default function AdminUsersPage() {
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
                 <Badge variant="info" className="w-fit shrink-0">
-                  member_authority
+                  responder
                 </Badge>
                 <span>Field responder — accept, update status, resolve</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
                 <Badge variant="default" className="w-fit shrink-0">
-                  admin_authority
+                  responder_admin
                 </Badge>
                 <span>Team admin — assign, dispatch, manage teams</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
                 <Badge variant="warning" className="w-fit shrink-0">
-                  super_admin
+                  admin
                 </Badge>
                 <span>System admin — create/delete teams, assign roles</span>
               </div>

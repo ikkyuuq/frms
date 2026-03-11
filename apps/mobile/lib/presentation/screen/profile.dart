@@ -73,6 +73,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final authState = ref.watch(authProvider);
     final user = authState is Authenticated ? authState.user : null;
     final settingsAsync = ref.watch(userSettingsProvider);
+    final settingsData = settingsAsync.value;
 
     ref.listen(userSettingsProvider, (previous, next) {
       if (next.hasValue && !_isEditingDisplayName) {
@@ -83,7 +84,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _displayNameController.text = displayName;
         }
       }
+
+      if (next.hasValue && !_isEditingEmail) {
+        final email = next.value!.email.isNotEmpty
+            ? next.value!.email
+            : user?.email ?? '';
+        if (_emailController.text != email) {
+          _emailController.text = email;
+        }
+      }
     });
+
+    final canUseEmailNotifications =
+        settingsData?.email.isNotEmpty == true &&
+        settingsData?.emailVerified == true;
+    final emailNotificationSubtitle = settingsData?.email.isEmpty != false
+        ? 'Add an email address to enable email alerts'
+        : !(settingsData?.emailVerified ?? false)
+        ? 'Verify your email address to enable email alerts'
+        : 'Receive updates via email';
 
     return Scaffold(
       backgroundColor: context.surfaceColor,
@@ -144,6 +163,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       );
                     },
                   ),
+                  const _TileDivider(),
+                  _InfoTile(
+                    icon: Icons.badge_outlined,
+                    label: 'User ID',
+                    value: settings.userId.isNotEmpty
+                        ? settings.userId
+                        : 'Unavailable',
+                  ),
                 ],
               ),
 
@@ -167,21 +194,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   _ToggleTile(
                     icon: Icons.email_outlined,
                     label: 'Email Notifications',
-                    subtitle: 'Receive updates via email',
-                    value: settings.notifications.emailEnabled,
-                    onChanged: (v) => ref
-                        .read(userSettingsProvider.notifier)
-                        .toggleEmailNotification(v),
-                  ),
-                  const _TileDivider(),
-                  _ToggleTile(
-                    icon: Icons.sms_outlined,
-                    label: 'SMS Notifications',
-                    subtitle: 'Receive alerts via text message',
-                    value: settings.notifications.smsEnabled,
-                    onChanged: (v) => ref
-                        .read(userSettingsProvider.notifier)
-                        .toggleSmsNotification(v),
+                    subtitle: emailNotificationSubtitle,
+                    value:
+                        canUseEmailNotifications &&
+                        settings.notifications.emailEnabled,
+                    onChanged: canUseEmailNotifications
+                        ? (v) => ref
+                              .read(userSettingsProvider.notifier)
+                              .toggleEmailNotification(v)
+                        : null,
                   ),
                 ],
               ),
@@ -710,7 +731,7 @@ class _ToggleTile extends StatelessWidget {
   final String label;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {

@@ -249,19 +249,6 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  /// Sign in with X (Twitter)
-  Future<void> signInWithTwitter() async {
-    state = const AuthLoading();
-    try {
-      await _repository.signInWithTwitter();
-      // State will be updated by the auth stream listener
-    } on FirebaseAuthException catch (e) {
-      state = AuthError(_getFirebaseErrorMessage(e.code), e);
-    } catch (e) {
-      state = AuthError('X sign in failed: $e', e);
-    }
-  }
-
   /// Link social account to current user
   Future<void> linkSocialAccount(String provider) async {
     try {

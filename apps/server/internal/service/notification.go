@@ -18,23 +18,27 @@ import (
 type NotificationService struct {
 	userService      *UserService
 	notificationRepo *repository.NotificationRepository
+	endpointRepo     *repository.NotificationEndpointRepository
 	channels         *ChannelRegistry
 }
 
 func NewNotificationService(
 	userService *UserService,
 	notificationRepo *repository.NotificationRepository,
+	endpointRepo *repository.NotificationEndpointRepository,
 	channels *ChannelRegistry,
 ) *NotificationService {
 	return &NotificationService{
 		userService:      userService,
 		notificationRepo: notificationRepo,
+		endpointRepo:     endpointRepo,
 		channels:         channels,
 	}
 }
 
-// SendAlertToNearbyUsers sends alert to users within radius based on their preferences.
+// SendAlertToNearbyUsers sends an alert to users within the target radius.
 // Users in alert.ExcludeUserIDs are skipped.
+// Emergency alerts are broadcast to all nearby users regardless of channel/severity preferences.
 func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert *model.Alert, radius float64) error {
 	log := util.GetLogger()
 
@@ -44,11 +48,14 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 		return err
 	}
 
+	isEmergencyBroadcast := alert.Event == model.AlertEventEmergency
+
 	log.Info().
 		Int("user_count", len(users)).
 		Str("alert_id", alert.ID).
 		Str("severity", string(alert.Severity)).
 		Float64("radius", radius).
+		Bool("emergency_broadcast", isEmergencyBroadcast).
 		Msg("Found users in radius for alert")
 
 	excludeSet := toSet(alert.ExcludeUserIDs)
@@ -56,6 +63,11 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 	skippedCount := 0
 
 	for _, user := range users {
+		if err := ctx.Err(); err != nil {
+			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Nearby notification aborted")
+			return err
+		}
+
 		// Exclude the requester (or any other excluded user)
 		if excludeSet[user.ID] {
 			log.Debug().
@@ -66,20 +78,25 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 			continue
 		}
 
-		// Severity filter
-		if !shouldNotifyBySeverity(alert.Severity, user.MinAlertSeverity) {
-			log.Debug().
-				Str("user_id", user.ID).
-				Str("alert_severity", string(alert.Severity)).
-				Str("user_threshold", user.MinAlertSeverity).
-				Msg("Skipping user - severity below threshold")
-			skippedCount++
-			continue
+		if !isEmergencyBroadcast {
+			// Severity filter (non-emergency only)
+			if !shouldNotifyBySeverity(alert.Severity, user.MinAlertSeverity) {
+				log.Debug().
+					Str("user_id", user.ID).
+					Str("alert_severity", string(alert.Severity)).
+					Str("user_threshold", user.MinAlertSeverity).
+					Msg("Skipping user - severity below threshold")
+				skippedCount++
+				continue
+			}
 		}
 
 		// Deduplication: skip if already notified for this alert
 		exists, err := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID)
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			log.Error().Err(err).Str("user_id", user.ID).Str("alert_id", alert.ID).Msg("Failed to check existing notification")
 			continue
 		}
@@ -89,8 +106,13 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 			continue
 		}
 
-		// Send via all enabled channels
-		sent := s.sendToUser(ctx, user, alert)
+		var sent bool
+		if isEmergencyBroadcast {
+			// Force emergency broadcast so nearby users are always notified.
+			sent = s.sendToUserAllChannels(ctx, user, alert)
+		} else {
+			sent = s.sendToUser(ctx, user, alert)
+		}
 		if sent {
 			notifiedCount++
 		}
@@ -109,19 +131,19 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *model.Alert) error {
 	log := util.GetLogger()
 
-	memberAuthorities, err1 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleMemberAuthority))
+	memberAuthorities, err1 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleResponder))
 	if err1 != nil {
 		log.Error().Err(err1).Msg("Failed to find member authorities")
 	}
 
-	adminAuthorities, err2 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleAdminAuthority))
+	adminAuthorities, err2 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleResponderAdmin))
 	if err2 != nil {
 		log.Error().Err(err2).Msg("Failed to find admin authorities")
 	}
 
-	superAdmins, err3 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleSuperAdmin))
+	superAdmins, err3 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleAdmin))
 	if err3 != nil {
-		log.Error().Err(err3).Msg("Failed to find super admins")
+		log.Error().Err(err3).Msg("Failed to find admins")
 	}
 
 	recipients := append(memberAuthorities, adminAuthorities...)
@@ -132,7 +154,7 @@ func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *mode
 	log.Info().
 		Int("member_authorities", len(memberAuthorities)).
 		Int("admin_authorities", len(adminAuthorities)).
-		Int("super_admins", len(superAdmins)).
+		Int("admins", len(superAdmins)).
 		Int("total", len(recipients)).
 		Int("excluded", len(excludeSet)).
 		Str("alert_id", alert.ID).
@@ -141,12 +163,25 @@ func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *mode
 	notifiedCount := 0
 
 	for _, user := range recipients {
+		if err := ctx.Err(); err != nil {
+			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Authority notification aborted")
+			return err
+		}
+
 		if excludeSet[user.ID] {
 			log.Debug().Str("user_id", user.ID).Msg("Skipping authority - in exclusion list (requester)")
 			continue
 		}
 
-		if exists, _ := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID); exists {
+		exists, err := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			log.Error().Err(err).Str("user_id", user.ID).Str("alert_id", alert.ID).Msg("Failed to check existing authority notification")
+			continue
+		}
+		if exists {
 			log.Debug().Str("user_id", user.ID).Msg("Authority already notified")
 			continue
 		}
@@ -174,12 +209,25 @@ func (s *NotificationService) NotifyTeamLeads(ctx context.Context, alert *model.
 	excludeSet := toSet(alert.ExcludeUserIDs)
 
 	for _, user := range teamLeads {
+		if err := ctx.Err(); err != nil {
+			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Team lead notification aborted")
+			return err
+		}
+
 		if excludeSet[user.ID] {
 			log.Debug().Str("user_id", user.ID).Msg("Skipping team lead - in exclusion list")
 			continue
 		}
 
-		if exists, _ := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID); exists {
+		exists, err := s.notificationRepo.HasNotification(ctx, alert.ID, user.ID)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			log.Error().Err(err).Str("user_id", user.ID).Str("alert_id", alert.ID).Msg("Failed to check existing team-lead notification")
+			continue
+		}
+		if exists {
 			log.Debug().Str("user_id", user.ID).Msg("Team lead already notified")
 			continue
 		}
@@ -200,10 +248,36 @@ func (s *NotificationService) sendToUser(ctx context.Context, user *model.User, 
 	sent := false
 
 	for _, ch := range s.channels.All() {
+		if ctx.Err() != nil {
+			return sent
+		}
+
 		if !s.isChannelEnabledForUser(ch.Type(), user) {
 			continue
 		}
-		if !ch.IsAvailableFor(user) {
+
+		targetUser := user
+		if ch.Type() == model.NotificationChannelFCM {
+			if s.endpointRepo == nil {
+				continue
+			}
+			tokens, err := s.endpointRepo.FindActiveTokensByUserID(ctx, user.ID)
+			if err != nil {
+				if ctx.Err() != nil {
+					return sent
+				}
+				log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to load active notification endpoints")
+				continue
+			}
+			if len(tokens) == 0 {
+				continue
+			}
+			copyUser := *user
+			copyUser.DeviceTokens = tokens
+			targetUser = &copyUser
+		}
+
+		if !ch.IsAvailableFor(targetUser) {
 			log.Warn().
 				Str("user_id", user.ID).
 				Str("channel", string(ch.Type())).
@@ -211,7 +285,7 @@ func (s *NotificationService) sendToUser(ctx context.Context, user *model.User, 
 			continue
 		}
 
-		if s.deliverViaChannel(ctx, ch, user, alert) {
+		if s.deliverViaChannel(ctx, ch, targetUser, alert) {
 			sent = true
 		}
 	}
@@ -221,13 +295,39 @@ func (s *NotificationService) sendToUser(ctx context.Context, user *model.User, 
 
 // sendToUserAllChannels sends via all available channels (for authorities).
 func (s *NotificationService) sendToUserAllChannels(ctx context.Context, user *model.User, alert *model.Alert) bool {
+	log := util.GetLogger()
 	sent := false
 
 	for _, ch := range s.channels.All() {
-		if !ch.IsAvailableFor(user) {
+		if ctx.Err() != nil {
+			return sent
+		}
+
+		targetUser := user
+		if ch.Type() == model.NotificationChannelFCM {
+			if s.endpointRepo == nil {
+				continue
+			}
+			tokens, err := s.endpointRepo.FindActiveTokensByUserID(ctx, user.ID)
+			if err != nil {
+				if ctx.Err() != nil {
+					return sent
+				}
+				log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to load active notification endpoints")
+				continue
+			}
+			if len(tokens) == 0 {
+				continue
+			}
+			copyUser := *user
+			copyUser.DeviceTokens = tokens
+			targetUser = &copyUser
+		}
+
+		if !ch.IsAvailableFor(targetUser) {
 			continue
 		}
-		if s.deliverViaChannel(ctx, ch, user, alert) {
+		if s.deliverViaChannel(ctx, ch, targetUser, alert) {
 			sent = true
 		}
 	}
@@ -244,6 +344,9 @@ func (s *NotificationService) deliverViaChannel(
 	alert *model.Alert,
 ) bool {
 	log := util.GetLogger()
+	if err := ctx.Err(); err != nil {
+		return false
+	}
 
 	// Create pending notification record
 	notification := &model.Notification{
@@ -270,11 +373,6 @@ func (s *NotificationService) deliverViaChannel(
 			Msg("Failed to send notification")
 		s.notificationRepo.UpdateNotificationStatus(ctx, notification.ID, model.NotificationStatusFailed)
 
-		// Clear invalid FCM tokens
-		if ch.Type() == model.NotificationChannelFCM && IsInvalidFCMToken(err) {
-			s.userService.ClearDeviceToken(ctx, user.ID)
-		}
-
 		return false
 	}
 
@@ -293,7 +391,7 @@ func (s *NotificationService) isChannelEnabledForUser(channelType model.Notifica
 	case model.NotificationChannelFCM:
 		return user.PushEnabled
 	case model.NotificationChannelEmail:
-		return user.EmailEnabled
+		return user.EmailEnabled && canUseEmailNotifications(user.Email, user.Verified)
 	default:
 		// TODO: Future channels: default to enabled so new channels work immediately
 		return true

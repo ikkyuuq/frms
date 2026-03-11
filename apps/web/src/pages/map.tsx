@@ -66,6 +66,7 @@ import {
   AlertCircle,
   Layers,
   TrendingUp,
+  Wind,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Device, DeviceReading } from "@/types/device";
@@ -248,7 +249,7 @@ function EmergencyMarker({
   );
 }
 
-// Team marker for admin authority view
+// Team marker for responder admin view
 function TeamMarker({
   team,
   onClick,
@@ -289,7 +290,7 @@ function TeamMarker({
   );
 }
 
-// Authority marker for super admin view
+// Authority marker for admin view
 function AuthorityMarker({
   authority,
   onClick,
@@ -411,7 +412,7 @@ function MapLegend() {
           </div>
         </div>
 
-        {/* Teams (Admin Authority Only) */}
+        {/* Teams (Responder Admin Only) */}
         <div className="mt-2 space-y-1.5 border-t border-gray-100 pt-2 dark:border-zinc-800">
           <p className="text-[10px] font-medium text-gray-400 dark:text-zinc-500">
             Response Teams
@@ -424,7 +425,7 @@ function MapLegend() {
           </div>
         </div>
 
-        {/* Authorities (Super Admin Only) */}
+        {/* Authorities (Admin Only) */}
         <div className="mt-2 space-y-1.5 border-t border-gray-100 pt-2 dark:border-zinc-800">
           <p className="text-[10px] font-medium text-gray-400 dark:text-zinc-500">
             Authorities
@@ -641,6 +642,11 @@ function DevicePanel({
           icon={<Droplets className="h-4 w-4 text-primary-500" />}
         />
         <PanelStat
+          label="Air Quality"
+          value={reading?.air_quality ?? "normal"}
+          icon={<Wind className="h-4 w-4 text-success-500" />}
+        />
+        <PanelStat
           label="Rain Status"
           value={reading?.rain_detected ? "Raining" : "Dry"}
           icon={
@@ -746,9 +752,9 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const [selectedTeamId, setSelectedTeamId] = useState("");
   const [selectedAuthorityId, setSelectedAuthorityId] = useState("");
 
-  const isAuthority = hasRole(user, "member_authority");
-  const isAdmin = hasRole(user, "admin_authority");
-  const isSuperAdmin = hasRole(user, "super_admin");
+  const isAuthority = hasRole(user, "responder");
+  const isAdmin = hasRole(user, "responder_admin");
+  const isSuperAdmin = hasRole(user, "admin");
   const isTerminal = ["resolved", "expired", "cancelled"].includes(
     emergency.status,
   );
@@ -1064,7 +1070,7 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
               </div>
             )}
 
-            {/* Step 3: Team Lead Accept/Reject Assignment (member_authority only) */}
+            {/* Step 3: Team Lead Accept/Reject Assignment (responder only) */}
             {isAssigned && isAuthority && !isAdmin && !isSuperAdmin && (
               <div className="rounded-lg border border-info-200 bg-info-50 p-3 dark:border-info-800 dark:bg-info-900/20">
                 <div className="flex items-center gap-2 mb-2">
@@ -1266,8 +1272,8 @@ export default function MapPage() {
   const [selected, setSelected] = useState<SelectedItem | null>(null);
   const [filter, setFilter] = useState<MapFilter>("all");
 
-  const isAdmin = hasRole(user, "admin_authority");
-  const isSuperAdmin = hasRole(user, "super_admin");
+  const isAdmin = hasRole(user, "responder_admin");
+  const isSuperAdmin = hasRole(user, "admin");
 
   const { data: devices } = useQuery({
     queryKey: ["devices"],
@@ -1275,14 +1281,14 @@ export default function MapPage() {
     refetchInterval: 60000,
   });
 
-  // Fetch teams for admin authority (to show team locations)
+  // Fetch teams for responder admin (to show team locations)
   const { data: myTeams } = useQuery({
     queryKey: ["teams", "mine"],
     queryFn: teamService.getMine,
     enabled: isAdmin && !isSuperAdmin,
   });
 
-  // Fetch all authorities for super admin
+  // Fetch all authorities for admin
   const { data: authorities } = useQuery({
     queryKey: ["authorities"],
     queryFn: authorityService.list,
@@ -1396,7 +1402,7 @@ export default function MapPage() {
             />
           ))}
 
-        {/* Team locations for admin authority */}
+        {/* Team locations for responder admin */}
         {isAdmin &&
           !isSuperAdmin &&
           myTeams?.map((team) => (
@@ -1416,7 +1422,7 @@ export default function MapPage() {
             />
           ))}
 
-        {/* Authority locations for super admin */}
+        {/* Authority locations for admin */}
         {isSuperAdmin &&
           authorities?.map((authority) => (
             <AuthorityMarker

@@ -30,25 +30,25 @@ const navItems = [
     to: "/emergencies",
     icon: AlertTriangle,
     label: "Emergencies",
-    minRole: "member_authority" as const,
+    minRole: "responder" as const,
   },
   {
     to: "/teams",
     icon: Shield,
     label: "Teams",
-    minRole: "admin_authority" as const,
+    minRole: "responder_admin" as const,
   },
   {
     to: "/admin/authorities",
     icon: Building2,
     label: "Authorities",
-    minRole: "super_admin" as const,
+    minRole: "admin" as const,
   },
   {
     to: "/admin/users",
     icon: Users,
     label: "Users",
-    minRole: "super_admin" as const,
+    minRole: "admin" as const,
   },
 ];
 

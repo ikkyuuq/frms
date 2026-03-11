@@ -19,7 +19,7 @@ func NewAuthorityHandler(authorityService *service.AuthorityService) *AuthorityH
 	return &AuthorityHandler{authorityService}
 }
 
-// CreateAuthority creates a new authority. Requires super_admin.
+// CreateAuthority creates a new authority. Requires admin.
 func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -28,9 +28,9 @@ func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Only super_admin can create authorities
-	if user.Role != model.UserRoleSuperAdmin {
-		respondError(w, http.StatusForbidden, "Only super admin can create authorities")
+	// Only admin can create authorities
+	if user.Role != model.UserRoleAdmin {
+		respondError(w, http.StatusForbidden, "Only admin can create authorities")
 		return
 	}
 
@@ -75,7 +75,7 @@ func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority created", authority)
 }
 
-// ListAuthorities returns all authorities. Available to super_admin.
+// ListAuthorities returns all authorities. Available to admin.
 func (h *AuthorityHandler) ListAuthorities(w http.ResponseWriter, r *http.Request) {
 	authorities, err := h.authorityService.ListAuthorities(r.Context(), false)
 	if err != nil {
@@ -85,7 +85,7 @@ func (h *AuthorityHandler) ListAuthorities(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authorities retrieved", authorities)
 }
 
-// GetAuthority returns a specific authority. Available to super_admin or the authority's admin.
+// GetAuthority returns a specific authority. Available to admin or the authority's admin.
 func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -105,8 +105,8 @@ func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Check permissions: super_admin or the authority's admin can view
-	if user.Role != model.UserRoleSuperAdmin {
+	// Check permissions: admin or the authority's admin can view
+	if user.Role != model.UserRoleAdmin {
 		if authority.AdminUserID == nil || *authority.AdminUserID != user.ID {
 			respondError(w, http.StatusForbidden, "You don't have permission to view this authority")
 			return
@@ -116,7 +116,7 @@ func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Authority retrieved", authority)
 }
 
-// UpdateAuthority updates an authority. Available to super_admin or the authority's admin.
+// UpdateAuthority updates an authority. Available to admin or the authority's admin.
 func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -132,7 +132,7 @@ func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Check permissions
-	if user.Role != model.UserRoleSuperAdmin {
+	if user.Role != model.UserRoleAdmin {
 		isAdmin, err := h.authorityService.IsAdminOfAuthority(r.Context(), user.ID, authorityID)
 		if err != nil || !isAdmin {
 			respondError(w, http.StatusForbidden, "You don't have permission to update this authority")
@@ -181,7 +181,7 @@ func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority updated", authority)
 }
 
-// DeleteAuthority deletes an authority. Only super_admin can delete.
+// DeleteAuthority deletes an authority. Only admin can delete.
 func (h *AuthorityHandler) DeleteAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -190,8 +190,8 @@ func (h *AuthorityHandler) DeleteAuthority(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if user.Role != model.UserRoleSuperAdmin {
-		respondError(w, http.StatusForbidden, "Only super admin can delete authorities")
+	if user.Role != model.UserRoleAdmin {
+		respondError(w, http.StatusForbidden, "Only admin can delete authorities")
 		return
 	}
 
@@ -210,7 +210,7 @@ func (h *AuthorityHandler) DeleteAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority deleted", nil)
 }
 
-// AssignAdmin assigns an admin to an authority. Only super_admin.
+// AssignAdmin assigns an admin to an authority. Only admin.
 func (h *AuthorityHandler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -219,8 +219,8 @@ func (h *AuthorityHandler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if user.Role != model.UserRoleSuperAdmin {
-		respondError(w, http.StatusForbidden, "Only super admin can assign authority admins")
+	if user.Role != model.UserRoleAdmin {
+		respondError(w, http.StatusForbidden, "Only admin can assign responder admins")
 		return
 	}
 
@@ -247,7 +247,7 @@ func (h *AuthorityHandler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Admin assigned to authority", nil)
 }
 
-// RemoveAdmin removes the admin from an authority. Only super_admin.
+// RemoveAdmin removes the admin from an authority. Only admin.
 func (h *AuthorityHandler) RemoveAdmin(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -256,8 +256,8 @@ func (h *AuthorityHandler) RemoveAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if user.Role != model.UserRoleSuperAdmin {
-		respondError(w, http.StatusForbidden, "Only super admin can remove authority admins")
+	if user.Role != model.UserRoleAdmin {
+		respondError(w, http.StatusForbidden, "Only admin can remove responder admins")
 		return
 	}
 
@@ -284,9 +284,9 @@ func (h *AuthorityHandler) GetMyAuthority(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Only admin_authority users can view their authority
-	if !user.HasRole(model.UserRoleAdminAuthority) {
-		respondError(w, http.StatusForbidden, "Only authority admins can view their authority")
+	// Only responder_admin users can view their authority
+	if !user.HasRole(model.UserRoleResponderAdmin) {
+		respondError(w, http.StatusForbidden, "Only responder admins can view their authority")
 		return
 	}
 

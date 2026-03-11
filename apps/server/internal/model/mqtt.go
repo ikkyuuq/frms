@@ -12,6 +12,7 @@ type TelemetryPayload struct {
 	HumidityBME    float64       `json:"humidity_bme"`
 	TemperatureDHT float64       `json:"temperature_dht"`
 	HumidityDHT    float64       `json:"humidity_dht"`
+	AirQuality     AirQuality    `json:"air_quality"`
 	Pressure       float64       `json:"pressure"`
 	WaterLevel     float64       `json:"water_level"`
 	RainDetected   bool          `json:"rain_detected"`

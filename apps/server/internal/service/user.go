@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/repository"
 	"github.com/fms/fms-server/internal/util"
 )
+
+var ErrEmailNotificationsRequireVerifiedEmail = errors.New("email notifications require a verified email address")
 
 type UserService struct {
 	userRepo *repository.UserRepository
@@ -30,7 +34,16 @@ func (s *UserService) GetUserInRadius(ctx context.Context, location *model.Locat
 }
 
 func (s *UserService) GetUserPreferences(ctx context.Context, firebaseUID string) (*model.NotificationPreference, error) {
-	return s.userRepo.FindPreferencesByFirebaseUID(ctx, firebaseUID)
+	pref, err := s.userRepo.FindPreferencesByFirebaseUID(ctx, firebaseUID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !canUseEmailNotifications(pref.Email, pref.EmailVerified) {
+		pref.Notifications.EmailEnabled = false
+	}
+
+	return pref, nil
 }
 
 func (s *UserService) UpdateLocation(ctx context.Context, userID string, latitude, longitude float64) error {
@@ -42,8 +55,12 @@ func (s *UserService) UpdateLocation(ctx context.Context, userID string, latitud
 	return nil
 }
 
-func (s *UserService) UpdateNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled bool, emailEnabled bool, smsEnabled bool) error {
-	return s.userRepo.UpsertNotificationChannelPreferences(ctx, userID, pushEnabled, emailEnabled, smsEnabled)
+func (s *UserService) UpdateNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled bool, emailEnabled bool) error {
+	if err := s.validateEmailNotificationPreference(ctx, userID, emailEnabled); err != nil {
+		return err
+	}
+
+	return s.userRepo.UpsertNotificationChannelPreferences(ctx, userID, pushEnabled, emailEnabled)
 }
 
 // UpdateLocationByFirebaseUID updates user location using Firebase UID
@@ -78,36 +95,45 @@ func (s *UserService) UpdatePreferences(ctx context.Context, userID string, radi
 	log := util.GetLogger()
 
 	email := false
-	sms := false
 	push := false
 
 	for _, ch := range channels {
 		switch ch {
 		case "email":
 			email = true
-		case "sms":
-			sms = true
 		case "push", "fcm":
 			push = true
 		}
 	}
 
-	if err := s.userRepo.UpsertNotificationPreferences(ctx, userID, radius, severity, email, sms, push); err != nil {
+	if err := s.validateEmailNotificationPreference(ctx, userID, email); err != nil {
+		return err
+	}
+
+	if err := s.userRepo.UpsertNotificationPreferences(ctx, userID, radius, severity, email, push); err != nil {
 		log.Error().Err(err).Str("user_id", userID).Msg("Failed to update user preferences")
 		return err
 	}
 	return nil
 }
 
-// ClearDeviceToken clears invalid FCM token from user
-func (s *UserService) ClearDeviceToken(ctx context.Context, userID string) error {
-	log := util.GetLogger()
+func (s *UserService) validateEmailNotificationPreference(ctx context.Context, userID string, emailEnabled bool) error {
+	if !emailEnabled {
+		return nil
+	}
 
-	if err := s.userRepo.ClearDeviceToken(ctx, userID); err != nil {
-		log.Error().Err(err).Str("user_id", userID).Msg("Failed to clear device token")
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
 		return err
 	}
 
-	log.Info().Str("user_id", userID).Msg("Cleared invalid device token")
+	if !canUseEmailNotifications(user.Email, user.Verified) {
+		return ErrEmailNotificationsRequireVerifiedEmail
+	}
+
 	return nil
+}
+
+func canUseEmailNotifications(email string, verified bool) bool {
+	return strings.TrimSpace(email) != "" && verified
 }

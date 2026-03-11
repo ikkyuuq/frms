@@ -45,8 +45,8 @@ const STATUS_FILTERS: {
 
 export default function EmergencyListPage() {
   const { user } = useAuth();
-  const isSuperAdmin = hasRole(user, "super_admin");
-  const isAdmin = hasRole(user, "admin_authority");
+  const isSuperAdmin = hasRole(user, "admin");
+  const isAdmin = hasRole(user, "responder_admin");
   const [filter, setFilter] = useState<EmergencyStatus | "all">("all");
 
   const { data: myAuthority } = useQuery({

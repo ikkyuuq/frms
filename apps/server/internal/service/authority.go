@@ -34,22 +34,22 @@ func (s *AuthorityService) CreateAuthority(ctx context.Context, creatorUserID st
 	if err != nil {
 		return fmt.Errorf("failed to authenticate creator: %w", err)
 	}
-	if !creator.HasRole(model.UserRoleSuperAdmin) {
-		return fmt.Errorf("permission denied: only super_admin can create authorities")
+	if !creator.HasRole(model.UserRoleAdmin) {
+		return fmt.Errorf("permission denied: only admin can create authorities")
 	}
 
 	if authority.Name == "" {
 		return fmt.Errorf("authority name is required")
 	}
 
-	// If admin_user_id is provided, verify the user exists and has admin_authority role
+	// If admin_user_id is provided, verify the user exists and has responder_admin role
 	if authority.AdminUserID != nil && *authority.AdminUserID != "" {
 		user, err := s.userRepo.FindByID(ctx, *authority.AdminUserID)
 		if err != nil {
 			return fmt.Errorf("admin user not found: %w", err)
 		}
-		if !user.HasRole(model.UserRoleAdminAuthority) {
-			return fmt.Errorf("assigned admin must have admin_authority role")
+		if !user.HasRole(model.UserRoleResponderAdmin) {
+			return fmt.Errorf("assigned admin must have responder_admin role")
 		}
 	}
 
@@ -83,8 +83,8 @@ func (s *AuthorityService) UpdateAuthority(ctx context.Context, authority *model
 		if err != nil {
 			return fmt.Errorf("admin user not found: %w", err)
 		}
-		if !user.HasRole(model.UserRoleAdminAuthority) {
-			return fmt.Errorf("assigned admin must have admin_authority role")
+		if !user.HasRole(model.UserRoleResponderAdmin) {
+			return fmt.Errorf("assigned admin must have responder_admin role")
 		}
 	}
 
@@ -110,7 +110,7 @@ func (s *AuthorityService) DeleteAuthority(ctx context.Context, id string) error
 }
 
 // AssignAdmin assigns a user to manage an authority.
-// If the user doesn't have admin_authority role, they will be auto-promoted.
+// If the user doesn't have responder_admin role, they will be auto-promoted.
 func (s *AuthorityService) AssignAdmin(ctx context.Context, authorityID, adminUserID string) error {
 	log := util.GetLogger()
 
@@ -120,17 +120,17 @@ func (s *AuthorityService) AssignAdmin(ctx context.Context, authorityID, adminUs
 		return fmt.Errorf("user not found: %w", err)
 	}
 
-	// If user doesn't have admin_authority role, auto-promote them
-	if !user.HasRole(model.UserRoleAdminAuthority) {
+	// If user doesn't have responder_admin role, auto-promote them
+	if !user.HasRole(model.UserRoleResponderAdmin) {
 		log.Info().
 			Str("user_id", adminUserID).
 			Str("current_role", string(user.Role)).
-			Str("new_role", string(model.UserRoleAdminAuthority)).
-			Msg("Auto-promoting user to admin_authority for authority management")
+			Str("new_role", string(model.UserRoleResponderAdmin)).
+			Msg("Auto-promoting user to responder_admin for authority management")
 
-		user.Role = model.UserRoleAdminAuthority
+		user.Role = model.UserRoleResponderAdmin
 		if err := s.userRepo.Update(ctx, user); err != nil {
-			return fmt.Errorf("failed to promote user to admin_authority: %w", err)
+			return fmt.Errorf("failed to promote user to responder_admin: %w", err)
 		}
 	}
 
@@ -187,7 +187,7 @@ func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) 
 		}
 	}
 
-	// Only demote if they're not admin of any other authority and not a super_admin
+	// Only demote if they're not admin of any other authority and not a admin
 	if !isAdminElsewhere {
 		user, err := s.userRepo.FindByID(ctx, removedAdminID)
 		if err != nil {
@@ -195,13 +195,13 @@ func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) 
 			return nil // Don't fail the removal
 		}
 
-		// Don't demote super_admins
-		if user.Role == model.UserRoleAdminAuthority {
+		// Don't demote admins
+		if user.Role == model.UserRoleResponderAdmin {
 			log.Info().
 				Str("user_id", removedAdminID).
 				Str("old_role", string(user.Role)).
 				Str("new_role", string(model.UserRoleUser)).
-				Msg("Auto-demoting user to user role after authority admin removal")
+				Msg("Auto-demoting user to user role after responder admin removal")
 
 			user.Role = model.UserRoleUser
 			if err := s.userRepo.Update(ctx, user); err != nil {

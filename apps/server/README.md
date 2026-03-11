@@ -297,9 +297,9 @@ curl https://fms-api.yourdomain.com/health
 ### Role Hierarchy
 
 ```
-super_admin
+admin
     └── creates/manages Authorities
-            └── Authority (has admin_authority user, center_lat/lon, response_radius_km)
+            └── Authority (has responder_admin user, center_lat/lon, response_radius_km)
                     └── Teams (belong to authority, no location/radius)
                             └── Team Members (lead/member)
                                     └── respond to Emergencies
@@ -322,7 +322,7 @@ See [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) for complete API referenc
 | `/emergency/{id}/assign` | POST | Admin+ | Assign to responder |
 | `/emergency/{id}/resolve` | POST | Authority+ | Mark as resolved |
 | `/teams` | GET | Admin+ | List teams |
-| `/teams` | POST | Super Admin | Create team |
+| `/teams` | POST | Admin | Create team |
 | `/teams/{id}/members` | GET | Admin+ | List team members |
 | `/notifications` | GET | Yes | Get user notifications |
 | `/weather/{lat}/{lon}` | GET | Yes | Weather data |
@@ -372,7 +372,16 @@ make migrate-create NAME=add_new_feature
 
 # Query database
 make query QUERY="SELECT * FROM users LIMIT 5"
+
+# Seed verified QA role-based accounts
+make seed-test-accounts
+
+# Dry-run full environment cleanup
+make cleanup-environment ARGS="--target local"
 ```
+
+See [docs/TEST_ACCOUNTS.md](docs/TEST_ACCOUNTS.md) for the seeded account list and login pattern.
+See [docs/CLEANUP_ENVIRONMENTS.md](docs/CLEANUP_ENVIRONMENTS.md) for the destructive cleanup workflow.
 
 ### Creating Migrations
 ```bash

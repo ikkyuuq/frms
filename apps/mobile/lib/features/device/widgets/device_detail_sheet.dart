@@ -387,6 +387,15 @@ class _DeviceDetailContent extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _ReadingTile(
+                icon: Icons.air_rounded,
+                iconColor: _getAirQualityColor(reading?.airQuality),
+                label: 'Air Quality',
+                value: _formatAirQuality(reading?.airQuality),
+                unit: '',
+                fullWidth: true,
+              ),
               if (device.metadata.rainDetectionEnabled) ...[
                 const SizedBox(height: 12),
                 _ReadingTile(
@@ -477,6 +486,24 @@ class _DeviceDetailContent extends StatelessWidget {
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     return '${diff.inDays}d ago';
+  }
+
+  Color _getAirQualityColor(String? airQuality) {
+    return switch (airQuality) {
+      'moderate' => Colors.amber.shade700,
+      'unhealthy' => Colors.orange,
+      'very unhealthy' => Colors.red,
+      _ => Colors.green,
+    };
+  }
+
+  String _formatAirQuality(String? airQuality) {
+    if (airQuality == null || airQuality.isEmpty) return 'Normal';
+    return airQuality
+        .split(' ')
+        .where((word) => word.isNotEmpty)
+        .map((word) => word[0].toUpperCase() + word.substring(1))
+        .join(' ');
   }
 }
 

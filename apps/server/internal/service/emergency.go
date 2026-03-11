@@ -51,7 +51,6 @@ func (s *EmergencyService) CreateEmergency(ctx context.Context, emergency *model
 	}
 
 	s.logEvent(ctx, emergency.ID, &source, "created", nil, strPtr(string(emergency.Status)), nil)
-	s.syncToFirebase(ctx, emergency, "set")
 
 	return source, nil
 }
@@ -59,6 +58,9 @@ func (s *EmergencyService) CreateEmergency(ctx context.Context, emergency *model
 // TriggerEmergency creates an emergency, creates an alert, and dispatches notifications.
 func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, requesterUserID, message string, emergencyType model.EmergencyType, numberOfPeople int, location model.Location) error {
 	log := util.GetLogger()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	recent, err := s.emergencyRepo.FindRecentByUser(ctx, firebaseUID, int(EmergencyExpiryMinutes))
 	if err != nil {
@@ -83,6 +85,15 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		return fmt.Errorf("failed to create emergency: %w", err)
 	}
 
+	rollbackNeeded := true
+	createdAlertID := ""
+	defer func() {
+		if !rollbackNeeded {
+			return
+		}
+		s.rollbackFailedTrigger(emergency.ID, createdAlertID)
+	}()
+
 	log.Info().Str("firebase_uid", firebaseUID).Str("emergency_id", emergency.ID).Msg("Emergency created, triggering alert")
 
 	alert := NewAlertBuilder().
@@ -99,17 +110,27 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		Build()
 
 	id, err := s.alertService.CreateAlert(ctx, alert)
+	if id != nil {
+		createdAlertID = *id
+		alert.ID = createdAlertID
+	}
 	if err != nil {
 		log.Error().Err(err).Str("emergency_id", emergency.ID).Msg("Failed to create emergency alert")
-		return fmt.Errorf("emergency created but alert failed: %w", err)
+		return fmt.Errorf("failed to create emergency alert: %w", err)
 	}
-
-	alert.ID = *id
 
 	if err := s.emergencyRepo.UpdateEmergencyAlertID(ctx, emergency.ID, alert.ID); err != nil {
-		log.Warn().Err(err).Str("emergency_id", emergency.ID).Msg("Failed to link alert to emergency (non-fatal)")
+		log.Error().Err(err).Str("emergency_id", emergency.ID).Msg("Failed to link alert to emergency")
+		return fmt.Errorf("failed to link emergency alert: %w", err)
+	}
+	emergency.AlertID = &alert.ID
+
+	if err := s.syncEmergencyStrict(ctx, emergency); err != nil {
+		log.Error().Err(err).Str("emergency_id", emergency.ID).Msg("Failed to sync emergency to Firebase RTDB")
+		return fmt.Errorf("failed to sync emergency: %w", err)
 	}
 
+	rollbackNeeded = false
 	log.Info().Str("alert_id", alert.ID).Str("emergency_id", emergency.ID).Msg("Emergency alert dispatched")
 	return nil
 }
@@ -239,7 +260,7 @@ func (s *EmergencyService) CancelAuthorityAcceptance(ctx context.Context, emerge
 		return fmt.Errorf("authority not found: %w", err)
 	}
 	if authority == nil || authority.AdminUserID == nil || *authority.AdminUserID != userID {
-		return fmt.Errorf("only the authority admin that accepted this emergency can cancel the acceptance")
+		return fmt.Errorf("only the responder admin that accepted this emergency can cancel the acceptance")
 	}
 
 	oldStatus := string(emergency.Status)
@@ -563,14 +584,14 @@ func (s *EmergencyService) FindNearby(ctx context.Context) ([]model.Emergency, e
 func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
-	if user.Role == model.UserRoleSuperAdmin {
+	if user.Role == model.UserRoleAdmin {
 		return s.emergencyRepo.FindNearby(ctx)
 	}
 
-	if user.Role == model.UserRoleAdminAuthority {
+	if user.Role == model.UserRoleResponderAdmin {
 		authority, err := s.authorityRepo.FindByAdminUser(ctx, user.ID)
 		if err != nil {
-			log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to find admin authority")
+			log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to find responder admin")
 			return nil, err
 		}
 		if authority == nil {
@@ -605,7 +626,7 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 		return visible, nil
 	}
 
-	if user.Role == model.UserRoleMemberAuthority {
+	if user.Role == model.UserRoleResponder {
 		teams, err := s.teamRepo.FindTeamsByUser(ctx, user.ID)
 		if err != nil {
 			return nil, err
@@ -627,11 +648,11 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 
 // CanUserViewEmergency checks if a user can view a specific emergency.
 func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
-	if user.HasRole(model.UserRoleAdminAuthority) {
+	if user.HasRole(model.UserRoleResponderAdmin) {
 		return true
 	}
 
-	if user.Role == model.UserRoleMemberAuthority {
+	if user.Role == model.UserRoleResponder {
 		// Check if user belongs to any team assigned to this emergency
 		teams, err := s.teamRepo.FindTeamsByUser(ctx, user.ID)
 		if err != nil {
@@ -652,11 +673,11 @@ func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model
 
 // CanUserActOnEmergency checks if a user can take actions on an emergency.
 func (s *EmergencyService) CanUserActOnEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
-	if user.HasRole(model.UserRoleAdminAuthority) {
+	if user.HasRole(model.UserRoleResponderAdmin) {
 		return true
 	}
 
-	if user.Role == model.UserRoleMemberAuthority {
+	if user.Role == model.UserRoleResponder {
 		// Check if user is lead of any team assigned to this emergency
 		for _, ta := range emergency.TeamAssignments {
 			isLead, err := s.teamRepo.IsUserTeamLead(ctx, ta.TeamID, user.ID)
@@ -750,6 +771,45 @@ func (s *EmergencyService) expirePendingEmergencies(ctx context.Context) {
 		s.logEvent(ctx, emergency.ID, nil, "expired", &oldStatus, strPtr("expired"), nil)
 		emergency.Status = model.EmergencyStatusExpired
 		s.syncToFirebase(ctx, emergency, "delete")
+	}
+}
+
+func (s *EmergencyService) syncEmergencyStrict(ctx context.Context, emergency *model.Emergency) error {
+	if s.dbClient == nil {
+		return nil
+	}
+
+	path := fmt.Sprintf("emergencies/%s/info", emergency.ID)
+	if err := s.dbClient.Set(ctx, path, emergency); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *EmergencyService) rollbackFailedTrigger(emergencyID, alertID string) {
+	log := util.GetLogger()
+
+	rollbackCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if alertID != "" && s.alertService != nil {
+		if err := s.alertService.DeleteAlert(rollbackCtx, alertID); err != nil {
+			log.Error().Err(err).Str("alert_id", alertID).Msg("Failed to rollback alert")
+		}
+	}
+
+	if emergencyID != "" {
+		if err := s.emergencyRepo.Delete(rollbackCtx, emergencyID); err != nil {
+			log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to rollback emergency")
+		}
+	}
+
+	if s.dbClient != nil && emergencyID != "" {
+		path := fmt.Sprintf("emergencies/%s", emergencyID)
+		if err := s.dbClient.Remove(rollbackCtx, path); err != nil {
+			log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to rollback Firebase RTDB emergency")
+		}
 	}
 }
 

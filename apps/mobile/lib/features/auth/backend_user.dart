@@ -26,15 +26,13 @@ class BackendUser {
     );
   }
 
-  /// Whether the user has any authority role (member_authority, admin_authority, super_admin).
+  /// Whether the user has any authority role (responder, responder_admin, admin).
   bool get isAuthority =>
-      role == 'member_authority' ||
-      role == 'admin_authority' ||
-      role == 'super_admin';
+      role == 'responder' || role == 'responder_admin' || role == 'admin';
 
   /// Whether the user is a normal user (no authority role).
   bool get isNormalUser => role == 'user';
 
-  /// Whether the user is an admin authority or super admin.
-  bool get isAdmin => role == 'admin_authority' || role == 'super_admin';
+  /// Whether the user is a responder admin or admin.
+  bool get isAdmin => role == 'responder_admin' || role == 'admin';
 }

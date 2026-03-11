@@ -270,7 +270,7 @@ class Emergency {
   final String? authorityId;
   final String? authorityName;
 
-  // Acceptance (by authority admin)
+  // Acceptance (by responder admin)
   final String? acceptedByUser;
   final DateTime? acceptedAt;
 

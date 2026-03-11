@@ -10,8 +10,8 @@ import 'package:fms/features/team/team_provider.dart';
 /// Provider that fetches emergencies assigned to the current user's teams.
 /// This is used for the team emergency inbox on the home page.
 /// Server automatically filters based on user role:
-/// - member_authority: only sees emergencies assigned to their teams
-/// - admin_authority: sees all emergencies they can manage (including pending)
+/// - responder: only sees emergencies assigned to their teams
+/// - responder_admin: sees all emergencies they can manage (including pending)
 final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
   final backendUser = ref.watch(currentBackendUserProvider);
   debugPrint(
@@ -20,7 +20,7 @@ final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
 
   if (backendUser == null) return [];
 
-  // Only fetch for authority users (member_authority or admin_authority)
+  // Only fetch for authority users (responder or responder_admin)
   if (!backendUser.isAuthority) {
     debugPrint('[INBOX] User is not authority, returning empty');
     return [];
@@ -38,8 +38,8 @@ final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
       );
     }
 
-    // For admin_authority: show all active emergencies they can manage
-    // For member_authority: server already filters to team-assigned only
+    // For responder_admin: show all active emergencies they can manage
+    // For responder: server already filters to team-assigned only
     return emergencies;
   } catch (e, stack) {
     debugPrint('[INBOX] Failed to fetch team emergencies: $e');
@@ -125,13 +125,13 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
 
     // Beyond pending: role-based visibility
 
-    // Admin authority / super admin: see ALL active emergencies (no area limit)
+    // Admin authority / admin: see ALL active emergencies (no area limit)
     if (backendUser.isAdmin) {
       debugPrint('[MAP FILTER] Emergency ${e.id} accepted: isAdmin');
       return true;
     }
 
-    // Authority members (member_authority): see emergencies assigned to any of their teams
+    // Authority members (responder): see emergencies assigned to any of their teams
     if (backendUser.isAuthority && !backendUser.isAdmin) {
       final hasTeamMatch = e.teamAssignments.any(
         (ta) => myTeamIds.contains(ta.teamId),
@@ -241,15 +241,15 @@ final canOnlyViewEmergencyProvider = Provider.family<bool, Emergency>((
   return role == TeamMemberRole.member;
 });
 
-// --- Admin Authority Management Providers ---
+// --- Responder Admin Management Providers ---
 
-/// Provider to check if current user is an admin authority
+/// Provider to check if current user is an responder admin
 final isAdminAuthorityProvider = Provider<bool>((ref) {
   final backendUser = ref.watch(currentBackendUserProvider);
   return backendUser?.isAdmin ?? false;
 });
 
-/// Provider to get pending emergencies that can be accepted by admin authority
+/// Provider to get pending emergencies that can be accepted by responder admin
 final pendingEmergenciesForAdminProvider = Provider<List<Emergency>>((ref) {
   final allEmergencies = ref.watch(nearbyEmergencyListProvider);
   return allEmergencies

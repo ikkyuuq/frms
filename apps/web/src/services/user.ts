@@ -16,7 +16,6 @@ export const userService = {
   updateNotifications: (channels: {
     push_enabled: boolean;
     email_enabled: boolean;
-    sms_enabled: boolean;
   }) =>
     apiFetch<void>("/user/settings/notifications", {
       method: "PUT",

@@ -47,8 +47,8 @@ dependencies:
   skeletonizer: ^2.1.2
   shared_preferences: ^2.5.4
   google_fonts: ^7.0.0
-  firebase_core: ^4.3.0
-  firebase_auth: ^6.1.4
+  firebase_core: ^4.5.0
+  firebase_auth: ^6.2.0
   firebase_messaging: ^16.1.0
   firebase_database: ^12.1.2
   material_symbols_icons: ^4.2892.0
@@ -58,7 +58,6 @@ dependencies:
   # Social Authentication
   google_sign_in: ^6.3.0
   flutter_facebook_auth: ^7.1.1
-  twitter_login: ^4.4.2
   crypto: ^3.0.6
 
 dev_dependencies:

@@ -3,13 +3,13 @@ package model
 import "time"
 
 // Authority represents a command center or administrative unit.
-// Super admins create authorities and assign admin_authority users to manage them.
+// Super admins create authorities and assign responder_admin users to manage them.
 // Each authority can have multiple teams under it.
 type Authority struct {
 	ID               string    `json:"id"`
 	Name             string    `json:"name"`
 	Description      string    `json:"description,omitempty"`
-	AdminUserID      *string   `json:"admin_user_id,omitempty"` // The admin_authority user managing this authority
+	AdminUserID      *string   `json:"admin_user_id,omitempty"` // The responder_admin user managing this authority
 	CenterLatitude   *float64  `json:"center_latitude,omitempty"`
 	CenterLongitude  *float64  `json:"center_longitude,omitempty"`
 	ResponseRadiusKm float64   `json:"response_radius_km"`

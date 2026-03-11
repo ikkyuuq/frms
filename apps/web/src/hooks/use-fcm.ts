@@ -3,16 +3,35 @@ import { messaging, getToken, onMessage, deleteToken } from "@/config/firebase";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "./use-auth";
 import { useQueryClient } from "@tanstack/react-query";
+import { getPushInstallationId } from "@/lib/push-installation";
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
+
+function buildMessagingServiceWorkerURL() {
+  const url = new URL("/firebase-messaging-sw.js", window.location.origin);
+  const config = {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "",
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "",
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "",
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "",
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || "",
+  };
+
+  for (const [key, value] of Object.entries(config)) {
+    if (value) {
+      url.searchParams.set(key, value);
+    }
+  }
+
+  return url.toString();
+}
 
 async function registerFCMToken() {
   if (!messaging) return { success: false, token: null };
 
   try {
-    const sw = await navigator.serviceWorker.register(
-      "/firebase-messaging-sw.js",
-    );
+    const sw = await navigator.serviceWorker.register(buildMessagingServiceWorkerURL());
 
     const token = await getToken(messaging, {
       vapidKey: VAPID_KEY,
@@ -21,10 +40,17 @@ async function registerFCMToken() {
 
     if (token) {
       try {
+        const installationId = getPushInstallationId();
+
         // Register with backend - apiFetch throws on error
         await apiFetch("/auth/device-token", {
           method: "PUT",
-          body: JSON.stringify({ device_token: token }),
+          body: JSON.stringify({
+            token,
+            installation_id: installationId,
+            platform: "web",
+            app_version: import.meta.env.VITE_APP_VERSION || "dev",
+          }),
         });
         
         console.log("FCM: Token registered successfully:", token.substring(0, 20) + "...");

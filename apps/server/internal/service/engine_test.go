@@ -91,6 +91,7 @@ func NewTestEngine(t *testing.T, db *pgxpool.Pool) *TestEngine {
 	deviceRepo := repository.NewDeviceRepository(db)
 	alertRepo := repository.NewAlertRepository(db)
 	notificationRepo := repository.NewNotificationRepository(db)
+	endpointRepo := repository.NewNotificationEndpointRepository(db)
 
 	userSvc := service.NewUserService(userRepo)
 	authoritySvc := service.NewAuthorityService(authRepo, userRepo, teamRepo)
@@ -102,7 +103,7 @@ func NewTestEngine(t *testing.T, db *pgxpool.Pool) *TestEngine {
 	channelRegistry := service.NewChannelRegistry()
 	channelRegistry.Register(tracker)
 
-	notificationSvc := service.NewNotificationService(userSvc, notificationRepo, channelRegistry)
+	notificationSvc := service.NewNotificationService(userSvc, notificationRepo, endpointRepo, channelRegistry)
 	alertDispatcher := service.NewAlertDispatcher(notificationSvc)
 	alertSvc := service.NewAlertService(deviceRepo, alertRepo, alertDispatcher)
 

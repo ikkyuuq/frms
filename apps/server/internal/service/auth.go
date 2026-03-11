@@ -13,16 +13,22 @@ import (
 // AuthService handles Firebase-based authentication
 // All auth is done via Firebase - this service syncs user data to the backend
 type AuthService struct {
-	userRepo   *repository.UserRepository
-	authClient *client.AuthClient
+	userRepo     *repository.UserRepository
+	endpointRepo *repository.NotificationEndpointRepository
+	authClient   *client.AuthClient
 }
 
 // NewAuthService creates a new auth service
 // Note: jwtConfig is kept for backward compatibility but not used with Firebase-only auth
-func NewAuthService(userRepo *repository.UserRepository, authClient *client.AuthClient) *AuthService {
+func NewAuthService(
+	userRepo *repository.UserRepository,
+	endpointRepo *repository.NotificationEndpointRepository,
+	authClient *client.AuthClient,
+) *AuthService {
 	return &AuthService{
-		userRepo:   userRepo,
-		authClient: authClient,
+		userRepo:     userRepo,
+		endpointRepo: endpointRepo,
+		authClient:   authClient,
 	}
 }
 
@@ -212,31 +218,48 @@ func (s *AuthService) AssignRole(ctx context.Context, userID, role string) error
 	return nil
 }
 
-// RegisterDeviceToken registers an FCM device token for push notifications
-func (s *AuthService) RegisterDeviceToken(ctx context.Context, userID, deviceToken string) error {
+// RegisterDeviceToken registers an FCM device token for a specific installation.
+func (s *AuthService) RegisterDeviceToken(
+	ctx context.Context,
+	userID,
+	deviceToken,
+	installationID string,
+	platform model.NotificationPlatform,
+	appVersion *string,
+) error {
 	log := util.GetLogger()
 
-	user, err := s.userRepo.FindByID(ctx, userID)
-	if err != nil {
-		log.Error().Err(err).Str("user_id", userID).Msg("Failed to find user")
-		return fmt.Errorf("user not found: %w", err)
+	if s.endpointRepo == nil {
+		return fmt.Errorf("notification endpoint repository not configured")
 	}
 
-	user.DeviceToken = &deviceToken
-	if err := s.userRepo.Update(ctx, user); err != nil {
-		log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to update device token")
-		return fmt.Errorf("failed to update device token: %w", err)
+	if err := s.endpointRepo.UpsertActiveEndpoint(ctx, userID, deviceToken, installationID, platform, appVersion); err != nil {
+		log.Error().Err(err).
+			Str("user_id", userID).
+			Str("platform", string(platform)).
+			Str("installation_id", installationID).
+			Msg("Failed to register notification endpoint")
+		return fmt.Errorf("failed to register notification endpoint: %w", err)
 	}
 
 	log.Info().
-		Str("user_id", user.ID).
-		Msg("Device token registered successfully")
+		Str("user_id", userID).
+		Str("platform", string(platform)).
+		Str("installation_id", installationID).
+		Msg("Notification endpoint registered successfully")
 
 	return nil
 }
 
-// RegisterDeviceTokenByFirebaseUID registers an FCM device token using Firebase UID
-func (s *AuthService) RegisterDeviceTokenByFirebaseUID(ctx context.Context, firebaseUID, deviceToken string) error {
+// RegisterDeviceTokenByFirebaseUID registers endpoint using Firebase UID.
+func (s *AuthService) RegisterDeviceTokenByFirebaseUID(
+	ctx context.Context,
+	firebaseUID,
+	deviceToken,
+	installationID string,
+	platform model.NotificationPlatform,
+	appVersion *string,
+) error {
 	log := util.GetLogger()
 
 	user, err := s.userRepo.FindByFirebaseUID(ctx, firebaseUID)
@@ -245,32 +268,53 @@ func (s *AuthService) RegisterDeviceTokenByFirebaseUID(ctx context.Context, fire
 		return fmt.Errorf("user not found: %w", err)
 	}
 
-	user.DeviceToken = &deviceToken
-	if err := s.userRepo.Update(ctx, user); err != nil {
-		log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to update device token")
-		return fmt.Errorf("failed to update device token: %w", err)
+	if s.endpointRepo == nil {
+		return fmt.Errorf("notification endpoint repository not configured")
+	}
+
+	if err := s.endpointRepo.UpsertActiveEndpoint(ctx, user.ID, deviceToken, installationID, platform, appVersion); err != nil {
+		log.Error().Err(err).
+			Str("user_id", user.ID).
+			Str("firebase_uid", firebaseUID).
+			Msg("Failed to register notification endpoint")
+		return fmt.Errorf("failed to register notification endpoint: %w", err)
 	}
 
 	log.Info().
 		Str("user_id", user.ID).
 		Str("firebase_uid", firebaseUID).
-		Msg("Device token registered successfully")
+		Msg("Notification endpoint registered successfully")
 
 	return nil
 }
 
-// DeleteDeviceToken removes the FCM device token for a user (called on logout)
-func (s *AuthService) DeleteDeviceToken(ctx context.Context, userID string) error {
+// DeleteDeviceToken revokes notification endpoint for current installation.
+func (s *AuthService) DeleteDeviceToken(
+	ctx context.Context,
+	userID,
+	installationID string,
+	platform model.NotificationPlatform,
+) error {
 	log := util.GetLogger()
 
-	if err := s.userRepo.ClearDeviceToken(ctx, userID); err != nil {
-		log.Error().Err(err).Str("user_id", userID).Msg("Failed to delete device token")
-		return fmt.Errorf("failed to delete device token: %w", err)
+	if s.endpointRepo == nil {
+		return fmt.Errorf("notification endpoint repository not configured")
+	}
+
+	if err := s.endpointRepo.RevokeEndpointByInstallation(ctx, userID, installationID, platform); err != nil {
+		log.Error().Err(err).
+			Str("user_id", userID).
+			Str("platform", string(platform)).
+			Str("installation_id", installationID).
+			Msg("Failed to revoke notification endpoint")
+		return fmt.Errorf("failed to revoke notification endpoint: %w", err)
 	}
 
 	log.Info().
 		Str("user_id", userID).
-		Msg("Device token deleted successfully")
+		Str("platform", string(platform)).
+		Str("installation_id", installationID).
+		Msg("Notification endpoint revoked successfully")
 
 	return nil
 }

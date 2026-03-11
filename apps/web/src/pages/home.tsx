@@ -92,9 +92,9 @@ function isWithinRadius(
 
 export default function HomePage() {
   const { user } = useAuth();
-  const isSuperAdmin = user?.role === "super_admin";
-  const isAdminAuthority = user?.role === "admin_authority";
-  const isAuthority = hasRole(user, "member_authority");
+  const isSuperAdmin = user?.role === "admin";
+  const isAdminAuthority = user?.role === "responder_admin";
+  const isAuthority = hasRole(user, "responder");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [focusDeviceId, setFocusDeviceId] = useState("");

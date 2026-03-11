@@ -61,7 +61,7 @@ func (h *AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "User info retrieved", user)
 }
 
-// AssignRole assigns a role to a user (super_admin only).
+// AssignRole assigns a role to a user (admin only).
 // Uses the new 4-tier role system.
 func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
@@ -86,7 +86,7 @@ func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 
 	// Validate against new role system
 	if !model.ValidRoles[model.UserRole(req.Role)] {
-		respondBadRequest(w, "Invalid role. Must be: user, member_authority, admin_authority, or super_admin")
+		respondBadRequest(w, "Invalid role. Must be: user, responder, responder_admin, or admin")
 		return
 	}
 
@@ -100,7 +100,7 @@ func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Role assigned successfully", nil)
 }
 
-// RegisterDeviceToken registers an FCM device token for the authenticated user.
+// RegisterDeviceToken registers/updates push endpoint for current installation.
 func (h *AuthHandler) RegisterDeviceToken(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -111,27 +111,45 @@ func (h *AuthHandler) RegisterDeviceToken(w http.ResponseWriter, r *http.Request
 	}
 
 	var req struct {
-		DeviceToken string `json:"device_token"`
+		Token          string                     `json:"token"`
+		InstallationID string                     `json:"installation_id"`
+		Platform       model.NotificationPlatform `json:"platform"`
+		AppVersion     *string                    `json:"app_version,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondBadRequest(w, "Invalid request body")
 		return
 	}
-	if req.DeviceToken == "" {
-		respondBadRequest(w, "device_token is required")
+	if req.Token == "" {
+		respondBadRequest(w, "token is required")
+		return
+	}
+	if req.InstallationID == "" {
+		respondBadRequest(w, "installation_id is required")
+		return
+	}
+	if !isSupportedNotificationPlatform(req.Platform) {
+		respondBadRequest(w, "platform must be one of: web, android, ios")
 		return
 	}
 
-	if err := h.authService.RegisterDeviceToken(r.Context(), user.ID, req.DeviceToken); err != nil {
-		log.Error().Err(err).Msg("Failed to register device token")
-		respondInternalError(w, "Failed to register device token")
+	if err := h.authService.RegisterDeviceToken(
+		r.Context(),
+		user.ID,
+		req.Token,
+		req.InstallationID,
+		req.Platform,
+		req.AppVersion,
+	); err != nil {
+		log.Error().Err(err).Msg("Failed to register notification endpoint")
+		respondInternalError(w, "Failed to register notification endpoint")
 		return
 	}
 
-	respondSuccess(w, "Device token registered successfully", nil)
+	respondSuccess(w, "Notification endpoint registered successfully", nil)
 }
 
-// DeleteDeviceToken removes the FCM device token for the authenticated user (called on logout).
+// DeleteDeviceToken revokes push endpoint for current installation (called on logout).
 func (h *AuthHandler) DeleteDeviceToken(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -141,11 +159,37 @@ func (h *AuthHandler) DeleteDeviceToken(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if err := h.authService.DeleteDeviceToken(r.Context(), user.ID); err != nil {
-		log.Error().Err(err).Msg("Failed to delete device token")
-		respondInternalError(w, "Failed to delete device token")
+	var req struct {
+		InstallationID string                     `json:"installation_id"`
+		Platform       model.NotificationPlatform `json:"platform"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondBadRequest(w, "Invalid request body")
+		return
+	}
+	if req.InstallationID == "" {
+		respondBadRequest(w, "installation_id is required")
+		return
+	}
+	if !isSupportedNotificationPlatform(req.Platform) {
+		respondBadRequest(w, "platform must be one of: web, android, ios")
 		return
 	}
 
-	respondSuccess(w, "Device token deleted successfully", nil)
+	if err := h.authService.DeleteDeviceToken(r.Context(), user.ID, req.InstallationID, req.Platform); err != nil {
+		log.Error().Err(err).Msg("Failed to revoke notification endpoint")
+		respondInternalError(w, "Failed to revoke notification endpoint")
+		return
+	}
+
+	respondSuccess(w, "Notification endpoint revoked successfully", nil)
+}
+
+func isSupportedNotificationPlatform(platform model.NotificationPlatform) bool {
+	switch platform {
+	case model.NotificationPlatformWeb, model.NotificationPlatformAndroid, model.NotificationPlatformIOS:
+		return true
+	default:
+		return false
+	}
 }

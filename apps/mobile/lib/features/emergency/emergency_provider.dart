@@ -124,7 +124,7 @@ final addEmergencyNoteProvider =
       };
     });
 
-// --- Admin Authority Emergency Action Providers ---
+// --- Responder Admin Emergency Action Providers ---
 
 /// Provider for accepting an emergency on behalf of authority (admin only)
 final acceptEmergencyAsAuthorityProvider =

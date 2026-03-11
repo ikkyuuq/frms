@@ -55,10 +55,10 @@ import { cn } from "@/lib/utils";
  *   pending → accepted → assigned → dispatched → resolved
  *
  * Role actions:
- *   - admin_authority / super_admin:
+ *   - responder_admin / admin:
  *       Accept (pending→accepted), Assign team(s) (accepted→assigned),
  *       Cancel acceptance (accepted→pending)
- *   - member_authority (team lead):
+ *   - responder (team lead):
  *       Accept assignment (assigned→dispatched), Reject assignment,
  *       Resolve (dispatched→resolved)
  */
@@ -82,9 +82,9 @@ export default function EmergencyDetailPage() {
   });
 
   const em = rtData ?? emergency;
-  const isAuthority = hasRole(user, "member_authority");
-  const isAdmin = hasRole(user, "admin_authority");
-  const isSuperAdmin = hasRole(user, "super_admin");
+  const isAuthority = hasRole(user, "responder");
+  const isAdmin = hasRole(user, "responder_admin");
+  const isSuperAdmin = hasRole(user, "admin");
 
   const { data: myAuthority } = useQuery({
     queryKey: ["authority-mine"],
@@ -112,10 +112,10 @@ export default function EmergencyDetailPage() {
     !!em?.authority_id &&
     (isSuperAdmin || (!!myAuthority && em.authority_id === myAuthority.id));
 
-  // Check if the current user is a team lead (member_authority only).
-  // admin_authority can only accept emergencies and assign teams, not act as team lead.
+  // Check if the current user is a team lead (responder only).
+  // responder_admin can only accept emergencies and assign teams, not act as team lead.
   const isMemberAuthority =
-    user?.role === "member_authority";
+    user?.role === "responder";
   const isTeamLead = useMemo(() => {
     const hasAssignments = (em?.team_assignments?.length ?? 0) > 0;
     if (!hasAssignments || !isMemberAuthority) return false;

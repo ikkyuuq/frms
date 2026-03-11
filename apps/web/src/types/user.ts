@@ -1,8 +1,8 @@
 export type UserRole =
   | "user"
-  | "member_authority"
-  | "admin_authority"
-  | "super_admin";
+  | "responder"
+  | "responder_admin"
+  | "admin";
 
 export interface User {
   id: string;
@@ -12,7 +12,6 @@ export interface User {
   phone_number?: string;
   display_name: string;
   photo_url?: string;
-  device_token?: string;
   provider?: string;
   verified: boolean;
   role: UserRole;
@@ -30,11 +29,13 @@ export interface User {
 }
 
 export interface UserSettings {
+  user_id: string;
   display_name: string;
+  email: string;
+  email_verified: boolean;
   notifications: {
     push_enabled: boolean;
     email_enabled: boolean;
-    sms_enabled: boolean;
   };
   alert_severity: string;
   notify_radius: number;
@@ -42,9 +43,9 @@ export interface UserSettings {
 
 export const ROLE_LEVEL: Record<UserRole, number> = {
   user: 1,
-  member_authority: 2,
-  admin_authority: 3,
-  super_admin: 4,
+  responder: 2,
+  responder_admin: 3,
+  admin: 4,
 };
 
 export function hasRole(user: User | null, minRole: UserRole): boolean {

@@ -10,7 +10,7 @@ import (
 
 // RequireRole checks that the authenticated user has one of the allowed roles.
 // Uses the full *model.User from context (set by AuthMiddleware).
-// Respects role hierarchy: super_admin satisfies any role requirement.
+// Respects role hierarchy: admin satisfies any role requirement.
 func RequireRole(roles ...model.UserRole) func(http.Handler) http.Handler {
 	allowed := make(map[model.UserRole]bool, len(roles))
 	for _, r := range roles {
@@ -49,19 +49,19 @@ func RequireRole(roles ...model.UserRole) func(http.Handler) http.Handler {
 	}
 }
 
-// RequireAuthority is a convenience middleware that requires member_authority, admin_authority, or super_admin.
+// RequireAuthority is a convenience middleware that requires responder, responder_admin, or admin.
 func RequireAuthority() func(http.Handler) http.Handler {
-	return RequireRole(model.UserRoleMemberAuthority, model.UserRoleAdminAuthority, model.UserRoleSuperAdmin)
+	return RequireRole(model.UserRoleResponder, model.UserRoleResponderAdmin, model.UserRoleAdmin)
 }
 
-// RequireAdminAuthority is a convenience middleware that requires admin_authority or super_admin.
-func RequireAdminAuthority() func(http.Handler) http.Handler {
-	return RequireRole(model.UserRoleAdminAuthority, model.UserRoleSuperAdmin)
+// RequireResponderAdmin is a convenience middleware that requires responder_admin or admin.
+func RequireResponderAdmin() func(http.Handler) http.Handler {
+	return RequireRole(model.UserRoleResponderAdmin, model.UserRoleAdmin)
 }
 
-// RequireSuperAdmin is a convenience middleware that requires super_admin only.
-func RequireSuperAdmin() func(http.Handler) http.Handler {
-	return RequireRole(model.UserRoleSuperAdmin)
+// RequireAdmin is a convenience middleware that requires admin only.
+func RequireAdmin() func(http.Handler) http.Handler {
+	return RequireRole(model.UserRoleAdmin)
 }
 
 func respondForbidden(w http.ResponseWriter, message string) {

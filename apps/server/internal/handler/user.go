@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/fms/fms-server/internal/middleware"
@@ -121,7 +122,7 @@ func (h *UserHandler) UpdateNotifyRadius(w http.ResponseWriter, r *http.Request)
 	respondSuccess(w, "Preferences updated successfully", nil)
 }
 
-// UpdateNotificationChannelPreferences updates push/email/SMS channel preferences.
+// UpdateNotificationChannelPreferences updates push/email channel preferences.
 // Security: always uses the authenticated user from context.
 func (h *UserHandler) UpdateNotificationChannelPreferences(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
@@ -140,7 +141,11 @@ func (h *UserHandler) UpdateNotificationChannelPreferences(w http.ResponseWriter
 		return
 	}
 
-	if err := h.userService.UpdateNotificationChannelPreferences(r.Context(), user.ID, req.PushEnabled, req.EmailEnabled, req.SMSEnabled); err != nil {
+	if err := h.userService.UpdateNotificationChannelPreferences(r.Context(), user.ID, req.PushEnabled, req.EmailEnabled); err != nil {
+		if errors.Is(err, service.ErrEmailNotificationsRequireVerifiedEmail) {
+			respondBadRequest(w, err.Error())
+			return
+		}
 		log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to update notification preferences")
 		respondInternalError(w, "Failed to update notification preferences")
 		return
@@ -168,6 +173,10 @@ func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := h.userService.UpdatePreferences(r.Context(), user.ID, req.RadiusKM, req.AlertSeverity, req.Channels); err != nil {
+		if errors.Is(err, service.ErrEmailNotificationsRequireVerifiedEmail) {
+			respondBadRequest(w, err.Error())
+			return
+		}
 		log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to update preferences")
 		respondInternalError(w, "Failed to update preferences")
 		return

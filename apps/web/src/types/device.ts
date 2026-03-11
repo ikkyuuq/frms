@@ -28,6 +28,7 @@ export interface DeviceReading {
   humidity_bme?: number;
   temperature_dht?: number;
   humidity_dht?: number;
+  air_quality?: "normal" | "moderate" | "unhealthy" | "very unhealthy";
   pressure?: number;
   water_level?: number;
   water_flow_rate?: number;

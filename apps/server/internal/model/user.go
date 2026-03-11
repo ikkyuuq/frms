@@ -3,17 +3,17 @@ package model
 import "time"
 
 type User struct {
-	ID           string  `json:"id"`
-	FirebaseUID  string  `json:"firebase_uid,omitempty"`
-	Email        string  `json:"email"`
-	CountryCode  string  `json:"country_code"`
-	PhoneNumber  string  `json:"phone_number"`
-	PasswordHash string  `json:"-"`
-	DisplayName  string  `json:"display_name"`
-	PhotoURL     string  `json:"photo_url,omitempty"`
-	DeviceToken  *string `json:"device_token,omitempty"`
-	Provider     string  `json:"provider,omitempty"`
-	Verified     bool    `json:"verified"`
+	ID           string   `json:"id"`
+	FirebaseUID  string   `json:"firebase_uid,omitempty"`
+	Email        string   `json:"email"`
+	CountryCode  string   `json:"country_code"`
+	PhoneNumber  string   `json:"phone_number"`
+	PasswordHash string   `json:"-"`
+	DisplayName  string   `json:"display_name"`
+	PhotoURL     string   `json:"photo_url,omitempty"`
+	DeviceTokens []string `json:"-"`
+	Provider     string   `json:"provider,omitempty"`
+	Verified     bool     `json:"verified"`
 
 	// RBAC
 	Role     UserRole `json:"role"`
@@ -48,28 +48,28 @@ func (u *User) HasAnyRole(roles ...UserRole) bool {
 	return false
 }
 
-// IsAuthority returns true if user is member_authority or above.
+// IsAuthority returns true if user is responder or above.
 func (u *User) IsAuthority() bool {
-	return u.HasRole(UserRoleMemberAuthority)
+	return u.HasRole(UserRoleResponder)
 }
 
 type UserRole string
 
 const (
-	UserRoleUser            UserRole = "user"
-	UserRoleMemberAuthority UserRole = "member_authority"
-	UserRoleAdminAuthority  UserRole = "admin_authority"
-	UserRoleSuperAdmin      UserRole = "super_admin"
+	UserRoleUser           UserRole = "user"
+	UserRoleResponder      UserRole = "responder"
+	UserRoleResponderAdmin UserRole = "responder_admin"
+	UserRoleAdmin          UserRole = "admin"
 )
 
 // RoleLevel returns the numeric level for hierarchy comparison.
 func RoleLevel(r UserRole) int {
 	switch r {
-	case UserRoleSuperAdmin:
+	case UserRoleAdmin:
 		return 4
-	case UserRoleAdminAuthority:
+	case UserRoleResponderAdmin:
 		return 3
-	case UserRoleMemberAuthority:
+	case UserRoleResponder:
 		return 2
 	case UserRoleUser:
 		return 1
@@ -80,22 +80,24 @@ func RoleLevel(r UserRole) int {
 
 // ValidRoles are the roles that can be assigned.
 var ValidRoles = map[UserRole]bool{
-	UserRoleUser:            true,
-	UserRoleMemberAuthority: true,
-	UserRoleAdminAuthority:  true,
-	UserRoleSuperAdmin:      true,
+	UserRoleUser:           true,
+	UserRoleResponder:      true,
+	UserRoleResponderAdmin: true,
+	UserRoleAdmin:          true,
 }
 
 // NotificationsChannels is the request body for channel preference updates.
 type NotificationsChannels struct {
 	EmailEnabled bool `json:"email_enabled"`
 	PushEnabled  bool `json:"push_enabled"`
-	SMSEnabled   bool `json:"sms_enabled"`
 }
 
 // NotificationPreference is the response for user preference queries.
 type NotificationPreference struct {
+	UserID        string                `json:"user_id,omitempty"`
 	DisplayName   string                `json:"display_name"`
+	Email         string                `json:"email,omitempty"`
+	EmailVerified bool                  `json:"email_verified"`
 	Notifications NotificationsChannels `json:"notifications"`
 	AlertSeverity AlertSeverity         `json:"alert_severity"`
 	NotifyRadius  float64               `json:"notify_radius"`

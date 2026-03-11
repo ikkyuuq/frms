@@ -250,6 +250,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 			humidity_bme,
 			temperature_dht,
 			humidity_dht,
+			air_quality,
 			pressure,
 			water_level,
 			rain_detected,
@@ -257,7 +258,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 		)
 		VALUES (
 			(SELECT id FROM devices WHERE device_id = $1),
-			$2, $3, $4, $5, $6, $7, $8, $9, $10
+			$2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 		)
 		RETURNING id, created_at
 	`
@@ -277,6 +278,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 		reading.HumidityBME,
 		reading.TemperatureDHT,
 		reading.HumidityDHT,
+		reading.AirQuality,
 		reading.Pressure,
 		reading.WaterLevel,
 		reading.RainDetected,
@@ -304,6 +306,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			dr.humidity_bme,
 			dr.temperature_dht,
 			dr.humidity_dht,
+			dr.air_quality,
 			dr.pressure,
 			dr.water_level,
 			dr.rain_detected,
@@ -336,6 +339,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			&reading.HumidityBME,
 			&reading.TemperatureDHT,
 			&reading.HumidityDHT,
+			&reading.AirQuality,
 			&reading.Pressure,
 			&reading.WaterLevel,
 			&reading.RainDetected,

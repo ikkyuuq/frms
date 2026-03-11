@@ -1,6 +1,7 @@
 /// Environment configuration for the FMS app
 ///
-/// Reads all values from the loaded .env file (via flutter_dotenv).
+/// Reads most values from the loaded .env file (via flutter_dotenv) and
+/// uses Firebase defaults from firebase_options.dart where available.
 /// The correct .env file (.env.dev or .env.prod) is loaded in main.dart
 /// based on build mode:
 /// - Debug/profile: .env.dev (override with --dart-define=APP_ENV=prod)
@@ -13,8 +14,9 @@
 library;
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:fms/firebase_options.dart';
 
-/// Configuration class that reads all values from the loaded .env file
+/// Configuration class that reads general values from the loaded .env file
 class EnvironmentConfig {
   const EnvironmentConfig._();
 
@@ -24,7 +26,9 @@ class EnvironmentConfig {
 
   /// Firebase Realtime Database URL
   static String get firebaseDatabaseUrl =>
-      dotenv.env['FIREBASE_DATABASE_URL'] ?? '';
+      dotenv.env['FIREBASE_DATABASE_URL'] ??
+      DefaultFirebaseOptions.currentPlatform.databaseURL ??
+      '';
 
   /// Whether to enable debug logging
   static bool get enableDebugLogging =>

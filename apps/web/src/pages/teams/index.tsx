@@ -24,8 +24,8 @@ import { useState } from "react";
 export default function TeamListPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const isSuperAdmin = hasRole(user, "super_admin");
-  const isAdmin = hasRole(user, "admin_authority");
+  const isSuperAdmin = hasRole(user, "admin");
+  const isAdmin = hasRole(user, "responder_admin");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<CreateTeamPayload>({
     name: "",
@@ -45,7 +45,7 @@ export default function TeamListPage() {
     queryFn: teamService.list,
   });
 
-  // Filter teams for authority admin - only show teams under their authority
+  // Filter teams for responder admin - only show teams under their authority
   const visibleTeams = isSuperAdmin
     ? teams
     : teams?.filter(
@@ -56,7 +56,7 @@ export default function TeamListPage() {
 
   const createTeam = useMutation({
     mutationFn: () => {
-      // For authority admin, automatically set the authority_id
+      // For responder admin, automatically set the authority_id
       const payload =
         isAdmin && !isSuperAdmin && myAuthority
           ? { ...form, authority_id: myAuthority.id }

@@ -51,20 +51,24 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDm36061xPngzI6hElHJ8yu3iUFCUCpH7g',
-    appId: '1:820954450991:android:152dc0d4e04ff543158ada',
-    messagingSenderId: '820954450991',
-    projectId: 'frms-1231f',
-    storageBucket: 'frms-1231f.firebasestorage.app',
+    apiKey: 'AIzaSyCbdgNlr9d5MPhkxB6N5pHbbfmHhDSERco',
+    appId: '1:1090955825921:android:7c5814318e396a19934100',
+    messagingSenderId: '1090955825921',
+    projectId: 'frms-c21a7',
+    databaseURL: 'https://frms-c21a7-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'frms-c21a7.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyDoM3kDoHTOrK7WxbnLvZVT1dqFliQ7mw0',
-    appId: '1:820954450991:ios:24a7a7addeeb2757158ada',
-    messagingSenderId: '820954450991',
-    projectId: 'frms-1231f',
-    storageBucket: 'frms-1231f.firebasestorage.app',
-    iosBundleId: 'com.example.fms',
+    apiKey: 'AIzaSyDGMjneRkgeXkjFZ8ryYb4fiEHGpGisFQY',
+    appId: '1:1090955825921:ios:6aea60bd164ada99934100',
+    messagingSenderId: '1090955825921',
+    projectId: 'frms-c21a7',
+    databaseURL: 'https://frms-c21a7-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'frms-c21a7.firebasestorage.app',
+    androidClientId: '1090955825921-33m60jeroq3u2lra1fc42lvp93t0stdf.apps.googleusercontent.com',
+    iosClientId: '1090955825921-vpt8stjcovefuq6838eov5a8a8u77g05.apps.googleusercontent.com',
+    iosBundleId: 'com.msu.frms',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(

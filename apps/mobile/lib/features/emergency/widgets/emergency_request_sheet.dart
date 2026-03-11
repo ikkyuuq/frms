@@ -106,9 +106,22 @@ class _EmergencyRequestSheetState extends ConsumerState<EmergencyRequestSheet> {
       ref.invalidate(emergencyProvider);
 
       if (mounted && Navigator.canPop(context)) {
-        Navigator.maybePop(context);
+        await Navigator.maybePop(context);
       }
     } catch (e) {
+      // Reconcile possible client timeout/network drop where server may have
+      // already persisted the emergency.
+      final existingEmergency = await ref
+          .read(emergencyRepositoryProvider)
+          .getMyEmergency();
+      if (existingEmergency != null) {
+        ref.invalidate(emergencyProvider);
+        if (mounted && Navigator.canPop(context)) {
+          await Navigator.maybePop(context);
+        }
+        return;
+      }
+
       if (mounted) {
         setState(() => _isSubmitting = false);
         _showError('Failed to send emergency: $e');

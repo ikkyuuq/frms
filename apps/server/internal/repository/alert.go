@@ -66,6 +66,17 @@ func (r *AlertRepository) UpdateAlertStatus(ctx context.Context, alertID string,
 	return nil
 }
 
+func (r *AlertRepository) DeleteAlert(ctx context.Context, alertID string) error {
+	log := util.GetLogger()
+
+	if _, err := r.db.Exec(ctx, `DELETE FROM alerts WHERE id = $1`, alertID); err != nil {
+		log.Error().Err(err).Str("alert_id", alertID).Msg("Failed to delete alert")
+		return err
+	}
+
+	return nil
+}
+
 func (r *AlertRepository) FindAlertByID(ctx context.Context, alertID string) (*model.Alert, error) {
 	log := util.GetLogger()
 

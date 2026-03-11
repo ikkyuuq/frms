@@ -33,11 +33,11 @@ func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team
 	if err != nil {
 		return fmt.Errorf("failed to authenticate creator: %w", err)
 	}
-	if !creator.HasRole(model.UserRoleAdminAuthority) {
-		return fmt.Errorf("permission denied: only admin_authority or higher can create teams")
+	if !creator.HasRole(model.UserRoleResponderAdmin) {
+		return fmt.Errorf("permission denied: only responder_admin or higher can create teams")
 	}
 
-	if creator.Role != model.UserRoleSuperAdmin {
+	if creator.Role != model.UserRoleAdmin {
 		if team.AuthorityID == nil {
 			return fmt.Errorf("permission denied: authority_id is required")
 		}
@@ -91,7 +91,7 @@ func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) e
 		return fmt.Errorf("user not found")
 	}
 
-	// Auto-promote user role if currently 'user' (level 1) -> 'member_authority' (level 2)
+	// Auto-promote user role if currently 'user' (level 1) -> 'responder' (level 2)
 	needsPromotion := user.Role == model.UserRoleUser
 
 	if needsPromotion {
@@ -107,8 +107,8 @@ func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) e
 			return fmt.Errorf("failed to add team member: %w", err)
 		}
 
-		// Promote user role to member_authority
-		if err := s.userRepo.UpdateRoleTx(ctx, tx, member.UserID, model.UserRoleMemberAuthority); err != nil {
+		// Promote user role to responder
+		if err := s.userRepo.UpdateRoleTx(ctx, tx, member.UserID, model.UserRoleResponder); err != nil {
 			return fmt.Errorf("failed to update user role: %w", err)
 		}
 
@@ -121,8 +121,8 @@ func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) e
 			Str("user_id", member.UserID).
 			Str("team_id", member.TeamID).
 			Str("old_role", string(model.UserRoleUser)).
-			Str("new_role", string(model.UserRoleMemberAuthority)).
-			Msg("User auto-promoted to member_authority when added to team")
+			Str("new_role", string(model.UserRoleResponder)).
+			Msg("User auto-promoted to responder when added to team")
 	} else {
 		// No promotion needed, just add to team
 		if err := s.teamRepo.AddMember(ctx, member); err != nil {
@@ -151,14 +151,14 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 	// Check if user is admin of any authority
 	authority, err := s.authorityRepo.FindByAdminUser(ctx, userID)
 	if err != nil {
-		log.Error().Err(err).Str("user_id", userID).Msg("Failed to check authority admin status")
+		log.Error().Err(err).Str("user_id", userID).Msg("Failed to check responder admin status")
 		return nil // Don't fail the removal
 	}
 
 	// Only demote if:
 	// 1. User has no remaining teams
 	// 2. User is not admin of any authority
-	// 3. User is currently member_authority (not super_admin or admin_authority)
+	// 3. User is currently responder (not admin or responder_admin)
 	if len(remainingTeams) == 0 && authority == nil {
 		user, err := s.userRepo.FindByID(ctx, userID)
 		if err != nil {
@@ -166,7 +166,7 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 			return nil // Don't fail the removal
 		}
 
-		if user.Role == model.UserRoleMemberAuthority {
+		if user.Role == model.UserRoleResponder {
 			log.Info().
 				Str("user_id", userID).
 				Str("old_role", string(user.Role)).

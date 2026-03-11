@@ -2,7 +2,7 @@ import { apiFetch } from "@/config/api";
 import type { Authority, AuthorityWithAdmin, CreateAuthorityPayload, UpdateAuthorityPayload } from "@/types/authority";
 
 export const authorityService = {
-  // Super Admin endpoints
+  // Admin endpoints
   list: () => apiFetch<Authority[]>("/authorities"),
 
   get: (id: string) => apiFetch<AuthorityWithAdmin>(`/authorities/${id}`),
@@ -35,6 +35,6 @@ export const authorityService = {
       method: "DELETE",
     }),
 
-  // Authority Admin endpoints
+  // Responder Admin endpoints
   getMine: () => apiFetch<AuthorityWithAdmin>("/authorities/mine"),
 };

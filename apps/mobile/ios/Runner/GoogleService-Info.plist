@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>820954450991-jdgi8el0mf5tr4rughaablkfescfnr15.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.820954450991-jdgi8el0mf5tr4rughaablkfescfnr15</string>
+	<key>API_KEY</key>
+	<string>AIzaSyDoM3kDoHTOrK7WxbnLvZVT1dqFliQ7mw0</string>
+	<key>GCM_SENDER_ID</key>
+	<string>820954450991</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.example.fms</string>
+	<key>PROJECT_ID</key>
+	<string>frms-1231f</string>
+	<key>STORAGE_BUCKET</key>
+	<string>frms-1231f.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:820954450991:ios:24a7a7addeeb2757158ada</string>
+	<key>DATABASE_URL</key>
+	<string>https://frms-1231f-default-rtdb.asia-southeast1.firebasedatabase.app</string>
+</dict>
+</plist>

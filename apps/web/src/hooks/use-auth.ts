@@ -14,6 +14,7 @@ import { auth, googleProvider, facebookProvider, messaging, deleteToken } from "
 import { apiFetch } from "@/config/api";
 import { authService } from "@/services/auth";
 import type { User } from "@/types/user";
+import { getPushInstallationId } from "@/lib/push-installation";
 
 interface AuthState {
   firebaseUser: FirebaseUser | null;
@@ -176,6 +177,10 @@ export function useAuthProvider(): AuthContextType {
           // Delete token from backend
           await apiFetch("/auth/device-token", {
             method: "DELETE",
+            body: JSON.stringify({
+              installation_id: getPushInstallationId(),
+              platform: "web",
+            }),
           });
           console.log("FCM: Token deleted from backend");
         } catch (err) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { userService } from "@/services/user";
@@ -15,11 +15,12 @@ import {
   LogOut,
   Shield,
   RefreshCw,
+  Fingerprint,
 } from "lucide-react";
 import { useFCM } from "@/hooks/use-fcm";
 
 export default function ProfilePage() {
-  const { user, signOut } = useAuth();
+  const { user, firebaseUser, signOut } = useAuth();
   const qc = useQueryClient();
   const { reRegister, isRegistered, currentToken, isSupported } = useFCM();
   const [isReRegistering, setIsReRegistering] = useState(false);
@@ -39,6 +40,17 @@ export default function ProfilePage() {
     settings?.notify_radius ?? user?.notify_radius_km ?? 10,
   );
 
+  useEffect(() => {
+    if (settings?.notify_radius !== undefined) {
+      setRadius(settings.notify_radius);
+      return;
+    }
+
+    if (user?.notify_radius_km !== undefined) {
+      setRadius(user.notify_radius_km);
+    }
+  }, [settings?.notify_radius, user?.notify_radius_km]);
+
   const updateNotifs = useMutation({
     mutationFn: userService.updateNotifications,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["user-settings"] }),
@@ -50,6 +62,16 @@ export default function ProfilePage() {
   });
 
   if (!user) return null;
+
+  const hasEmail = !!(settings?.email || user.email);
+  const isEmailVerified = settings?.email_verified ?? firebaseUser?.emailVerified ?? user.verified;
+  const canUseEmailNotifications = hasEmail && isEmailVerified;
+  const emailNotificationDescription = !hasEmail
+    ? "Add an email address to enable email alerts"
+    : !isEmailVerified
+      ? "Verify your email address to enable email alerts"
+      : "Receive updates via email";
+  const displayEmail = settings?.email || user.email || "Not set";
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -84,6 +106,10 @@ export default function ProfilePage() {
               <Shield className="h-3.5 w-3.5 shrink-0" />
               {user.role.replace(/_/g, " ")}
             </div>
+            <div className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-zinc-400">
+              <Fingerprint className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{settings?.user_id || user.id}</span>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -97,7 +123,7 @@ export default function ProfilePage() {
           <div className="flex items-center gap-3">
             <Mail className="h-5 w-5 shrink-0 text-gray-400" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{user.email}</p>
+              <p className="truncate text-sm font-medium">{displayEmail}</p>
               <p className="text-xs text-gray-400">Email</p>
             </div>
           </div>
@@ -130,22 +156,29 @@ export default function ProfilePage() {
                 "push_enabled",
                 "Push Notifications",
                 "Receive alerts on your device",
+                false,
               ],
               [
                 "email_enabled",
                 "Email Notifications",
-                "Receive updates via email",
+                emailNotificationDescription,
+                !canUseEmailNotifications,
               ],
-              ["sms_enabled", "SMS Notifications", "Receive alerts via text"],
             ] as const
-          ).map(([key, label, desc]) => (
+          ).map(([key, label, desc, disabled]) => (
             <div key={key} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium">{label}</p>
                 <p className="text-xs text-gray-400">{desc}</p>
               </div>
               <Switch
-                checked={settings?.notifications?.[key] ?? user[key]}
+                checked={
+                  key === "email_enabled"
+                    ? canUseEmailNotifications &&
+                      (settings?.notifications?.email_enabled ?? user.email_enabled)
+                    : (settings?.notifications?.push_enabled ?? user.push_enabled)
+                }
+                disabled={disabled || updateNotifs.isPending}
                 onChange={(val) =>
                   updateNotifs.mutate({
                     push_enabled:
@@ -158,11 +191,6 @@ export default function ProfilePage() {
                         ? val
                         : (settings?.notifications?.email_enabled ??
                           user.email_enabled),
-                    sms_enabled:
-                      key === "sms_enabled"
-                        ? val
-                        : (settings?.notifications?.sms_enabled ??
-                          user.sms_enabled),
                   })
                 }
               />

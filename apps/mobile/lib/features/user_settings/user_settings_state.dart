@@ -6,39 +6,27 @@ import 'package:flutter/foundation.dart';
 class NotificationSettings {
   final bool pushEnabled;
   final bool emailEnabled;
-  final bool smsEnabled;
 
   const NotificationSettings({
     this.pushEnabled = true,
     this.emailEnabled = false,
-    this.smsEnabled = false,
   });
 
-  NotificationSettings copyWith({
-    bool? pushEnabled,
-    bool? emailEnabled,
-    bool? smsEnabled,
-  }) {
+  NotificationSettings copyWith({bool? pushEnabled, bool? emailEnabled}) {
     return NotificationSettings(
       pushEnabled: pushEnabled ?? this.pushEnabled,
       emailEnabled: emailEnabled ?? this.emailEnabled,
-      smsEnabled: smsEnabled ?? this.smsEnabled,
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'push_enabled': pushEnabled,
-      'email_enabled': emailEnabled,
-      'sms_enabled': smsEnabled,
-    };
+    return {'push_enabled': pushEnabled, 'email_enabled': emailEnabled};
   }
 
   factory NotificationSettings.fromJson(Map<String, dynamic> json) {
     return NotificationSettings(
       pushEnabled: json['push_enabled'] as bool? ?? true,
       emailEnabled: json['email_enabled'] as bool? ?? false,
-      smsEnabled: json['sms_enabled'] as bool? ?? false,
     );
   }
 
@@ -47,19 +35,18 @@ class NotificationSettings {
     if (identical(this, other)) return true;
     return other is NotificationSettings &&
         other.pushEnabled == pushEnabled &&
-        other.emailEnabled == emailEnabled &&
-        other.smsEnabled == smsEnabled;
+        other.emailEnabled == emailEnabled;
   }
 
   @override
-  int get hashCode => Object.hash(pushEnabled, emailEnabled, smsEnabled);
+  int get hashCode => Object.hash(pushEnabled, emailEnabled);
 }
 
 /// Complete user settings state.
 /// Maps to server model.NotificationPreference response shape:
 /// {
 ///   "display_name": "...",
-///   "notifications": { "push_enabled": ..., "email_enabled": ..., "sms_enabled": ... },
+///   "notifications": { "push_enabled": ..., "email_enabled": ... },
 ///   "alert_severity": "info",
 ///   "notify_radius": 10.0
 /// }
@@ -68,8 +55,14 @@ class UserSettingsState {
   /// User's display name
   final String displayName;
 
-  /// User's email address (from Firebase, not stored in preferences)
+  /// Backend user UUID
+  final String userId;
+
+  /// User's email address from the server settings response
   final String email;
+
+  /// Whether the user's email is verified
+  final bool emailVerified;
 
   /// Notification channel preferences
   final NotificationSettings notifications;
@@ -91,7 +84,9 @@ class UserSettingsState {
 
   const UserSettingsState({
     this.displayName = '',
+    this.userId = '',
     this.email = '',
+    this.emailVerified = false,
     this.notifications = const NotificationSettings(),
     this.alertSeverity = 'info',
     this.notifyRadius = 10.0,
@@ -100,7 +95,9 @@ class UserSettingsState {
 
   UserSettingsState copyWith({
     String? displayName,
+    String? userId,
     String? email,
+    bool? emailVerified,
     NotificationSettings? notifications,
     String? alertSeverity,
     double? notifyRadius,
@@ -109,7 +106,9 @@ class UserSettingsState {
   }) {
     return UserSettingsState(
       displayName: displayName ?? this.displayName,
+      userId: userId ?? this.userId,
       email: email ?? this.email,
+      emailVerified: emailVerified ?? this.emailVerified,
       notifications: notifications ?? this.notifications,
       alertSeverity: alertSeverity ?? this.alertSeverity,
       notifyRadius: notifyRadius ?? this.notifyRadius,
@@ -120,6 +119,9 @@ class UserSettingsState {
   Map<String, dynamic> toJson() {
     return {
       'display_name': displayName,
+      'user_id': userId,
+      'email': email,
+      'email_verified': emailVerified,
       'notifications': notifications.toJson(),
       'notify_radius': notifyRadius,
       'alert_severity': alertSeverity,
@@ -129,7 +131,9 @@ class UserSettingsState {
   factory UserSettingsState.fromJson(Map<String, dynamic> json) {
     return UserSettingsState(
       displayName: json['display_name'] as String? ?? '',
+      userId: json['user_id'] as String? ?? '',
       email: json['email'] as String? ?? '',
+      emailVerified: json['email_verified'] as bool? ?? false,
       notifications: json['notifications'] != null
           ? NotificationSettings.fromJson(
               json['notifications'] as Map<String, dynamic>,
@@ -145,12 +149,22 @@ class UserSettingsState {
     if (identical(this, other)) return true;
     return other is UserSettingsState &&
         other.displayName == displayName &&
+        other.userId == userId &&
+        other.email == email &&
+        other.emailVerified == emailVerified &&
         other.notifications == notifications &&
         other.notifyRadius == notifyRadius &&
         other.alertSeverity == alertSeverity;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(displayName, notifications, notifyRadius, alertSeverity);
+  int get hashCode => Object.hash(
+    displayName,
+    userId,
+    email,
+    emailVerified,
+    notifications,
+    notifyRadius,
+    alertSeverity,
+  );
 }

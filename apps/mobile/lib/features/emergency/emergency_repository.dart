@@ -89,8 +89,8 @@ class EmergencyRepository {
   }
 
   /// Get emergencies assigned to the current user's teams.
-  /// For member_authority users, server filters to only return team-assigned emergencies.
-  /// For admin_authority users, returns all emergencies they can see.
+  /// For responder users, server filters to only return team-assigned emergencies.
+  /// For responder_admin users, returns all emergencies they can see.
   Future<List<Emergency>> getMyTeamEmergencies() async {
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
@@ -154,7 +154,7 @@ class EmergencyRepository {
     }
   }
 
-  /// Accept an emergency as a team member (member_authority).
+  /// Accept an emergency as a team member (responder).
   Future<void> acceptEmergency(String emergencyId, {String? teamId}) async {
     try {
       await _apiClient.post(
@@ -167,7 +167,7 @@ class EmergencyRepository {
     }
   }
 
-  /// Accept an emergency on behalf of authority (admin_authority only).
+  /// Accept an emergency on behalf of authority (responder_admin only).
   Future<void> acceptEmergencyAsAuthority(
     String emergencyId,
     String authorityId,
@@ -183,7 +183,7 @@ class EmergencyRepository {
     }
   }
 
-  /// Cancel authority acceptance and return emergency to pending (admin_authority only).
+  /// Cancel authority acceptance and return emergency to pending (responder_admin only).
   Future<void> cancelAuthorityAcceptance(String emergencyId) async {
     try {
       await _apiClient.post('/api/v1/emergency/$emergencyId/cancel-acceptance');
@@ -193,7 +193,7 @@ class EmergencyRepository {
     }
   }
 
-  /// Assign a team to an already accepted emergency (admin_authority only).
+  /// Assign a team to an already accepted emergency (responder_admin only).
   Future<void> assignTeam(String emergencyId, String teamId) async {
     try {
       await _apiClient.post(

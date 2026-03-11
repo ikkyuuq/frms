@@ -84,14 +84,13 @@ class UserSettingsRepository {
 
   /// Update notification channel preferences.
   /// PUT /api/v1/user/settings/notifications
-  /// Body: { "push_enabled": bool, "email_enabled": bool, "sms_enabled": bool }
+  /// Body: { "push_enabled": bool, "email_enabled": bool }
   Future<void> updateNotificationChannels(NotificationSettings settings) async {
     await _apiClient.put(
       '/api/v1/user/settings/notifications',
       data: {
         'push_enabled': settings.pushEnabled,
         'email_enabled': settings.emailEnabled,
-        'sms_enabled': settings.smsEnabled,
       },
     );
 

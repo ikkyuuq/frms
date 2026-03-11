@@ -1,4 +1,4 @@
-.PHONY: run test lint migrate-up migrate-down migrate-create clean
+.PHONY: run test lint migrate-up migrate-down migrate-create clean seed-test-accounts cleanup-environment
 
 include .env
 
@@ -41,6 +41,14 @@ migrate-create:
 # Build binary
 build:
 	go build -o bin/fms-server cmd/server/main.go
+
+# Seed QA test accounts in Firebase and PostgreSQL
+seed-test-accounts:
+	go run ./cmd/seed-test-accounts
+
+# Clean PostgreSQL + Firebase data with safety confirmations
+cleanup-environment:
+	go run ./cmd/cleanup-environment $(ARGS)
 
 # Clean build artifacts
 clean:

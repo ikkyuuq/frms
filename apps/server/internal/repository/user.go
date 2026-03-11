@@ -17,15 +17,14 @@ func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
 
-const userSelectCols = `id, firebase_uid, email, password_hash, display_name, photo_url, role, device_token, phone_number, country_code, provider, verified, is_active, created_at, updated_at`
+const userSelectCols = `id, firebase_uid, email, password_hash, display_name, photo_url, role, phone_number, country_code, provider, verified, is_active, created_at, updated_at`
 
 func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, error) {
 	user := &model.User{}
 	var firebaseUID, phoneNumber, countryCode, provider, photoURL *string
 	err := scanner.Scan(
 		&user.ID, &firebaseUID, &user.Email, &user.PasswordHash, &user.DisplayName, &photoURL,
-		&user.Role, &user.DeviceToken,
-		&phoneNumber, &countryCode, &provider, &user.Verified, &user.IsActive,
+		&user.Role, &phoneNumber, &countryCode, &provider, &user.Verified, &user.IsActive,
 		&user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
@@ -53,14 +52,14 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	log := util.GetLogger()
 
 	query := `
-	INSERT INTO users (firebase_uid, email, password_hash, display_name, photo_url, phone_number, country_code, provider, verified, role, device_token, is_active)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, TRUE)
+	INSERT INTO users (firebase_uid, email, password_hash, display_name, photo_url, phone_number, country_code, provider, verified, role, is_active)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE)
 	RETURNING id, created_at
 	`
 	err := r.db.QueryRow(ctx, query,
 		user.FirebaseUID, user.Email, user.PasswordHash, user.DisplayName, user.PhotoURL,
 		user.PhoneNumber, user.CountryCode, user.Provider, user.Verified,
-		user.Role, user.DeviceToken,
+		user.Role,
 	).Scan(&user.ID, &user.CreatedAt)
 	if err != nil {
 		log.Error().Err(err).Str("email", user.Email).Msg("Failed to create user")
@@ -76,14 +75,14 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) error {
 	query := `
 	UPDATE users SET
 		firebase_uid = $2, email = $3, password_hash = $4, display_name = $5, photo_url = $6,
-		role = $7, device_token = $8, phone_number = $9, country_code = $10,
-		provider = $11, verified = $12, is_active = $13, updated_at = NOW()
+		role = $7, phone_number = $8, country_code = $9,
+		provider = $10, verified = $11, is_active = $12, updated_at = NOW()
 	WHERE id = $1
 	RETURNING updated_at
 	`
 	err := r.db.QueryRow(ctx, query,
 		user.ID, user.FirebaseUID, user.Email, user.PasswordHash, user.DisplayName, user.PhotoURL,
-		user.Role, user.DeviceToken, user.PhoneNumber, user.CountryCode,
+		user.Role, user.PhoneNumber, user.CountryCode,
 		user.Provider, user.Verified, user.IsActive,
 	).Scan(&user.UpdatedAt)
 	if err != nil {
@@ -131,22 +130,25 @@ func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Locat
 
 	query := `
 	SELECT DISTINCT
-		u.id, u.email, u.country_code, u.phone_number, u.role, u.device_token, u.display_name, u.provider,
-		u.push_enabled, u.email_enabled, u.min_alert_severity
+		u.id, u.email, u.country_code, u.phone_number, u.role, u.display_name, u.provider,
+		u.push_enabled, u.email_enabled, u.min_alert_severity, u.verified
 	FROM users u
 	WHERE u.is_active = TRUE
-		AND (u.push_enabled = TRUE OR u.email_enabled = TRUE OR u.sms_enabled = TRUE)
 		AND (
 			u.location IS NULL
 			OR (
-				ST_DistanceSphere(
-					ST_SetSRID(ST_MakePoint($2, $1), 4326),
-					u.location
-				) <= ($3 * 1000)
-				AND ST_DistanceSphere(
-					ST_SetSRID(ST_MakePoint($2, $1), 4326),
-					u.location
-				) <= (u.notify_radius_km * 1000)
+				(
+					6371 * ACOS(
+						LEAST(
+							1.0,
+							GREATEST(
+								-1.0,
+								COS(RADIANS($1)) * COS(RADIANS(ST_Y(u.location))) * COS(RADIANS(ST_X(u.location)) - RADIANS($2)) +
+								SIN(RADIANS($1)) * SIN(RADIANS(ST_Y(u.location)))
+							)
+						)
+					)
+				) <= LEAST($3, u.notify_radius_km)
 			)
 		)
 	`
@@ -164,8 +166,9 @@ func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Locat
 		var provider, countryCode, phoneNumber *string
 		err := rows.Scan(
 			&user.ID, &user.Email, &countryCode, &phoneNumber,
-			&user.Role, &user.DeviceToken, &user.DisplayName, &provider,
+			&user.Role, &user.DisplayName, &provider,
 			&user.PushEnabled, &user.EmailEnabled, &user.MinAlertSeverity,
+			&user.Verified,
 		)
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to scan user row")
@@ -189,13 +192,14 @@ func (r *UserRepository) FindPreferencesByFirebaseUID(ctx context.Context, fireb
 	log := util.GetLogger()
 
 	query := `
-	SELECT u.display_name, u.email_enabled, u.sms_enabled, u.push_enabled, u.min_alert_severity, u.notify_radius_km
+	SELECT u.id, u.display_name, u.email, u.verified, u.email_enabled, u.push_enabled, u.min_alert_severity, u.notify_radius_km
 	FROM users u WHERE u.firebase_uid = $1
 	`
 	pref := &model.NotificationPreference{}
 	err := r.db.QueryRow(ctx, query, firebaseUID).Scan(
-		&pref.DisplayName, &pref.Notifications.EmailEnabled, &pref.Notifications.SMSEnabled,
-		&pref.Notifications.PushEnabled, &pref.AlertSeverity, &pref.NotifyRadius,
+		&pref.UserID, &pref.DisplayName, &pref.Email, &pref.EmailVerified,
+		&pref.Notifications.EmailEnabled, &pref.Notifications.PushEnabled,
+		&pref.AlertSeverity, &pref.NotifyRadius,
 	)
 	if err != nil {
 		log.Warn().Err(err).Str("firebase_uid", firebaseUID).Msg("Failed to find user preferences")
@@ -216,11 +220,11 @@ func (r *UserRepository) UpsertLocation(ctx context.Context, userID string, lati
 	return err
 }
 
-func (r *UserRepository) UpsertNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled, emailEnabled, smsEnabled bool) error {
+func (r *UserRepository) UpsertNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled, emailEnabled bool) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
-		`UPDATE users SET push_enabled = $1, email_enabled = $2, sms_enabled = $3, updated_at = NOW() WHERE id = $4`,
-		pushEnabled, emailEnabled, smsEnabled, userID,
+		`UPDATE users SET push_enabled = $1, email_enabled = $2, sms_enabled = FALSE, updated_at = NOW() WHERE id = $3`,
+		pushEnabled, emailEnabled, userID,
 	)
 	if err != nil {
 		log.Error().Err(err).Str("user_id", userID).Msg("Failed to update notification channel prefs")
@@ -240,11 +244,11 @@ func (r *UserRepository) UpsertNotifyRadiusPreferences(ctx context.Context, user
 	return err
 }
 
-func (r *UserRepository) UpsertNotificationPreferences(ctx context.Context, userID string, radius float64, severity string, email, sms, push bool) error {
+func (r *UserRepository) UpsertNotificationPreferences(ctx context.Context, userID string, radius float64, severity string, email, push bool) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
-		`UPDATE users SET notify_radius_km = $1, min_alert_severity = $2, email_enabled = $3, sms_enabled = $4, push_enabled = $5, updated_at = NOW() WHERE id = $6`,
-		radius, severity, email, sms, push, userID,
+		`UPDATE users SET notify_radius_km = $1, min_alert_severity = $2, email_enabled = $3, sms_enabled = FALSE, push_enabled = $4, updated_at = NOW() WHERE id = $5`,
+		radius, severity, email, push, userID,
 	)
 	if err != nil {
 		log.Error().Err(err).Str("user_id", userID).Msg("Failed to update notification preferences")
@@ -255,7 +259,7 @@ func (r *UserRepository) UpsertNotificationPreferences(ctx context.Context, user
 func (r *UserRepository) FindByRole(ctx context.Context, role string) ([]*model.User, error) {
 	log := util.GetLogger()
 	query := `
-	SELECT DISTINCT u.id, u.email, u.country_code, u.phone_number, u.role, u.device_token
+	SELECT DISTINCT u.id, u.email, u.country_code, u.phone_number, u.role
 	FROM users u WHERE u.role = $1 AND u.is_active = TRUE
 	`
 	rows, err := r.db.Query(ctx, query, role)
@@ -269,7 +273,7 @@ func (r *UserRepository) FindByRole(ctx context.Context, role string) ([]*model.
 	for rows.Next() {
 		user := &model.User{}
 		var countryCode, phoneNumber *string
-		if err := rows.Scan(&user.ID, &user.Email, &countryCode, &phoneNumber, &user.Role, &user.DeviceToken); err != nil {
+		if err := rows.Scan(&user.ID, &user.Email, &countryCode, &phoneNumber, &user.Role); err != nil {
 			log.Error().Err(err).Msg("Failed to scan user row")
 			return nil, err
 		}
@@ -282,11 +286,6 @@ func (r *UserRepository) FindByRole(ctx context.Context, role string) ([]*model.
 		users = append(users, user)
 	}
 	return users, rows.Err()
-}
-
-func (r *UserRepository) ClearDeviceToken(ctx context.Context, userID string) error {
-	_, err := r.db.Exec(ctx, `UPDATE users SET device_token = NULL WHERE id = $1`, userID)
-	return err
 }
 
 // UpdateRole updates only the user's role field.

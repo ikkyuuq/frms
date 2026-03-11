@@ -73,6 +73,7 @@ func main() {
 	deviceRepo := repository.NewDeviceRepository(pool)
 	alertRepo := repository.NewAlertRepository(pool)
 	notificationRepo := repository.NewNotificationRepository(pool)
+	endpointRepo := repository.NewNotificationEndpointRepository(pool)
 	emergencyRepo := repository.NewEmergencyRepository(pool)
 	teamRepo := repository.NewTeamRepository(pool)
 	authorityRepo := repository.NewAuthorityRepository(pool)
@@ -80,14 +81,14 @@ func main() {
 	// Services
 	userService := service.NewUserService(userRepo)
 	weatherService := service.NewWeatherService(openWeatherClient)
-	authService := service.NewAuthService(userRepo, authClient)
+	authService := service.NewAuthService(userRepo, endpointRepo, authClient)
 	teamService := service.NewTeamService(teamRepo, userRepo, authorityRepo, pool)
 	authorityService := service.NewAuthorityService(authorityRepo, userRepo, teamRepo)
 
 	// Notification channels
 	channelRegistry := service.NewChannelRegistry()
 	if messagingClient != nil {
-		channelRegistry.Register(service.NewFCMChannel(messagingClient))
+		channelRegistry.Register(service.NewFCMChannel(messagingClient, endpointRepo))
 		log.Info().Msg("FCM push notification channel registered")
 	}
 	if sendgridClient != nil {
@@ -95,7 +96,7 @@ func main() {
 		log.Info().Msg("SendGrid email notification channel registered")
 	}
 
-	notificationService := service.NewNotificationService(userService, notificationRepo, channelRegistry)
+	notificationService := service.NewNotificationService(userService, notificationRepo, endpointRepo, channelRegistry)
 	alertDispatcher := service.NewAlertDispatcher(notificationService)
 	alertService := service.NewAlertService(deviceRepo, alertRepo, alertDispatcher)
 	emergencyService := service.NewEmergencyService(databaseClient, emergencyRepo, teamRepo, authorityRepo, alertService, notificationService)
@@ -223,7 +224,7 @@ func main() {
 		r.Get("/api/v1/weather/hourly/{lat}/{lon}", weatherHandler.GetHourlyWeather)
 		r.Get("/api/v1/weather/daily/{lat}/{lon}", weatherHandler.GetDailyWeather)
 
-		// --- Authority routes (member_authority, admin_authority, super_admin) ---
+		// --- Authority routes (responder, responder_admin, admin) ---
 		// These are for team members who have been assigned emergencies by admin
 		r.Group(func(r chi.Router) {
 			r.Use(mw.RequireAuthority())
@@ -237,10 +238,10 @@ func main() {
 			r.Post("/api/v1/emergency/{emergency_id}/notes", emergencyHandler.AddEmergencyNote)
 		})
 
-		// --- Admin authority routes (admin_authority, super_admin) ---
+		// --- Admin authority routes (responder_admin, admin) ---
 		// Only admins can accept emergencies and assign to teams
 		r.Group(func(r chi.Router) {
-			r.Use(mw.RequireAdminAuthority())
+			r.Use(mw.RequireResponderAdmin())
 
 			// Admin controls the workflow: accept, assign
 			// Workflow: pending -> accepted -> assigned -> dispatched -> resolved
@@ -249,7 +250,7 @@ func main() {
 			r.Post("/api/v1/emergency/{emergency_id}/cancel-acceptance", emergencyHandler.CancelAuthorityAcceptance)
 			r.Get("/api/v1/emergency/dashboard", emergencyHandler.GetDashboard)
 
-			// Team management (admin_authority can create teams under their authority)
+			// Team management (responder_admin can create teams under their authority)
 			r.Get("/api/v1/teams", teamHandler.ListTeams)
 			r.Post("/api/v1/teams", teamHandler.CreateTeam)
 			r.Get("/api/v1/teams/{id}", teamHandler.GetTeam)
@@ -263,11 +264,11 @@ func main() {
 
 		// --- Super admin routes ---
 		r.Group(func(r chi.Router) {
-			r.Use(mw.RequireSuperAdmin())
+			r.Use(mw.RequireAdmin())
 
 			r.Put("/api/v1/users/{id}/role", authHandler.AssignRole)
 
-			// Authority management (super admin only)
+			// Authority management (admin only)
 			r.Post("/api/v1/authorities", authorityHandler.CreateAuthority)
 			r.Get("/api/v1/authorities", authorityHandler.ListAuthorities)
 			r.Get("/api/v1/authorities/{id}", authorityHandler.GetAuthority)
@@ -277,9 +278,9 @@ func main() {
 			r.Delete("/api/v1/authorities/{id}/admin", authorityHandler.RemoveAdmin)
 		})
 
-		// Authority admin routes (admin_authority and super_admin)
+		// Authority admin routes (responder_admin and admin)
 		r.Group(func(r chi.Router) {
-			r.Use(mw.RequireAdminAuthority())
+			r.Use(mw.RequireResponderAdmin())
 
 			// Get authority managed by this admin
 			r.Get("/api/v1/authorities/mine", authorityHandler.GetMyAuthority)

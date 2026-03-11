@@ -34,9 +34,9 @@ func TestEmergencyWorkflow(t *testing.T) {
 	engine := NewTestEngine(t, db)
 
 	// --- Setup Test Data ---
-	operator := engine.NewUser("OperatorAlice").Role("admin_authority").Save()
-	lead := engine.NewUser("LeadCat").Role("member_authority").Save()
-	lead2 := engine.NewUser("LeadFox").Role("member_authority").Save()
+	operator := engine.NewUser("OperatorAlice").Role("responder_admin").Save()
+	lead := engine.NewUser("LeadCat").Role("responder").Save()
+	lead2 := engine.NewUser("LeadFox").Role("responder").Save()
 	citizen := engine.NewUser("CitizenDog").Role("user").Save()
 
 	authority := engine.NewAuthority("Central Command").WithAdmin(operator).Save()

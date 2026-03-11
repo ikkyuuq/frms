@@ -14,7 +14,7 @@ func TestRoleWorkflow(t *testing.T) {
 	engine := NewTestEngine(t, db)
 
 	t.Run("RBAC Workflow: Authority and Team Creation", func(t *testing.T) {
-		superAdmin := engine.NewUser("SuperAdmin").Role("super_admin").Save()
+		superAdmin := engine.NewUser("SuperAdmin").Role("admin").Save()
 		normalUser := engine.NewUser("NormalUser").Role("user").Save()
 
 		// 1. Normal user tries to create an authority -> should fail
@@ -28,29 +28,29 @@ func TestRoleWorkflow(t *testing.T) {
 		auth = &model.Authority{Name: "Legit Authority"}
 		err = engine.AuthoritySvc.CreateAuthority(superAdmin.Context(), superAdmin.ID, auth)
 		if err != nil {
-			t.Fatalf("Expected super admin to create authority successfully: %v", err)
+			t.Fatalf("Expected admin to create authority successfully: %v", err)
 		}
 
-		// 3. Super admin assigns normal user as admin of the authority -> auto-promotes to admin_authority
+		// 3. Super admin assigns normal user as admin of the authority -> auto-promotes to responder_admin
 		err = engine.AuthoritySvc.AssignAdmin(superAdmin.Context(), auth.ID, normalUser.ID)
 		if err != nil {
-			t.Fatalf("Expected super admin to assign admin successfully: %v", err)
+			t.Fatalf("Expected admin to assign admin successfully: %v", err)
 		}
 
-		// Verify promotion to admin_authority
+		// Verify promotion to responder_admin
 		userInDB, err := engine.UserRepo.FindByID(superAdmin.Context(), normalUser.ID)
 		if err != nil {
 			t.Fatalf("Failed to fetch user: %v", err)
 		}
-		if userInDB.Role != model.UserRoleAdminAuthority {
-			t.Errorf("Expected user to be promoted to admin_authority, got %s", userInDB.Role)
+		if userInDB.Role != model.UserRoleResponderAdmin {
+			t.Errorf("Expected user to be promoted to responder_admin, got %s", userInDB.Role)
 		}
 
-		// 4. Promoted user (now admin_authority) creates a team under their authority -> should succeed
+		// 4. Promoted user (now responder_admin) creates a team under their authority -> should succeed
 		team := &model.Team{Name: "Alpha Team", AuthorityID: &auth.ID}
 		err = engine.TeamSvc.CreateTeam(normalUser.Context(), normalUser.ID, team)
 		if err != nil {
-			t.Fatalf("Expected admin_authority to create team successfully: %v", err)
+			t.Fatalf("Expected responder_admin to create team successfully: %v", err)
 		}
 
 		// 5. Promoted user tries to create a team under a different authority -> should fail
@@ -60,10 +60,10 @@ func TestRoleWorkflow(t *testing.T) {
 		team2 := &model.Team{Name: "Beta Team", AuthorityID: &auth2.ID}
 		err = engine.TeamSvc.CreateTeam(normalUser.Context(), normalUser.ID, team2)
 		if err == nil {
-			t.Fatal("Expected admin_authority to fail creating team in another authority, but it succeeded")
+			t.Fatal("Expected responder_admin to fail creating team in another authority, but it succeeded")
 		}
 
-		// 6. Admin user adds another normal user to their team -> auto-promotes to member_authority
+		// 6. Admin user adds another normal user to their team -> auto-promotes to responder
 		memberUser := engine.NewUser("MemberUser").Role("user").Save()
 		member := &model.TeamMember{
 			TeamID: team.ID,
@@ -75,10 +75,10 @@ func TestRoleWorkflow(t *testing.T) {
 			t.Fatalf("Expected admin to add member successfully: %v", err)
 		}
 
-		// Verify promotion to member_authority
+		// Verify promotion to responder
 		memberInDB, _ := engine.UserRepo.FindByID(superAdmin.Context(), memberUser.ID)
-		if memberInDB.Role != model.UserRoleMemberAuthority {
-			t.Errorf("Expected member to be promoted to member_authority, got %s", memberInDB.Role)
+		if memberInDB.Role != model.UserRoleResponder {
+			t.Errorf("Expected member to be promoted to responder, got %s", memberInDB.Role)
 		}
 
 		// 7. Remove member from team -> demotes back to user (since they have no other teams)
@@ -93,10 +93,10 @@ func TestRoleWorkflow(t *testing.T) {
 			t.Errorf("Expected member to be demoted to user, got %s", memberInDB.Role)
 		}
 
-		// 8. Super admin removes authority admin -> demotes back to user
+		// 8. Super admin removes responder admin -> demotes back to user
 		err = engine.AuthoritySvc.RemoveAdmin(superAdmin.Context(), auth.ID)
 		if err != nil {
-			t.Fatalf("Expected super admin to remove authority admin successfully: %v", err)
+			t.Fatalf("Expected admin to remove responder admin successfully: %v", err)
 		}
 
 		// Verify demotion back to user

@@ -19,7 +19,7 @@ CREATE TABLE users (
 
     -- RBAC: role system
     role             VARCHAR(50) NOT NULL DEFAULT 'user'
-                     CHECK (role IN ('user', 'member_authority', 'admin_authority', 'super_admin')),
+                     CHECK (role IN ('user', 'responder', 'responder_admin', 'admin')),
     is_active        BOOLEAN NOT NULL DEFAULT TRUE,
 
     -- Preferences
@@ -37,7 +37,7 @@ CREATE TABLE users (
 
 CREATE INDEX idx_users_firebase_uid ON users(firebase_uid);
 CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_role ON users(role) WHERE role IN ('member_authority', 'admin_authority', 'super_admin');
+CREATE INDEX idx_users_role ON users(role) WHERE role IN ('responder', 'responder_admin', 'admin');
 CREATE INDEX idx_users_active ON users(is_active) WHERE is_active = TRUE;
 CREATE INDEX idx_users_location ON users USING GIST(location);
 
@@ -290,45 +290,45 @@ INSERT INTO permissions (role, resource, action) VALUES
     ('user', 'device', 'read'),
     ('user', 'notification', 'read'),
 
-    -- Team members (member_authority) can only respond to emergencies ASSIGNED by admin
+    -- Team members (responder) can only respond to emergencies ASSIGNED by admin
     -- They CANNOT accept or self-select - admin controls all assignments
-    ('member_authority', 'emergency', 'create'),
-    ('member_authority', 'emergency', 'read'),
-    -- REMOVED: ('member_authority', 'emergency', 'accept'), -- Only admin can accept
-    ('member_authority', 'alert', 'read'),
-    ('member_authority', 'device', 'read'),
-    ('member_authority', 'notification', 'read'),
+    ('responder', 'emergency', 'create'),
+    ('responder', 'emergency', 'read'),
+    -- REMOVED: ('responder', 'emergency', 'accept'), -- Only admin can accept
+    ('responder', 'alert', 'read'),
+    ('responder', 'device', 'read'),
+    ('responder', 'notification', 'read'),
 
     -- Admin authority controls the entire emergency workflow
-    ('admin_authority', 'emergency', 'create'),
-    ('admin_authority', 'emergency', 'read'),
-    ('admin_authority', 'emergency', 'accept'),    -- Accept for authority
-    ('admin_authority', 'emergency', 'assign'),   -- Assign to specific team
-    ('admin_authority', 'emergency', 'dispatch'), -- Mark as dispatched
-    ('admin_authority', 'team', 'read'),
-    ('admin_authority', 'team', 'update'),
-    ('admin_authority', 'alert', 'read'),
-    ('admin_authority', 'alert', 'create'),
-    ('admin_authority', 'device', 'read'),
-    ('admin_authority', 'notification', 'read'),
-    ('admin_authority', 'user', 'read'),
-    ('super_admin', 'emergency', 'create'),
-    ('super_admin', 'emergency', 'read'),
-    ('super_admin', 'emergency', 'accept'),
-    ('super_admin', 'emergency', 'assign'),
-    ('super_admin', 'emergency', 'dispatch'),
-    ('super_admin', 'emergency', 'delete'),
-    ('super_admin', 'team', 'create'),
-    ('super_admin', 'team', 'read'),
-    ('super_admin', 'team', 'update'),
-    ('super_admin', 'team', 'delete'),
-    ('super_admin', 'alert', 'read'),
-    ('super_admin', 'alert', 'create'),
-    ('super_admin', 'alert', 'update'),
-    ('super_admin', 'device', 'read'),
-    ('super_admin', 'device', 'create'),
-    ('super_admin', 'device', 'update'),
-    ('super_admin', 'notification', 'read'),
-    ('super_admin', 'user', 'read'),
-    ('super_admin', 'user', 'update'),
-    ('super_admin', 'user', 'delete');
+    ('responder_admin', 'emergency', 'create'),
+    ('responder_admin', 'emergency', 'read'),
+    ('responder_admin', 'emergency', 'accept'),    -- Accept for authority
+    ('responder_admin', 'emergency', 'assign'),   -- Assign to specific team
+    ('responder_admin', 'emergency', 'dispatch'), -- Mark as dispatched
+    ('responder_admin', 'team', 'read'),
+    ('responder_admin', 'team', 'update'),
+    ('responder_admin', 'alert', 'read'),
+    ('responder_admin', 'alert', 'create'),
+    ('responder_admin', 'device', 'read'),
+    ('responder_admin', 'notification', 'read'),
+    ('responder_admin', 'user', 'read'),
+    ('admin', 'emergency', 'create'),
+    ('admin', 'emergency', 'read'),
+    ('admin', 'emergency', 'accept'),
+    ('admin', 'emergency', 'assign'),
+    ('admin', 'emergency', 'dispatch'),
+    ('admin', 'emergency', 'delete'),
+    ('admin', 'team', 'create'),
+    ('admin', 'team', 'read'),
+    ('admin', 'team', 'update'),
+    ('admin', 'team', 'delete'),
+    ('admin', 'alert', 'read'),
+    ('admin', 'alert', 'create'),
+    ('admin', 'alert', 'update'),
+    ('admin', 'device', 'read'),
+    ('admin', 'device', 'create'),
+    ('admin', 'device', 'update'),
+    ('admin', 'notification', 'read'),
+    ('admin', 'user', 'read'),
+    ('admin', 'user', 'update'),
+    ('admin', 'user', 'delete');

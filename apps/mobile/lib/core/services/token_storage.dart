@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +11,7 @@ class TokenStorage {
   static const String _userDisplayNameKey = 'user_display_name';
   static const String _userVerifiedKey = 'user_verified';
   static const String _deviceTokenKey = 'fcm_device_token';
+  static const String _installationIdKey = 'push_installation_id_v1';
 
   final SharedPreferences _prefs;
 
@@ -82,6 +85,35 @@ class TokenStorage {
   /// Get FCM device token
   String? getDeviceToken() {
     return _prefs.getString(_deviceTokenKey);
+  }
+
+  /// Get push installation ID
+  String? getInstallationId() {
+    return _prefs.getString(_installationIdKey);
+  }
+
+  /// Save push installation ID
+  Future<void> saveInstallationId(String installationId) async {
+    await _prefs.setString(_installationIdKey, installationId);
+  }
+
+  /// Get existing installation ID or create a new one.
+  Future<String> getOrCreateInstallationId() async {
+    final existing = getInstallationId();
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+
+    final random = Random.secure();
+    final randomPart = List.generate(
+      4,
+      (_) => random.nextInt(1 << 16).toRadixString(16).padLeft(4, '0'),
+    ).join();
+    final installationId =
+        '${DateTime.now().microsecondsSinceEpoch}-$randomPart';
+
+    await saveInstallationId(installationId);
+    return installationId;
   }
 
   /// Save all user data at once

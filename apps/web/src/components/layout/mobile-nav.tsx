@@ -28,9 +28,9 @@ const navItems: NavItem[] = [
     to: "/emergencies",
     icon: AlertTriangle,
     label: "Emergencies",
-    minRole: "member_authority",
+    minRole: "responder",
   },
-  { to: "/teams", icon: Shield, label: "Teams", minRole: "admin_authority" },
+  { to: "/teams", icon: Shield, label: "Teams", minRole: "responder_admin" },
   { to: "/notifications", icon: Bell, label: "Alerts", minRole: null },
   { to: "/profile", icon: User, label: "Profile", minRole: null },
 ];

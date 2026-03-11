@@ -57,7 +57,7 @@ function AppRoutes() {
         <Route
           path="emergencies"
           element={
-            <AuthGuard minRole="member_authority">
+            <AuthGuard minRole="responder">
               <EmergencyListPage />
             </AuthGuard>
           }
@@ -65,7 +65,7 @@ function AppRoutes() {
         <Route
           path="emergencies/:id"
           element={
-            <AuthGuard minRole="member_authority">
+            <AuthGuard minRole="responder">
               <EmergencyDetailPage />
             </AuthGuard>
           }
@@ -73,7 +73,7 @@ function AppRoutes() {
         <Route
           path="teams"
           element={
-            <AuthGuard minRole="admin_authority">
+            <AuthGuard minRole="responder_admin">
               <TeamListPage />
             </AuthGuard>
           }
@@ -81,7 +81,7 @@ function AppRoutes() {
         <Route
           path="teams/:id"
           element={
-            <AuthGuard minRole="admin_authority">
+            <AuthGuard minRole="responder_admin">
               <TeamDetailPage />
             </AuthGuard>
           }
@@ -89,7 +89,7 @@ function AppRoutes() {
         <Route
           path="admin/users"
           element={
-            <AuthGuard minRole="super_admin">
+            <AuthGuard minRole="admin">
               <AdminUsersPage />
             </AuthGuard>
           }
@@ -97,7 +97,7 @@ function AppRoutes() {
         <Route
           path="admin/authorities"
           element={
-            <AuthGuard minRole="super_admin">
+            <AuthGuard minRole="admin">
               <AdminAuthoritiesPage />
             </AuthGuard>
           }
@@ -105,7 +105,7 @@ function AppRoutes() {
         <Route
           path="admin/authorities/:id"
           element={
-            <AuthGuard minRole="super_admin">
+            <AuthGuard minRole="admin">
               <AdminAuthorityDetailPage />
             </AuthGuard>
           }

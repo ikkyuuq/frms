@@ -5,19 +5,25 @@ import (
 	"fmt"
 	"strings"
 
+	firebaseMessaging "firebase.google.com/go/v4/messaging"
 	"github.com/fms/fms-server/internal/client"
 	"github.com/fms/fms-server/internal/model"
+	"github.com/fms/fms-server/internal/repository"
 	"github.com/fms/fms-server/internal/util"
 )
 
 // FCMChannel sends push notifications via Firebase Cloud Messaging.
 type FCMChannel struct {
-	messaging *client.MessagingClient
+	messaging    *client.MessagingClient
+	endpointRepo *repository.NotificationEndpointRepository
 }
 
 // NewFCMChannel creates a new FCM notification channel.
-func NewFCMChannel(messaging *client.MessagingClient) *FCMChannel {
-	return &FCMChannel{messaging: messaging}
+func NewFCMChannel(
+	messaging *client.MessagingClient,
+	endpointRepo *repository.NotificationEndpointRepository,
+) *FCMChannel {
+	return &FCMChannel{messaging: messaging, endpointRepo: endpointRepo}
 }
 
 func (c *FCMChannel) Type() model.NotificationChannel {
@@ -25,67 +31,56 @@ func (c *FCMChannel) Type() model.NotificationChannel {
 }
 
 func (c *FCMChannel) IsAvailableFor(user *model.User) bool {
-	return user.DeviceToken != nil && *user.DeviceToken != ""
+	return len(user.DeviceTokens) > 0
 }
 
 func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Alert) error {
+	log := util.GetLogger()
+
 	if !c.IsAvailableFor(user) {
-		return fmt.Errorf("user %s has no device token", user.ID)
+		return fmt.Errorf("user %s has no active notification endpoint", user.ID)
 	}
 
 	title, body := formatAlertMessage(alert)
 	extraData := buildAlertExtraData(alert)
-	return c.messaging.SendNotification(ctx, *user.DeviceToken, title, body, extraData)
+
+	var lastErr error
+	successCount := 0
+
+	for _, token := range uniqueTokens(user.DeviceTokens) {
+		if err := c.messaging.SendNotification(ctx, token, title, body, extraData); err != nil {
+			lastErr = err
+			if IsInvalidFCMToken(err) && c.endpointRepo != nil {
+				if markErr := c.endpointRepo.MarkTokenInvalid(ctx, token, err.Error()); markErr != nil {
+					log.Error().Err(markErr).Msg("Failed to mark FCM token invalid")
+				}
+			}
+			continue
+		}
+
+		successCount++
+		if c.endpointRepo != nil {
+			if err := c.endpointRepo.MarkTokenDelivered(ctx, token); err != nil {
+				log.Error().Err(err).Msg("Failed to mark FCM token delivered")
+			}
+		}
+	}
+
+	if successCount == 0 {
+		if lastErr != nil {
+			return lastErr
+		}
+		return fmt.Errorf("failed to send to all FCM endpoints")
+	}
+
+	return nil
 }
 
 func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *model.Alert) map[string]error {
-	log := util.GetLogger()
 	results := make(map[string]error, len(users))
 
-	// Collect tokens for multicast
-	tokens := make([]string, 0, len(users))
-	tokenToUser := make(map[int]*model.User, len(users))
-
 	for _, user := range users {
-		if !c.IsAvailableFor(user) {
-			results[user.ID] = fmt.Errorf("no device token")
-			continue
-		}
-		tokenToUser[len(tokens)] = user
-		tokens = append(tokens, *user.DeviceToken)
-	}
-
-	if len(tokens) == 0 {
-		return results
-	}
-
-	title, body := formatAlertMessage(alert)
-	extraData := buildAlertExtraData(alert)
-
-	// Use multicast for efficiency (up to 500 tokens per call, FCM limit)
-	const batchSize = 500
-	for i := 0; i < len(tokens); i += batchSize {
-		end := i + batchSize
-		if end > len(tokens) {
-			end = len(tokens)
-		}
-		batch := tokens[i:end]
-
-		if err := c.messaging.SendMulticastNotification(ctx, batch, title, body, extraData); err != nil {
-			log.Warn().Err(err).Int("batch_size", len(batch)).Msg("FCM multicast batch had failures")
-			// Mark all in this batch as potentially failed
-			for j := i; j < end; j++ {
-				if user, ok := tokenToUser[j]; ok {
-					results[user.ID] = err
-				}
-			}
-		} else {
-			for j := i; j < end; j++ {
-				if user, ok := tokenToUser[j]; ok {
-					results[user.ID] = nil
-				}
-			}
-		}
+		results[user.ID] = c.Send(ctx, user, alert)
 	}
 
 	return results
@@ -136,12 +131,40 @@ func IsInvalidFCMToken(err error) bool {
 	if err == nil {
 		return false
 	}
-	msg := err.Error()
+
+	if firebaseMessaging.IsUnregistered(err) {
+		return true
+	}
+
+	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "registration-token-not-registered") ||
 		strings.Contains(msg, "invalid-registration-token") ||
+		strings.Contains(msg, "senderid mismatch") ||
+		strings.Contains(msg, "sender id mismatch") ||
 		strings.Contains(msg, "not found") ||
-		strings.Contains(msg, "Auth error from APNS or Web Push Service") ||
+		strings.Contains(msg, "auth error from apns or web push service") ||
 		strings.Contains(msg, "auth error") ||
 		strings.Contains(msg, "unregistered") ||
 		strings.Contains(msg, "invalid token")
+}
+
+func uniqueTokens(tokens []string) []string {
+	if len(tokens) == 0 {
+		return nil
+	}
+
+	seen := make(map[string]struct{}, len(tokens))
+	unique := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		if token == "" {
+			continue
+		}
+		if _, ok := seen[token]; ok {
+			continue
+		}
+		seen[token] = struct{}{}
+		unique = append(unique, token)
+	}
+
+	return unique
 }

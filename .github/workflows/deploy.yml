@@ -49,6 +49,41 @@ jobs:
       - name: Install migrate tool
         run: go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Baseline existing schema if needed
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+
+          users_exists=$(psql "$DATABASE_URL" -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users');")
+          migrations_exists=$(psql "$DATABASE_URL" -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'schema_migrations');")
+
+          if [ "$migrations_exists" = "t" ]; then
+            is_dirty=$(psql "$DATABASE_URL" -tAc "SELECT dirty FROM schema_migrations LIMIT 1;")
+            if [ "$is_dirty" = "t" ]; then
+              echo "Migration state is dirty. Resolve manually before deploy."
+              exit 1
+            fi
+
+            current_version=$(psql "$DATABASE_URL" -tAc "SELECT version FROM schema_migrations LIMIT 1;")
+          else
+            current_version=""
+          fi
+
+          if [ "$users_exists" = "t" ] && { [ "$migrations_exists" = "f" ] || [ -z "$current_version" ] || [ "$current_version" = "0" ]; }; then
+            latest_version=$(ls apps/server/migrations/*.up.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tail -1 | sed 's/^0*//')
+            if [ -z "$latest_version" ]; then
+              echo "No migration files found."
+              exit 1
+            fi
+
+            echo "Detected existing schema without valid migration version; baselining to version $latest_version."
+            migrate -path apps/server/migrations -database "$DATABASE_URL" force "$latest_version"
+          fi
+
       - name: Run migrations
         run: migrate -path apps/server/migrations -database "${{ secrets.DATABASE_URL }}" up
 

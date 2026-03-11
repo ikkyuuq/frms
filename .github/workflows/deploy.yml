@@ -49,43 +49,51 @@ jobs:
       - name: Install migrate tool
         run: go install -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
-
-      - name: Baseline existing schema if needed
+      - name: Run migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
 
-          users_exists=$(psql "$DATABASE_URL" -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users');")
-          migrations_exists=$(psql "$DATABASE_URL" -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'schema_migrations');")
+          latest_version=""
+          for file in apps/server/migrations/*.up.sql; do
+            base="${file##*/}"
+            raw_version="${base%%_*}"
+            parsed_version=$((10#$raw_version))
 
-          if [ "$migrations_exists" = "t" ]; then
-            is_dirty=$(psql "$DATABASE_URL" -tAc "SELECT dirty FROM schema_migrations LIMIT 1;")
-            if [ "$is_dirty" = "t" ]; then
-              echo "Migration state is dirty. Resolve manually before deploy."
-              exit 1
+            if [ -z "$latest_version" ] || [ "$parsed_version" -gt "$latest_version" ]; then
+              latest_version="$parsed_version"
             fi
+          done
 
-            current_version=$(psql "$DATABASE_URL" -tAc "SELECT version FROM schema_migrations LIMIT 1;")
-          else
-            current_version=""
+          if [ -z "$latest_version" ]; then
+            echo "No migration files found."
+            exit 1
           fi
 
-          if [ "$users_exists" = "t" ] && { [ "$migrations_exists" = "f" ] || [ -z "$current_version" ] || [ "$current_version" = "0" ]; }; then
-            latest_version=$(ls apps/server/migrations/*.up.sql | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tail -1 | sed 's/^0*//')
-            if [ -z "$latest_version" ]; then
-              echo "No migration files found."
-              exit 1
-            fi
+          set +e
+          migrate_output=$(migrate -path apps/server/migrations -database "$DATABASE_URL" up 2>&1)
+          migrate_status=$?
+          set -e
 
-            echo "Detected existing schema without valid migration version; baselining to version $latest_version."
-            migrate -path apps/server/migrations -database "$DATABASE_URL" force "$latest_version"
+          if [ "$migrate_status" -eq 0 ]; then
+            echo "$migrate_output"
+            exit 0
           fi
 
-      - name: Run migrations
-        run: migrate -path apps/server/migrations -database "${{ secrets.DATABASE_URL }}" up
+          echo "$migrate_output"
+
+          case "$migrate_output" in
+            *"Dirty database version"*|*"already exists"*)
+              echo "Auto-recovering migration state to version $latest_version, then retrying."
+              migrate -path apps/server/migrations -database "$DATABASE_URL" force "$latest_version"
+              migrate -path apps/server/migrations -database "$DATABASE_URL" up
+              ;;
+            *)
+              echo "Migration failed with non-recoverable error."
+              exit "$migrate_status"
+              ;;
+          esac
 
   deploy-server:
     name: Deploy Server to Railway

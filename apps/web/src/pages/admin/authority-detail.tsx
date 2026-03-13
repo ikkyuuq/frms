@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link } from "react-router";
 import { authorityService } from "@/services/authority";
+import MapGL, { Marker, NavigationControl } from "react-map-gl/mapbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { DEFAULT_CENTER, MAPBOX_TOKEN } from "@/config/constants";
 import {
   Building2,
   Loader2,
@@ -14,8 +16,10 @@ import {
   Save,
   UserCheck,
   UserX,
+  MapPin,
 } from "lucide-react";
 import type { Authority } from "@/types/authority";
+import "mapbox-gl/dist/mapbox-gl.css";
 
 export default function AdminAuthorityDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +27,18 @@ export default function AdminAuthorityDetailPage() {
   const [adminUserId, setAdminUserId] = useState("");
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Authority>>({});
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+
+  const handleMapPick = useCallback(
+    (event: { lngLat: { lat: number; lng: number } }) => {
+      setEditForm((prev) => ({
+        ...prev,
+        center_latitude: event.lngLat.lat,
+        center_longitude: event.lngLat.lng,
+      }));
+    },
+    [],
+  );
 
   const { data: authority, isLoading } = useQuery({
     queryKey: ["authority", id],
@@ -106,6 +122,7 @@ export default function AdminAuthorityDetailPage() {
                 className="ml-auto"
                 onClick={() => {
                   setEditForm(authority);
+                  setLocationPickerOpen(false);
                   setIsEditing(true);
                 }}
               >
@@ -160,43 +177,58 @@ export default function AdminAuthorityDetailPage() {
                     }
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">
-                      Center Lat
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={editForm.center_latitude || ""}
-                      onChange={(e) =>
-                        setEditForm({
-                          ...editForm,
-                          center_latitude: e.target.value
-                            ? Number(e.target.value)
-                            : undefined,
-                        })
-                      }
-                    />
+                <div className="space-y-2 sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-sm font-medium">Center Location</label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setLocationPickerOpen((v) => !v)}
+                    >
+                      {locationPickerOpen ? "Hide Map" : "Pick on Map"}
+                    </Button>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">
-                      Center Lon
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      value={editForm.center_longitude || ""}
-                      onChange={(e) =>
-                        setEditForm({
-                          ...editForm,
-                          center_longitude: e.target.value
-                            ? Number(e.target.value)
-                            : undefined,
-                        })
-                      }
-                    />
-                  </div>
+
+                  {locationPickerOpen && (
+                    <div className="overflow-hidden rounded-lg border border-gray-200">
+                      <MapGL
+                        initialViewState={{
+                          longitude: editForm.center_longitude ?? DEFAULT_CENTER.lng,
+                          latitude: editForm.center_latitude ?? DEFAULT_CENTER.lat,
+                          zoom: 10,
+                        }}
+                        mapboxAccessToken={MAPBOX_TOKEN}
+                        mapStyle="mapbox://styles/mapbox/light-v11"
+                        style={{ width: "100%", height: 260 }}
+                        onClick={handleMapPick}
+                      >
+                        <NavigationControl position="bottom-right" />
+                        {editForm.center_latitude != null &&
+                          editForm.center_longitude != null && (
+                            <Marker
+                              longitude={editForm.center_longitude}
+                              latitude={editForm.center_latitude}
+                              anchor="bottom"
+                            >
+                              <MapPin className="h-8 w-8 text-primary-600 drop-shadow" />
+                            </Marker>
+                          )}
+                      </MapGL>
+                    </div>
+                  )}
+
+                  {editForm.center_latitude != null &&
+                  editForm.center_longitude != null ? (
+                    <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                      {editForm.center_latitude.toFixed(6)}, {" "}
+                      {editForm.center_longitude.toFixed(6)}
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500">
+                      No center location selected.
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium">
@@ -239,7 +271,10 @@ export default function AdminAuthorityDetailPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsEditing(false)}
+                  onClick={() => {
+                    setIsEditing(false);
+                    setLocationPickerOpen(false);
+                  }}
                 >
                   Cancel
                 </Button>
@@ -268,7 +303,7 @@ export default function AdminAuthorityDetailPage() {
                   Center Location
                 </p>
                 <p className="font-medium text-gray-900 dark:text-zinc-100">
-                  {authority.center_latitude && authority.center_longitude
+                  {authority.center_latitude != null && authority.center_longitude != null
                     ? `${authority.center_latitude.toFixed(4)}, ${authority.center_longitude.toFixed(4)}`
                     : "Not set"}
                 </p>

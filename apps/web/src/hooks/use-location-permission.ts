@@ -3,11 +3,17 @@ import { useAuth } from "./use-auth";
 import { userService } from "@/services/user";
 
 export function useLocationPermission() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const hasRequestedRef = useRef(false);
 
   useEffect(() => {
-    if (!user || hasRequestedRef.current) return;
+    if (
+      !user ||
+      hasRequestedRef.current ||
+      (user.latitude != null && user.longitude != null)
+    ) {
+      return;
+    }
 
     const requestLocation = async () => {
       if (!navigator.geolocation) {
@@ -22,6 +28,7 @@ export function useLocationPermission() {
           const { latitude, longitude } = position.coords;
           try {
             await userService.updateLocation(latitude, longitude);
+            await refreshUser();
             console.log("Location updated successfully:", { latitude, longitude });
           } catch (error) {
             console.error("Failed to update location:", error);
@@ -39,5 +46,5 @@ export function useLocationPermission() {
     };
 
     requestLocation();
-  }, [user]);
+  }, [refreshUser, user]);
 }

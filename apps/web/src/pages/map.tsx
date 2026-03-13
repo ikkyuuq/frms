@@ -21,6 +21,7 @@ import {
 import { emergencyService } from "@/services/emergency";
 import { teamService } from "@/services/team";
 import { authorityService } from "@/services/authority";
+import { userService } from "@/services/user";
 import {
   useAllEmergenciesRealtime,
   useDeviceReadingsRealtime,
@@ -80,7 +81,7 @@ import {
   formatCoordinate,
 } from "@/lib/utils";
 import type { BadgeVariant } from "@/components/ui/badge";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 type SelectedItem =
@@ -259,7 +260,7 @@ function TeamMarker({
   onClick: () => void;
   isSelected?: boolean;
 }) {
-  if (!team.center_latitude || !team.center_longitude) return null;
+  if (team.center_latitude == null || team.center_longitude == null) return null;
 
   return (
     <Marker
@@ -300,7 +301,7 @@ function AuthorityMarker({
   onClick: () => void;
   isSelected?: boolean;
 }) {
-  if (!authority.center_latitude || !authority.center_longitude) return null;
+  if (authority.center_latitude == null || authority.center_longitude == null) return null;
 
   return (
     <Marker
@@ -1268,19 +1269,31 @@ function DetailPanel({
 export default function MapPage() {
   const mapRef = useRef<MapRef>(null);
   const { dark } = useTheme();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const location = useLocation();
   const [selected, setSelected] = useState<SelectedItem | null>(null);
   const [filter, setFilter] = useState<MapFilter>("all");
   const [userLocation, setUserLocation] = useState<{
     latitude: number;
     longitude: number;
   } | null>(null);
-  const [locationMode, setLocationMode] = useState<"gps" | "default">(
-    "default",
-  );
+  const [locationMode, setLocationMode] = useState<"gps" | "manual" | "default">("default");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualPin, setManualPin] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [manualError, setManualError] = useState("");
 
   const isAdmin = hasRole(user, "responder_admin");
   const isSuperAdmin = hasRole(user, "admin");
+  const persistedLocation = useMemo(
+    () =>
+      user?.latitude != null && user?.longitude != null
+        ? { latitude: user.latitude, longitude: user.longitude }
+        : null,
+    [user?.latitude, user?.longitude],
+  );
 
   const { data: devices } = useQuery({
     queryKey: ["devices"],
@@ -1323,13 +1336,75 @@ export default function MapPage() {
 
   const isEmergencyVisible = () => filter === "all" || filter === "emergencies";
 
+  const externalFocusLocation = useMemo(() => {
+    const state = location.state as
+      | {
+          focusLocation?: { latitude?: number; longitude?: number };
+        }
+      | undefined;
+
+    const stateLat = state?.focusLocation?.latitude;
+    const stateLng = state?.focusLocation?.longitude;
+    if (stateLat != null && stateLng != null) {
+      return { latitude: stateLat, longitude: stateLng };
+    }
+
+    const params = new URLSearchParams(location.search);
+    const latRaw = params.get("lat") ?? params.get("focusLat");
+    const lngRaw = params.get("lng") ?? params.get("focusLng");
+
+    if (latRaw == null || lngRaw == null) {
+      return null;
+    }
+
+    const qLat = Number(latRaw);
+    const qLng = Number(lngRaw);
+
+    if (Number.isFinite(qLat) && Number.isFinite(qLng)) {
+      return { latitude: qLat, longitude: qLng };
+    }
+
+    return null;
+  }, [location.search, location.state]);
+
+  const initialMapCenter = useMemo(() => {
+    if (externalFocusLocation) {
+      return {
+        longitude: externalFocusLocation.longitude,
+        latitude: externalFocusLocation.latitude,
+        zoom: 14,
+      };
+    }
+
+    if (persistedLocation) {
+      return {
+        longitude: persistedLocation.longitude,
+        latitude: persistedLocation.latitude,
+        zoom: 14,
+      };
+    }
+
+    return {
+      longitude: DEFAULT_CENTER.lng,
+      latitude: DEFAULT_CENTER.lat,
+      zoom: DEFAULT_ZOOM,
+    };
+  }, [externalFocusLocation, persistedLocation]);
+
   const requestCurrentLocation = useCallback((shouldFly: boolean) => {
+    const fallbackLocation = persistedLocation || {
+      latitude: DEFAULT_CENTER.lat,
+      longitude: DEFAULT_CENTER.lng,
+    };
+
     if (!navigator.geolocation) {
-      setLocationMode("default");
-      setUserLocation(null);
+      setLocationMode(persistedLocation ? "manual" : "default");
+      setUserLocation(persistedLocation);
+      setManualPin((current) => current || fallbackLocation);
+      setManualOpen(!persistedLocation);
       if (shouldFly) {
         mapRef.current?.flyTo({
-          center: [DEFAULT_CENTER.lng, DEFAULT_CENTER.lat],
+          center: [fallbackLocation.longitude, fallbackLocation.latitude],
           zoom: DEFAULT_ZOOM,
         });
       }
@@ -1354,12 +1429,14 @@ export default function MapPage() {
         }
       },
       () => {
-        setLocationMode("default");
-        setUserLocation(null);
+        setLocationMode(persistedLocation ? "manual" : "default");
+        setUserLocation(persistedLocation);
+        setManualPin((current) => current || fallbackLocation);
+        setManualOpen(!persistedLocation);
 
         if (shouldFly) {
           mapRef.current?.flyTo({
-            center: [DEFAULT_CENTER.lng, DEFAULT_CENTER.lat],
+            center: [fallbackLocation.longitude, fallbackLocation.latitude],
             zoom: DEFAULT_ZOOM,
           });
         }
@@ -1370,15 +1447,103 @@ export default function MapPage() {
         maximumAge: 0,
       },
     );
-  }, []);
+  }, [persistedLocation]);
 
   useEffect(() => {
+    if (persistedLocation) {
+      setUserLocation(persistedLocation);
+      setManualPin((current) => current || persistedLocation);
+      setLocationMode("manual");
+      return;
+    }
+
     requestCurrentLocation(false);
-  }, [requestCurrentLocation]);
+  }, [persistedLocation, requestCurrentLocation]);
+
+  useEffect(() => {
+    if (!mapRef.current || externalFocusLocation || !persistedLocation) return;
+
+    mapRef.current.flyTo({
+      center: [persistedLocation.longitude, persistedLocation.latitude],
+      zoom: 14,
+    });
+  }, [externalFocusLocation, persistedLocation, location.key]);
 
   const handleRecenter = useCallback(() => {
     requestCurrentLocation(true);
   }, [requestCurrentLocation]);
+
+  const openManualPicker = useCallback(() => {
+    setManualError("");
+    setManualPin((current) => {
+      if (current) return current;
+
+      const center = mapRef.current?.getMap().getCenter();
+      if (center) {
+        return {
+          latitude: center.lat,
+          longitude: center.lng,
+        };
+      }
+
+      return userLocation || {
+        latitude: DEFAULT_CENTER.lat,
+        longitude: DEFAULT_CENTER.lng,
+      };
+    });
+    setManualOpen(true);
+  }, [userLocation]);
+
+  const handleMapClick = useCallback(
+    (event: { lngLat: { lat: number; lng: number } }) => {
+      setSelected(null);
+
+      if (!manualOpen) return;
+
+      setManualPin({
+        latitude: event.lngLat.lat,
+        longitude: event.lngLat.lng,
+      });
+      setManualError("");
+    },
+    [manualOpen],
+  );
+
+  const handleManualLocationSave = useCallback(async () => {
+    if (!manualPin) {
+      setManualError("Drop a pin on the map first.");
+      return;
+    }
+
+    const { latitude, longitude } = manualPin;
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      setManualError("Pin location is invalid.");
+      return;
+    }
+
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      setManualError("Latitude must be -90 to 90, longitude must be -180 to 180.");
+      return;
+    }
+
+    setManualError("");
+    setUserLocation({ latitude, longitude });
+    setLocationMode("manual");
+    setManualOpen(false);
+
+    mapRef.current?.flyTo({
+      center: [longitude, latitude],
+      zoom: 14,
+    });
+
+    try {
+      await userService.updateLocation(latitude, longitude);
+      await refreshUser();
+    } catch (error) {
+      console.error("Failed to save manual location:", error);
+    }
+  }, [manualPin, refreshUser]);
 
   const flyToDevice = useCallback(
     (deviceId: string) => {
@@ -1410,14 +1575,14 @@ export default function MapPage() {
         ref={mapRef}
         key={dark ? "dark" : "light"}
         initialViewState={{
-          longitude: DEFAULT_CENTER.lng,
-          latitude: DEFAULT_CENTER.lat,
-          zoom: DEFAULT_ZOOM,
+          longitude: initialMapCenter.longitude,
+          latitude: initialMapCenter.latitude,
+          zoom: initialMapCenter.zoom,
         }}
         mapboxAccessToken={MAPBOX_TOKEN}
         mapStyle={mapStyle}
         style={{ width: "100%", height: "100%" }}
-        onClick={() => setSelected(null)}
+        onClick={handleMapClick}
       >
         <NavigationControl position="bottom-right" />
 
@@ -1460,7 +1625,7 @@ export default function MapPage() {
               team={team}
               onClick={() => {
                 // Fly to team location
-                if (team.center_latitude && team.center_longitude) {
+                if (team.center_latitude != null && team.center_longitude != null) {
                   mapRef.current?.flyTo({
                     center: [team.center_longitude, team.center_latitude],
                     zoom: 14,
@@ -1479,7 +1644,10 @@ export default function MapPage() {
               authority={authority}
               onClick={() => {
                 // Fly to authority location
-                if (authority.center_latitude && authority.center_longitude) {
+                if (
+                  authority.center_latitude != null &&
+                  authority.center_longitude != null
+                ) {
                   mapRef.current?.flyTo({
                     center: [
                       authority.center_longitude,
@@ -1505,6 +1673,19 @@ export default function MapPage() {
             </div>
           </Marker>
         )}
+
+        {manualOpen && manualPin && (
+          <Marker
+            longitude={manualPin.longitude}
+            latitude={manualPin.latitude}
+            anchor="bottom"
+          >
+            <div className="relative flex flex-col items-center">
+              <span className="absolute top-1 h-8 w-8 rounded-full bg-warning-400/30 animate-ping" />
+              <MapPin className="relative z-10 h-8 w-8 text-warning-600 drop-shadow" />
+            </div>
+          </Marker>
+        )}
       </MapGL>
 
       <MapFilterBar value={filter} onChange={setFilter} counts={counts} />
@@ -1521,8 +1702,62 @@ export default function MapPage() {
       </button>
 
       <div className="absolute bottom-20 right-16 z-10 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-gray-600 shadow sm:bottom-6 sm:right-28 sm:text-[11px]">
-        {locationMode === "gps" ? "GPS" : "Default"}
+        {locationMode === "gps"
+          ? "GPS"
+          : locationMode === "manual"
+            ? "Manual"
+            : "Default"}
       </div>
+
+      <button
+        onClick={() => {
+          if (manualOpen) {
+            setManualOpen(false);
+            return;
+          }
+          openManualPicker();
+        }}
+        className="absolute bottom-20 right-36 z-10 rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-700 shadow sm:bottom-6 sm:right-44 sm:text-[11px]"
+      >
+        {manualOpen ? "Close Picker" : "Set Location"}
+      </button>
+
+      {manualOpen && (
+        <div className="absolute bottom-32 right-4 z-20 w-64 rounded-xl border border-gray-200 bg-white p-3 shadow-xl sm:bottom-16 sm:right-4">
+          <p className="text-xs font-semibold text-gray-800">Pin Your Location</p>
+          <p className="mt-1 text-[11px] text-gray-500">
+            Click anywhere on the map to drop a pin, then save it.
+          </p>
+
+          {manualPin ? (
+            <div className="mt-2 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-2 text-[11px] text-gray-700">
+              {manualPin.latitude.toFixed(6)}, {manualPin.longitude.toFixed(6)}
+            </div>
+          ) : (
+            <div className="mt-2 rounded-md border border-dashed border-gray-300 px-2.5 py-2 text-[11px] text-gray-500">
+              No pin selected yet.
+            </div>
+          )}
+
+          {manualError && (
+            <p className="mt-2 text-[11px] text-alert-600">{manualError}</p>
+          )}
+
+          <div className="mt-3 flex items-center gap-2">
+            <Button
+              size="sm"
+              className="flex-1"
+              onClick={handleManualLocationSave}
+              disabled={!manualPin}
+            >
+              Save Location
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setManualOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
 
       {selected && (
         <DetailPanel

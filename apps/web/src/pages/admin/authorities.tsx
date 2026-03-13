@@ -1,13 +1,19 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authorityService } from "@/services/authority";
+import MapGL, {
+  Marker,
+  NavigationControl,
+} from "react-map-gl/mapbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Building2, Loader2, Plus, MapPin, Users, Trash2 } from "lucide-react";
 import { Link } from "react-router";
+import { MAPBOX_TOKEN, DEFAULT_CENTER } from "@/config/constants";
 import type { Authority } from "@/types/authority";
+import "mapbox-gl/dist/mapbox-gl.css";
 
 export default function AdminAuthoritiesPage() {
   const qc = useQueryClient();
@@ -21,6 +27,15 @@ export default function AdminAuthoritiesPage() {
     contact_email: "",
     contact_phone: "",
   });
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+
+  const handleAuthorityMapClick = useCallback((event: { lngLat: { lat: number; lng: number } }) => {
+    setNewAuthority((prev) => ({
+      ...prev,
+      center_latitude: event.lngLat.lat,
+      center_longitude: event.lngLat.lng,
+    }));
+  }, []);
 
   const { data: authorities, isLoading } = useQuery({
     queryKey: ["authorities"],
@@ -41,6 +56,7 @@ export default function AdminAuthoritiesPage() {
         contact_email: "",
         contact_phone: "",
       });
+      setLocationPickerOpen(false);
     },
   });
 
@@ -124,45 +140,58 @@ export default function AdminAuthoritiesPage() {
                     }
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">
-                      Center Lat
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      placeholder="Latitude"
-                      value={newAuthority.center_latitude || ""}
-                      onChange={(e) =>
-                        setNewAuthority({
-                          ...newAuthority,
-                          center_latitude: e.target.value
-                            ? Number(e.target.value)
-                            : undefined,
-                        })
-                      }
-                    />
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-sm font-medium">Center Location</label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setLocationPickerOpen((v) => !v)}
+                    >
+                      {locationPickerOpen ? "Hide Map" : "Pick on Map"}
+                    </Button>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium">
-                      Center Lon
-                    </label>
-                    <Input
-                      type="number"
-                      step="any"
-                      placeholder="Longitude"
-                      value={newAuthority.center_longitude || ""}
-                      onChange={(e) =>
-                        setNewAuthority({
-                          ...newAuthority,
-                          center_longitude: e.target.value
-                            ? Number(e.target.value)
-                            : undefined,
-                        })
-                      }
-                    />
-                  </div>
+
+                  {locationPickerOpen && (
+                    <div className="overflow-hidden rounded-lg border border-gray-200">
+                      <MapGL
+                        initialViewState={{
+                          longitude: newAuthority.center_longitude ?? DEFAULT_CENTER.lng,
+                          latitude: newAuthority.center_latitude ?? DEFAULT_CENTER.lat,
+                          zoom: 10,
+                        }}
+                        mapboxAccessToken={MAPBOX_TOKEN}
+                        mapStyle="mapbox://styles/mapbox/light-v11"
+                        style={{ width: "100%", height: 260 }}
+                        onClick={handleAuthorityMapClick}
+                      >
+                        <NavigationControl position="bottom-right" />
+                        {newAuthority.center_latitude != null &&
+                          newAuthority.center_longitude != null && (
+                            <Marker
+                              longitude={newAuthority.center_longitude}
+                              latitude={newAuthority.center_latitude}
+                              anchor="bottom"
+                            >
+                              <MapPin className="h-8 w-8 text-primary-600 drop-shadow" />
+                            </Marker>
+                          )}
+                      </MapGL>
+                    </div>
+                  )}
+
+                  {newAuthority.center_latitude != null &&
+                  newAuthority.center_longitude != null ? (
+                    <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                      {newAuthority.center_latitude.toFixed(6)}, {" "}
+                      {newAuthority.center_longitude.toFixed(6)}
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-gray-300 px-3 py-2 text-xs text-gray-500">
+                      No center location selected.
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium">
@@ -245,8 +274,8 @@ export default function AdminAuthoritiesPage() {
                     {authority.description || "No description"}
                   </p>
                   <div className="flex flex-wrap items-center gap-4 text-xs text-gray-400 dark:text-zinc-500">
-                    {authority.center_latitude &&
-                      authority.center_longitude && (
+                    {authority.center_latitude != null &&
+                      authority.center_longitude != null && (
                         <span className="flex items-center gap-1">
                           <MapPin className="h-3 w-3" />
                           {authority.center_latitude.toFixed(4)},{" "}

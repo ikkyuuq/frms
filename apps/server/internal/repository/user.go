@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
@@ -17,14 +18,42 @@ func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
 
-const userSelectCols = `id, firebase_uid, email, password_hash, display_name, photo_url, role, phone_number, country_code, provider, verified, is_active, created_at, updated_at`
+const userSelectCols = `
+	id,
+	firebase_uid,
+	email,
+	password_hash,
+	display_name,
+	photo_url,
+	role,
+	phone_number,
+	country_code,
+	provider,
+	verified,
+	is_active,
+	ST_Y(location) as latitude,
+	ST_X(location) as longitude,
+	notify_radius_km,
+	min_alert_severity,
+	push_enabled,
+	email_enabled,
+	sms_enabled,
+	last_login_at,
+	created_at,
+	updated_at
+`
 
 func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, error) {
 	user := &model.User{}
 	var firebaseUID, phoneNumber, countryCode, provider, photoURL *string
+	var latitude, longitude *float64
+	var minAlertSeverity *string
+	var lastLoginAt *time.Time
 	err := scanner.Scan(
 		&user.ID, &firebaseUID, &user.Email, &user.PasswordHash, &user.DisplayName, &photoURL,
 		&user.Role, &phoneNumber, &countryCode, &provider, &user.Verified, &user.IsActive,
+		&latitude, &longitude,
+		&user.NotifyRadiusKm, &minAlertSeverity, &user.PushEnabled, &user.EmailEnabled, &user.SMSEnabled, &lastLoginAt,
 		&user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
@@ -45,6 +74,12 @@ func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, err
 	if photoURL != nil {
 		user.PhotoURL = *photoURL
 	}
+	user.Latitude = latitude
+	user.Longitude = longitude
+	if minAlertSeverity != nil {
+		user.MinAlertSeverity = *minAlertSeverity
+	}
+	user.LastLoginAt = lastLoginAt
 	return user, nil
 }
 

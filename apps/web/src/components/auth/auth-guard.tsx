@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/use-auth";
 import type { UserRole } from "@/types/user";
 import { hasRole } from "@/types/user";
 import { Loader2 } from "lucide-react";
+import { requiresEmailVerification } from "@/lib/email-verification";
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -22,7 +23,7 @@ export function AuthGuard({ children, minRole }: AuthGuardProps) {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  if (firebaseUser?.email && !firebaseUser.emailVerified) {
+  if (requiresEmailVerification(firebaseUser)) {
     return <Navigate to="/login" replace />;
   }
 

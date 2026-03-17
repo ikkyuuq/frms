@@ -19,6 +19,7 @@ export const auth = getAuth(app);
 export const db = getDatabase(app);
 export const googleProvider = new GoogleAuthProvider();
 export const facebookProvider = new FacebookAuthProvider();
+facebookProvider.addScope("email");
 
 // FCM — only available in browsers that support it
 let messaging: Messaging | null = null;

@@ -11,6 +11,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth } from "@/config/firebase";
+import { requiresEmailVerification } from "@/lib/email-verification";
 
 export default function LoginPage() {
   const {
@@ -39,8 +40,7 @@ export default function LoginPage() {
   const recaptchaRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
 
-  const shouldBlockForVerification =
-    !!firebaseUser?.email && !firebaseUser.emailVerified;
+  const shouldBlockForVerification = requiresEmailVerification(firebaseUser);
 
   useEffect(() => {
     if (!recaptchaVerifierRef.current && recaptchaRef.current) {
@@ -99,7 +99,7 @@ export default function LoginPage() {
   const handleCheckVerification = async () => {
     if (!firebaseUser) return;
     await firebaseUser.reload();
-    if (firebaseUser.emailVerified) {
+    if (!requiresEmailVerification(firebaseUser)) {
       window.location.href = "/";
       return;
     }
@@ -273,7 +273,8 @@ export default function LoginPage() {
           {shouldBlockForVerification ? (
             <div className="mt-6 space-y-4">
               <div className="rounded-2xl border border-white/70 bg-white/70 p-4 text-sm text-gray-600 dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
-                We sent a verification email to <span className="font-semibold">{firebaseUser.email}</span>.
+                We sent a verification email to{" "}
+                <span className="font-semibold">{firebaseUser?.email ?? "your email"}</span>.
                 Verify your email to continue into the platform.
               </div>
               <Button

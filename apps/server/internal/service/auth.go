@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/fms/fms-server/internal/client"
 	"github.com/fms/fms-server/internal/model"
@@ -61,10 +62,13 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 		}
 	}
 
+	identityVerified := isIdentityVerified(email, emailVerified, phone, provider)
+
 	log.Debug().
 		Str("uid", uid).
 		Str("email", email).
 		Bool("email_verified", emailVerified).
+		Bool("identity_verified", identityVerified).
 		Str("phone", phone).
 		Str("provider", provider).
 		Msg("Firebase token verified")
@@ -94,7 +98,7 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 			DisplayName: displayName,
 			PhotoURL:    picture,
 			Role:        model.UserRoleUser,
-			Verified:    emailVerified || phone != "", // Phone auth is auto-verified
+			Verified:    identityVerified,
 			Provider:    provider,
 		}
 
@@ -124,7 +128,7 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 			user.PhoneNumber = phone
 			needsUpdate = true
 		}
-		if !user.Verified && (emailVerified || phone != "") {
+		if !user.Verified && identityVerified {
 			user.Verified = true
 			needsUpdate = true
 		}
@@ -317,4 +321,21 @@ func (s *AuthService) DeleteDeviceToken(
 		Msg("Notification endpoint revoked successfully")
 
 	return nil
+}
+
+func isIdentityVerified(email string, emailVerified bool, phone string, provider string) bool {
+	if emailVerified || strings.TrimSpace(phone) != "" {
+		return true
+	}
+
+	if strings.TrimSpace(email) == "" {
+		return false
+	}
+
+	switch strings.TrimSpace(provider) {
+	case "google.com", "facebook.com", "apple.com":
+		return true
+	default:
+		return false
+	}
 }

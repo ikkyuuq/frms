@@ -626,11 +626,11 @@ export default function HomePage() {
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
-                            {reading?.water_level != null
-                              ? `${reading.water_level.toFixed(2)}m`
-                              : "N/A"}
-                          </p>
+                            <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
+                              {reading?.water_level != null
+                                ? `${reading.water_level.toFixed(2)} m`
+                                : "N/A"}
+                            </p>
                           {delta != null && Math.abs(delta) > 0.001 && (
                             <div className="flex items-center justify-end gap-1 text-xs">
                               {delta > 0 ? (
@@ -646,7 +646,7 @@ export default function HomePage() {
                                 }
                               >
                                 {delta > 0 ? "+" : ""}
-                                {delta.toFixed(2)}m
+                                {delta.toFixed(2)} m
                               </span>
                             </div>
                           )}
@@ -723,7 +723,7 @@ export default function HomePage() {
                       <YAxis
                         tick={{ fontSize: 10 }}
                         stroke="#9ca3af"
-                        tickFormatter={(v: number) => `${v}m`}
+                        tickFormatter={(v: number) => `${v} m`}
                       />
                       <Tooltip
                         contentStyle={{
@@ -742,9 +742,9 @@ export default function HomePage() {
 
                           return [
                             Number.isFinite(numericValue)
-                              ? `${numericValue.toFixed(2)}m`
+                              ? `${numericValue.toFixed(2)} m`
                               : "N/A",
-                            "Water Level",
+                            "Water Level (m)",
                           ];
                         }}
                       />
@@ -771,7 +771,7 @@ export default function HomePage() {
                   <span>
                     Latest:{" "}
                     {focusDevice.reading?.water_level != null
-                      ? `${focusDevice.reading.water_level.toFixed(2)}m`
+                      ? `${focusDevice.reading.water_level.toFixed(2)} m`
                       : "N/A"}
                   </span>
                 </div>
@@ -822,7 +822,7 @@ export default function HomePage() {
                           <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
                             Water level{" "}
                             {reading?.water_level != null
-                              ? `${reading.water_level.toFixed(2)}m`
+                              ? `${reading.water_level.toFixed(2)} m`
                               : "N/A"}
                           </p>
                           <p className="mt-1 text-[11px] text-gray-400">

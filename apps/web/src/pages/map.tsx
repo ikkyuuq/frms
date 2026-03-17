@@ -493,7 +493,7 @@ function AlertBar({
                 </span>
                 {reading.water_level != null && (
                   <span className="text-gray-500 dark:text-zinc-400">
-                    {reading.water_level.toFixed(2)}m
+                    {reading.water_level.toFixed(2)} m
                   </span>
                 )}
                 <Badge
@@ -598,10 +598,10 @@ function DevicePanel({
 
       <div className="grid grid-cols-2 gap-2">
         <PanelStat
-          label="Water Level"
+          label="Water Level (m)"
           value={
             reading?.water_level != null
-              ? `${reading.water_level.toFixed(2)}m`
+              ? `${reading.water_level.toFixed(2)} m`
               : "N/A"
           }
           icon={<Waves className="h-4 w-4 text-info-500" />}
@@ -669,8 +669,8 @@ function DevicePanel({
             icon={<AlertTriangle className="h-4 w-4" />}
             title="Threshold Exceeded"
           >
-            Water level ({reading.water_level.toFixed(2)}m) is above the
-            threshold ({threshold}m)
+            Water level ({reading.water_level.toFixed(2)} m) is above the
+            threshold ({threshold} m)
           </PanelAlert>
         )}
 
@@ -702,7 +702,7 @@ function DevicePanel({
                   tick={{ fontSize: 10 }}
                   domain={["auto", "auto"]}
                   stroke="#9ca3af"
-                  tickFormatter={(v: number) => `${v}m`}
+                  tickFormatter={(v: number) => `${v} m`}
                 />
                 <Tooltip
                   contentStyle={{
@@ -721,9 +721,9 @@ function DevicePanel({
 
                     return [
                       Number.isFinite(numericValue)
-                        ? `${numericValue.toFixed(2)}m`
+                        ? `${numericValue.toFixed(2)} m`
                         : "N/A",
-                      "Water Level",
+                      "Water Level (m)",
                     ];
                   }}
                 />

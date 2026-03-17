@@ -48,11 +48,7 @@ import { useTheme } from "@/hooks/use-theme";
 import {
   AlertTriangle,
   Radio,
-  Waves,
-  Thermometer,
-  Droplets,
   MapPin,
-  CloudRain,
   Activity,
   CheckCircle,
   UserPlus,
@@ -542,6 +538,42 @@ function MapFilterBar({
   );
 }
 
+function DeviceMetricCard({
+  title,
+  value,
+  support,
+  compact = false,
+}: {
+  title: string;
+  value: string;
+  support?: string;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/70",
+        compact ? "min-h-[88px]" : "min-h-[98px]",
+      )}
+    >
+      <p className="text-sm font-semibold text-gray-700 dark:text-zinc-200">{title}</p>
+      <p
+        className={cn(
+          "mt-2 font-semibold text-gray-900 dark:text-zinc-100",
+          compact ? "text-xl" : "text-2xl",
+        )}
+      >
+        {value}
+      </p>
+      {support && (
+        <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+          {support}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DevicePanel({
   device,
   reading,
@@ -558,13 +590,15 @@ function DevicePanel({
     if (b == null) return a;
     return (a + b) / 2;
   };
-  const buildProbeDetails = (a?: number, b?: number) => {
+  const buildProbeDetails = (a?: number, b?: number, unit = "") => {
     if (a == null && b == null) return null;
     const probeA = a != null ? a.toFixed(2) : "--";
     const probeB = b != null ? b.toFixed(2) : "--";
     const delta =
-      a != null && b != null ? ` • Δ ${Math.abs(a - b).toFixed(2)}` : "";
-    return `A ${probeA} • B ${probeB}${delta}`;
+      a != null && b != null
+        ? ` • Δ ${Math.abs(a - b).toFixed(2)}${unit}`
+        : "";
+    return `A ${probeA}${unit} • B ${probeB}${unit}${delta}`;
   };
 
   const temperature = averageReading(
@@ -575,10 +609,12 @@ function DevicePanel({
   const temperatureDetails = buildProbeDetails(
     reading?.temperature_bme,
     reading?.temperature_dht,
+    "°C",
   );
   const humidityDetails = buildProbeDetails(
     reading?.humidity_bme,
     reading?.humidity_dht,
+    "%",
   );
 
   const { data: readingsHistory } = useQuery({
@@ -627,75 +663,38 @@ function DevicePanel({
         </div>
       </div>
 
-      <p className="text-xs text-gray-500 dark:text-zinc-400">
-        Dual-probe view combines A and B readings for better confidence.
-      </p>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <DeviceMetricCard
+            title="Water Level"
+            value={
+              reading?.water_level != null
+                ? `${reading.water_level.toFixed(2)} m`
+                : "N/A"
+            }
+            compact
+          />
+          <DeviceMetricCard
+            title="Rain Detection"
+            value={reading?.rain_detected ? "Raining" : "Dry"}
+            compact
+          />
+        </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <PanelStat
-          label="Water Level (m)"
-          value={
-            reading?.water_level != null
-              ? `${reading.water_level.toFixed(2)} m`
-              : "N/A"
-          }
-          icon={<Waves className="h-4 w-4 text-info-500" />}
+        <DeviceMetricCard
+          title="Temperature"
+          value={temperature != null ? `${temperature.toFixed(2)}°C` : "N/A"}
+          support={temperatureDetails ?? undefined}
         />
-        <PanelStat
-          label="Temperature"
-          value={
-            temperature != null ? (
-              <span className="leading-tight">
-                {temperature.toFixed(2)}°C
-                {temperatureDetails && (
-                  <span className="block text-[10px] font-normal text-gray-500 dark:text-zinc-400 sm:text-[11px]">
-                    {temperatureDetails}
-                  </span>
-                )}
-              </span>
-            ) : (
-              "N/A"
-            )
-          }
-          icon={<Thermometer className="h-4 w-4 text-warning-500" />}
+        <DeviceMetricCard
+          title="Humidity"
+          value={humidity != null ? `${humidity.toFixed(2)}%` : "N/A"}
+          support={humidityDetails ?? undefined}
         />
-        <PanelStat
-          label="Humidity"
+        <DeviceMetricCard
+          title="Pressure"
           value={
-            humidity != null ? (
-              <span className="leading-tight">
-                {humidity.toFixed(2)}%
-                {humidityDetails && (
-                  <span className="block text-[10px] font-normal text-gray-500 dark:text-zinc-400 sm:text-[11px]">
-                    {humidityDetails}
-                  </span>
-                )}
-              </span>
-            ) : (
-              "N/A"
-            )
-          }
-          icon={<Droplets className="h-4 w-4 text-primary-500" />}
-        />
-        <PanelStat
-          label="Pressure"
-          value={
-            reading?.pressure != null
-              ? `${reading.pressure.toFixed(2)} hPa`
-              : "N/A"
-          }
-          icon={<Activity className="h-4 w-4 text-violet-500" />}
-        />
-        <PanelStat
-          label="Rain Status"
-          value={reading?.rain_detected ? "Raining" : "Dry"}
-          icon={
-            <CloudRain
-              className={cn(
-                "h-4 w-4",
-                reading?.rain_detected ? "text-info-500" : "text-gray-300",
-              )}
-            />
+            reading?.pressure != null ? `${reading.pressure.toFixed(2)} hPa` : "N/A"
           }
         />
       </div>

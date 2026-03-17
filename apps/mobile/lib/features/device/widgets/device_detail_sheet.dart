@@ -109,6 +109,7 @@ class _DeviceDetailContent extends StatelessWidget {
     bool isDark,
   ) {
     final statusColor = device.isActive ? Colors.green : Colors.grey;
+    final statusLabel = device.status.toUpperCase();
 
     return Row(
       children: [
@@ -118,8 +119,25 @@ class _DeviceDetailContent extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: scheme.primaryContainer.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(16),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    scheme.primaryContainer.withValues(alpha: 0.72),
+                    scheme.primaryContainer.withValues(alpha: 0.44),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: scheme.primary.withValues(alpha: 0.18),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: Icon(
                 Icons.sensors_rounded,
@@ -131,12 +149,12 @@ class _DeviceDetailContent extends StatelessWidget {
               right: 0,
               bottom: 0,
               child: Container(
-                width: 14,
-                height: 14,
+                width: 13,
+                height: 13,
                 decoration: BoxDecoration(
                   color: statusColor,
                   shape: BoxShape.circle,
-                  border: Border.all(color: scheme.surface, width: 2),
+                  border: Border.all(color: scheme.surface, width: 1.8),
                 ),
               ),
             ),
@@ -158,18 +176,24 @@ class _DeviceDetailContent extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.24),
+                  ),
                 ),
                 child: Text(
-                  device.status.toUpperCase(),
+                  statusLabel,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     color: statusColor,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.35,
                   ),
                 ),
               ),
@@ -180,7 +204,19 @@ class _DeviceDetailContent extends StatelessWidget {
         // Close button
         IconButton(
           onPressed: () => Navigator.of(context).pop(),
-          icon: Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.surfaceContainerHighest.withValues(
+              alpha: isDark ? 0.24 : 0.55,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: Icon(
+            Icons.close_rounded,
+            color: scheme.onSurfaceVariant,
+            size: 20,
+          ),
         ),
       ],
     );
@@ -192,8 +228,15 @@ class _DeviceDetailContent extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: alertColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            alertColor.withValues(alpha: 0.14),
+            alertColor.withValues(alpha: 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: alertColor.withValues(alpha: 0.3)),
       ),
       child: Row(
@@ -264,8 +307,11 @@ class _DeviceDetailContent extends StatelessWidget {
     final avgTemp = _average(tempA, tempB);
     final avgHumidity = _average(humidityA, humidityB);
 
-    final tempDetails = _buildProbeDetails(tempA, tempB);
-    final humidityDetails = _buildProbeDetails(humidityA, humidityB);
+    final tempDetails = _buildProbeDetails(tempA, tempB, unit: '°C');
+    final humidityDetails = _buildProbeDetails(humidityA, humidityB, unit: '%');
+    final isRaining = reading?.rainDetected ?? false;
+    final rainStatus = reading == null ? '--' : (isRaining ? 'Raining' : 'Dry');
+    final pressure = reading?.pressure;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,8 +330,9 @@ class _DeviceDetailContent extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.green.withValues(alpha: 0.1),
+                color: Colors.green.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.green.withValues(alpha: 0.22)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -293,9 +340,16 @@ class _DeviceDetailContent extends StatelessWidget {
                   Container(
                     width: 6,
                     height: 6,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: Colors.green,
                       shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.green.withValues(alpha: 0.6),
+                          blurRadius: 6,
+                          spreadRadius: 0.4,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -313,90 +367,86 @@ class _DeviceDetailContent extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Dual-probe readings help cross-check measurements in real time.',
-          style: TextStyle(
-            fontSize: 11,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
         const SizedBox(height: 12),
 
         // Readings grid
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                (isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainer)
+                    .withValues(alpha: isDark ? 0.4 : 0.56),
+                (isDark ? scheme.surfaceContainer : scheme.surface).withValues(
+                  alpha: isDark ? 0.26 : 0.86,
+                ),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.3),
+            ),
           ),
           child: Column(
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.water_drop_rounded,
-                      iconColor: Colors.blue,
+                    child: _MetricCard(
                       label: 'Water Level',
-                      value: reading?.waterLevel.toStringAsFixed(2) ?? '-',
-                      unit: 'm',
+                      value: reading != null
+                          ? '${reading.waterLevel.toStringAsFixed(2)} m'
+                          : '--',
+                      icon: Icons.water_drop_rounded,
+                      accentColor: Colors.blue,
+                      compact: true,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.thermostat_rounded,
-                      iconColor: Colors.orange,
-                      label: 'Temperature',
-                      value: avgTemp?.toStringAsFixed(2) ?? '-',
-                      unit: '°C',
-                      detail: tempDetails,
+                    child: _MetricCard(
+                      label: 'Rain Detection',
+                      value: rainStatus,
+                      icon: isRaining
+                          ? Icons.umbrella_rounded
+                          : Icons.wb_cloudy_rounded,
+                      accentColor: isRaining ? Colors.blue : Colors.teal,
+                      compact: true,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.water_outlined,
-                      iconColor: Colors.teal,
-                      label: 'Humidity',
-                      value: avgHumidity?.toStringAsFixed(2) ?? '-',
-                      unit: '%',
-                      detail: humidityDetails,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.speed_rounded,
-                      iconColor: Colors.purple,
-                      label: 'Pressure',
-                      value: reading?.pressure.toStringAsFixed(2) ?? '-',
-                      unit: 'hPa',
-                    ),
-                  ),
-                ],
+              _MetricCard(
+                label: 'Temperature',
+                value: avgTemp != null
+                    ? '${avgTemp.toStringAsFixed(2)} °C'
+                    : '--',
+                icon: Icons.thermostat_rounded,
+                accentColor: Colors.orange,
+                supportText: tempDetails,
               ),
               const SizedBox(height: 12),
-              if (device.metadata.rainDetectionEnabled)
-                _ReadingTile(
-                  icon: reading?.rainDetected == true
-                      ? Icons.umbrella_rounded
-                      : Icons.wb_sunny_rounded,
-                  iconColor: reading?.rainDetected == true
-                      ? Colors.blue
-                      : Colors.amber,
-                  label: 'Rain Status',
-                  value: reading?.rainDetected == true ? 'Raining' : 'Dry',
-                  unit: '',
-                  fullWidth: true,
-                ),
+              _MetricCard(
+                label: 'Humidity',
+                value: avgHumidity != null
+                    ? '${avgHumidity.toStringAsFixed(2)} %'
+                    : '--',
+                icon: Icons.opacity_rounded,
+                accentColor: Colors.cyan,
+                supportText: humidityDetails,
+              ),
+              const SizedBox(height: 12),
+              _MetricCard(
+                label: 'Pressure',
+                value: pressure != null
+                    ? '${pressure.toStringAsFixed(2)} hPa'
+                    : '--',
+                icon: Icons.speed_rounded,
+                accentColor: Colors.deepPurple,
+              ),
             ],
           ),
         ),
@@ -431,10 +481,21 @@ class _DeviceDetailContent extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                (isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainer)
+                    .withValues(alpha: isDark ? 0.34 : 0.58),
+                (isDark ? scheme.surfaceContainer : scheme.surface).withValues(
+                  alpha: isDark ? 0.24 : 0.48,
+                ),
+              ],
+            ),
             borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.28),
+            ),
           ),
           child: Column(
             children: [
@@ -481,107 +542,131 @@ class _DeviceDetailContent extends StatelessWidget {
     return (a + b) / 2;
   }
 
-  String? _buildProbeDetails(double? a, double? b) {
+  String? _buildProbeDetails(double? a, double? b, {required String unit}) {
     if (a == null && b == null) return null;
 
     final probeA = a?.toStringAsFixed(2) ?? '--';
     final probeB = b?.toStringAsFixed(2) ?? '--';
     final delta = (a != null && b != null)
-        ? ' • Δ ${(a - b).abs().toStringAsFixed(2)}'
+        ? ' • Δ ${(a - b).abs().toStringAsFixed(2)}$unit'
         : '';
 
-    return 'A $probeA • B $probeB$delta';
+    return 'A $probeA$unit • B $probeB$unit$delta';
   }
 }
 
-/// Single reading tile widget
-class _ReadingTile extends StatelessWidget {
-  const _ReadingTile({
-    required this.icon,
-    required this.iconColor,
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
     required this.label,
     required this.value,
-    required this.unit,
-    this.detail,
-    this.fullWidth = false,
+    required this.icon,
+    required this.accentColor,
+    this.supportText,
+    this.compact = false,
   });
 
-  final IconData icon;
-  final Color iconColor;
   final String label;
   final String value;
-  final String unit;
-  final String? detail;
-  final bool fullWidth;
+  final IconData icon;
+  final Color accentColor;
+  final String? supportText;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = scheme.brightness == Brightness.dark;
+    final gradientStart = isDark
+        ? accentColor.withValues(alpha: 0.12)
+        : scheme.surfaceContainerHigh.withValues(alpha: 0.8);
+    final gradientEnd = isDark
+        ? Colors.white.withValues(alpha: 0.05)
+        : scheme.surface.withValues(alpha: 0.97);
+    final cardShadowColor = isDark
+        ? accentColor.withValues(alpha: 0.05)
+        : Colors.black.withValues(alpha: 0.04);
+    final iconChipColor = isDark
+        ? accentColor.withValues(alpha: 0.24)
+        : accentColor.withValues(alpha: 0.1);
+    final iconColor = isDark
+        ? accentColor.withValues(alpha: 0.95)
+        : accentColor.withValues(alpha: 0.82);
+    final supportColor = isDark
+        ? accentColor.withValues(alpha: 0.9)
+        : scheme.onSurfaceVariant.withValues(alpha: 0.84);
 
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: compact ? 12 : 14,
       ),
-      child: Row(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [gradientStart, gradientEnd],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: cardShadowColor,
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: iconColor, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(compact ? 6 : 7),
+                decoration: BoxDecoration(
+                  color: iconChipColor,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: compact ? 15 : 16, color: iconColor),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: scheme.onSurface.withValues(alpha: 0.6),
+                    fontSize: compact ? 12.6 : 14,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface.withValues(alpha: 0.76),
                   ),
                 ),
-                const SizedBox(height: 2),
-                RichText(
-                  text: TextSpan(
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                    children: [
-                      TextSpan(text: value),
-                      if (unit.isNotEmpty)
-                        TextSpan(
-                          text: ' $unit',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.normal,
-                            color: scheme.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (detail != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    detail!,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: scheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: compact ? 18 : 22,
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : Colors.black87,
             ),
           ),
+          if (supportText != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              supportText!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: supportColor,
+              ),
+            ),
+          ],
         ],
       ),
     );

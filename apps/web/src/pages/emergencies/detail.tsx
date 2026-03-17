@@ -69,6 +69,7 @@ export default function EmergencyDetailPage() {
   const qc = useQueryClient();
   const [actionNote, setActionNote] = useState("");
   const [selectedTeamId, setSelectedTeamId] = useState("");
+  const [selectedActionTeamId, setSelectedActionTeamId] = useState("");
   const [selectedAuthorityId, setSelectedAuthorityId] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
@@ -123,6 +124,16 @@ export default function EmergencyDetailPage() {
     return true;
   }, [em, isMemberAuthority]);
 
+  const actionableAssignments = useMemo(
+    () =>
+      (em?.team_assignments ?? []).filter(
+        (ta) => ta.status === "pending" || ta.status === "accepted",
+      ),
+    [em?.team_assignments],
+  );
+  const actionTeamId = selectedActionTeamId || actionableAssignments[0]?.team_id || "";
+  const requiresTeamSelection = actionableAssignments.length > 1;
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["emergency", id] });
     qc.invalidateQueries({ queryKey: ["emergencies"] });
@@ -164,12 +175,22 @@ export default function EmergencyDetailPage() {
   // --- Team lead actions ---
 
   const teamAccept = useMutation({
-    mutationFn: () => emergencyService.teamAccept(id!),
+    mutationFn: () => {
+      if (!actionTeamId) {
+        return Promise.reject(new Error("No assigned team found for this emergency"));
+      }
+      return emergencyService.teamAccept(id!, actionTeamId);
+    },
     onSuccess: invalidate,
   });
 
   const teamReject = useMutation({
-    mutationFn: () => emergencyService.teamReject(id!, rejectReason),
+    mutationFn: () => {
+      if (!actionTeamId) {
+        return Promise.reject(new Error("No assigned team found for this emergency"));
+      }
+      return emergencyService.teamReject(id!, actionTeamId, rejectReason);
+    },
     onSuccess: () => {
       setRejectReason("");
       setShowRejectForm(false);
@@ -872,6 +893,20 @@ export default function EmergencyDetailPage() {
                         </>
                       )}
                     </p>
+
+                    {requiresTeamSelection && (
+                      <Select
+                        value={actionTeamId}
+                        onChange={(e) => setSelectedActionTeamId(e.target.value)}
+                        className="h-9 text-sm"
+                      >
+                        {actionableAssignments.map((ta) => (
+                          <option key={ta.team_id} value={ta.team_id}>
+                            {ta.team_name || "Team"}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
 
                     {!showRejectForm ? (
                       <div className="flex gap-2">

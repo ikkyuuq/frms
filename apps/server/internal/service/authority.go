@@ -70,6 +70,10 @@ func (s *AuthorityService) GetAuthorityByAdmin(ctx context.Context, adminUserID 
 	return s.authorityRepo.FindByAdminUser(ctx, adminUserID)
 }
 
+func (s *AuthorityService) GetAuthoritiesByAdmin(ctx context.Context, adminUserID string) ([]model.Authority, error) {
+	return s.authorityRepo.FindAllByAdminUser(ctx, adminUserID)
+}
+
 func (s *AuthorityService) ListAuthorities(ctx context.Context, activeOnly bool) ([]model.Authority, error) {
 	return s.authorityRepo.FindAll(ctx, activeOnly)
 }

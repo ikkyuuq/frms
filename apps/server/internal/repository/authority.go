@@ -137,6 +137,41 @@ func (r *AuthorityRepository) FindByAdminUser(ctx context.Context, adminUserID s
 	return authority, nil
 }
 
+func (r *AuthorityRepository) FindAllByAdminUser(ctx context.Context, adminUserID string) ([]model.Authority, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT ` + authoritySelectCols + `
+		FROM authorities a
+		WHERE a.admin_user_id = $1
+		  AND a.is_active = TRUE
+		ORDER BY a.name ASC
+	`
+
+	rows, err := r.db.Query(ctx, query, adminUserID)
+	if err != nil {
+		log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to find authorities by admin")
+		return nil, err
+	}
+	defer rows.Close()
+
+	authorities := make([]model.Authority, 0)
+	for rows.Next() {
+		authority, err := scanAuthority(rows)
+		if err != nil {
+			log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to scan authority row")
+			continue
+		}
+		authorities = append(authorities, *authority)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return authorities, nil
+}
+
 func (r *AuthorityRepository) Update(ctx context.Context, authority *model.Authority) error {
 	log := util.GetLogger()
 

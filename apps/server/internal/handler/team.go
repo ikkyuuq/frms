@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/fms/fms-server/internal/middleware"
 	"github.com/fms/fms-server/internal/model"
@@ -51,30 +52,45 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 		IsActive:     true,
 	}
 
-	// Set authority_id based on user role
-	if user.Role == model.UserRoleAdmin {
-		// Super admin can specify authority_id or create unassigned team
-		team.AuthorityID = req.AuthorityID
-	} else if user.Role == model.UserRoleResponderAdmin {
-		// Admin authority must create team under their authority
-		// Fetch their authority and auto-assign
-		authority, err := h.teamService.GetAuthorityByAdminUser(r.Context(), user.ID)
-		if err != nil {
-			respondInternalError(w, "Failed to verify responder admin")
-			return
-		}
-		if authority == nil {
-			respondError(w, http.StatusForbidden, "You must be assigned to an authority to create teams")
-			return
-		}
-		team.AuthorityID = &authority.ID
-	} else {
+	if user.Role != model.UserRoleAdmin && user.Role != model.UserRoleResponderAdmin {
 		respondError(w, http.StatusForbidden, "Insufficient permissions to create teams")
 		return
 	}
 
+	if req.AuthorityID == nil || *req.AuthorityID == "" {
+		respondBadRequest(w, "authority_id is required")
+		return
+	}
+
+	team.AuthorityID = req.AuthorityID
+
+	if user.Role == model.UserRoleResponderAdmin {
+		authorities, err := h.teamService.GetAuthoritiesByAdminUser(r.Context(), user.ID)
+		if err != nil {
+			respondInternalError(w, "Failed to verify responder admin authorities")
+			return
+		}
+
+		canUseAuthority := false
+		for _, authority := range authorities {
+			if authority.ID == *req.AuthorityID {
+				canUseAuthority = true
+				break
+			}
+		}
+
+		if !canUseAuthority {
+			respondError(w, http.StatusForbidden, "You can only create teams for authorities you manage")
+			return
+		}
+	}
+
 	if err := h.teamService.CreateTeam(r.Context(), user.ID, team); err != nil {
-		respondInternalError(w, "Failed to create team")
+		if strings.HasPrefix(err.Error(), "permission denied") {
+			respondError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		respondBadRequest(w, err.Error())
 		return
 	}
 
@@ -95,18 +111,7 @@ func (h *TeamHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
 		// Super admin sees all teams
 		teams, err = h.teamService.ListTeams(r.Context(), true)
 	} else if user.Role == model.UserRoleResponderAdmin {
-		// Admin authority sees only teams under their authority
-		authority, authErr := h.teamService.GetAuthorityByAdminUser(r.Context(), user.ID)
-		if authErr != nil {
-			respondInternalError(w, "Failed to verify responder admin")
-			return
-		}
-		if authority == nil {
-			// Admin not assigned to any authority, return empty list
-			respondSuccess(w, "Teams retrieved", []model.Team{})
-			return
-		}
-		teams, err = h.teamService.GetTeamsByAuthority(r.Context(), authority.ID)
+		teams, err = h.teamService.GetTeamsByAdminUser(r.Context(), user.ID)
 	} else {
 		// Other users see teams they're members of
 		teams, err = h.teamService.GetTeamsByUser(r.Context(), user.ID)

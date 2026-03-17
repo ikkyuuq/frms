@@ -461,6 +461,45 @@ func (r *TeamRepository) FindByAuthority(ctx context.Context, authorityID string
 	return teams, rows.Err()
 }
 
+// FindByAdminUser returns all active teams under authorities managed by the admin user.
+func (r *TeamRepository) FindByAdminUser(ctx context.Context, adminUserID string) ([]model.Team, error) {
+	log := util.GetLogger()
+
+	query := `
+		SELECT ` + teamSelectCols + `,
+		       (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id = t.id AND tm.is_active = TRUE) AS member_count
+		FROM teams t
+		JOIN authorities a ON a.id = t.authority_id
+		WHERE a.admin_user_id = $1
+		  AND a.is_active = TRUE
+		  AND t.is_active = TRUE
+		ORDER BY t.name ASC
+	`
+
+	rows, err := r.db.Query(ctx, query, adminUserID)
+	if err != nil {
+		log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to find teams by admin user")
+		return nil, err
+	}
+	defer rows.Close()
+
+	teams := make([]model.Team, 0)
+	for rows.Next() {
+		t, err := scanTeamWithCount(rows)
+		if err != nil {
+			log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to scan team row")
+			continue
+		}
+		teams = append(teams, *t)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return teams, nil
+}
+
 // IsUserTeamLead checks if a user is a lead or admin of a specific team.
 func (r *TeamRepository) IsUserTeamLead(ctx context.Context, teamID, userID string) (bool, error) {
 	log := util.GetLogger()

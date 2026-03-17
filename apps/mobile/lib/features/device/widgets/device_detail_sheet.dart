@@ -221,8 +221,8 @@ class _DeviceDetailContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Water level at ${device.waterLevel?.toStringAsFixed(1) ?? '-'} cm '
-                  '(threshold: ${device.threshold.toStringAsFixed(1)} cm)',
+                  'Water level at ${device.waterLevel?.toStringAsFixed(1) ?? '-'} m '
+                  '(threshold: ${device.threshold.toStringAsFixed(1)} m)',
                   style: TextStyle(
                     fontSize: 13,
                     color: alertColor.withValues(alpha: 0.8),
@@ -324,7 +324,7 @@ class _DeviceDetailContent extends StatelessWidget {
                       iconColor: Colors.blue,
                       label: 'Water Level',
                       value: reading?.waterLevel.toStringAsFixed(1) ?? '-',
-                      unit: 'cm',
+                      unit: 'm',
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -460,7 +460,7 @@ class _DeviceDetailContent extends StatelessWidget {
               const Divider(height: 20),
               _InfoRow(
                 label: 'Alert Threshold',
-                value: '${device.threshold.toStringAsFixed(1)} cm',
+                value: '${device.threshold.toStringAsFixed(1)} m',
               ),
               const Divider(height: 20),
               _InfoRow(

@@ -221,7 +221,7 @@ class _DeviceDetailContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Water level at ${device.waterLevel?.toStringAsFixed(1) ?? '-'} m '
+                  'Water level at ${device.waterLevel?.toStringAsFixed(2) ?? '-'} m '
                   '(threshold: ${device.threshold.toStringAsFixed(1)} m)',
                   style: TextStyle(
                     fontSize: 13,
@@ -303,6 +303,14 @@ class _DeviceDetailContent extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        Text(
+          'Dual-sensor view: Sensor A and Sensor B help cross-check conditions.',
+          style: TextStyle(
+            fontSize: 11,
+            color: scheme.onSurface.withValues(alpha: 0.6),
+          ),
+        ),
         const SizedBox(height: 12),
 
         // Readings grid
@@ -323,7 +331,7 @@ class _DeviceDetailContent extends StatelessWidget {
                       icon: Icons.water_drop_rounded,
                       iconColor: Colors.blue,
                       label: 'Water Level',
-                      value: reading?.waterLevel.toStringAsFixed(1) ?? '-',
+                      value: reading?.waterLevel.toStringAsFixed(2) ?? '-',
                       unit: 'm',
                     ),
                   ),
@@ -332,8 +340,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.thermostat_rounded,
                       iconColor: Colors.orange,
-                      label: 'Temp (Indoor)',
-                      value: reading?.temperatureBme.toStringAsFixed(1) ?? '-',
+                      label: 'Temp (Sensor A)',
+                      value: reading?.temperatureBme.toStringAsFixed(2) ?? '-',
                       unit: '°C',
                     ),
                   ),
@@ -346,8 +354,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.water_outlined,
                       iconColor: Colors.teal,
-                      label: 'Humidity (Indoor)',
-                      value: reading?.humidityBme.toStringAsFixed(0) ?? '-',
+                      label: 'Humidity (Sensor A)',
+                      value: reading?.humidityBme.toStringAsFixed(2) ?? '-',
                       unit: '%',
                     ),
                   ),
@@ -357,7 +365,7 @@ class _DeviceDetailContent extends StatelessWidget {
                       icon: Icons.speed_rounded,
                       iconColor: Colors.purple,
                       label: 'Pressure',
-                      value: reading?.pressure.toStringAsFixed(0) ?? '-',
+                      value: reading?.pressure.toStringAsFixed(2) ?? '-',
                       unit: 'hPa',
                     ),
                   ),
@@ -370,8 +378,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.thermostat_rounded,
                       iconColor: Colors.deepOrange,
-                      label: 'Temp (Outdoor)',
-                      value: reading?.temperatureDht.toStringAsFixed(1) ?? '-',
+                      label: 'Temp (Sensor B)',
+                      value: reading?.temperatureDht.toStringAsFixed(2) ?? '-',
                       unit: '°C',
                     ),
                   ),
@@ -380,8 +388,8 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.water_outlined,
                       iconColor: Colors.cyan,
-                      label: 'Humidity (Outdoor)',
-                      value: reading?.humidityDht.toStringAsFixed(0) ?? '-',
+                      label: 'Humidity (Sensor B)',
+                      value: reading?.humidityDht.toStringAsFixed(2) ?? '-',
                       unit: '%',
                     ),
                   ),

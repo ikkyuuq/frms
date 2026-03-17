@@ -577,33 +577,33 @@ function DeviceMetricCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-gray-200/80 bg-gradient-to-b from-white/95 to-gray-50/80 px-4 py-3 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-zinc-700/80 dark:from-zinc-900/90 dark:to-zinc-900/60",
-        compact ? "min-h-[88px]" : "min-h-[98px]",
+        "rounded-2xl border border-gray-200/80 bg-gradient-to-b from-white/95 to-gray-50/80 px-3.5 py-2.5 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-zinc-700/80 dark:from-zinc-900/90 dark:to-zinc-900/60",
+        compact ? "min-h-[78px]" : "min-h-[88px]",
       )}
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <span
           className={cn(
-            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
+            "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
             accentStyles,
           )}
         >
           {icon}
         </span>
-        <p className="min-w-0 truncate text-sm font-semibold text-gray-700 dark:text-zinc-200">
+        <p className="min-w-0 text-[13px] font-semibold leading-tight text-gray-700 dark:text-zinc-200">
           {title}
         </p>
       </div>
       <p
         className={cn(
-          "mt-2.5 font-semibold tracking-tight text-gray-900 dark:text-zinc-100",
-          compact ? "text-xl" : "text-2xl",
+          "mt-2 font-semibold leading-tight tracking-tight text-gray-900 dark:text-zinc-100",
+          compact ? "text-lg" : "text-xl",
         )}
       >
         {value}
       </p>
       {support && (
-        <p className="mt-2 text-xs font-medium text-gray-500 dark:text-zinc-400">
+        <p className="mt-1.5 text-[11px] font-medium text-gray-500 dark:text-zinc-400">
           {support}
         </p>
       )}
@@ -701,8 +701,8 @@ function DevicePanel({
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-gray-200/70 bg-white/40 p-3 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/40">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-2.5 rounded-2xl border border-gray-200/70 bg-white/40 p-2.5 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/40">
+        <div className="grid grid-cols-2 gap-2.5">
           <DeviceMetricCard
             title="Water Level"
             value={
@@ -710,14 +710,14 @@ function DevicePanel({
                 ? `${reading.water_level.toFixed(2)} m`
                 : "N/A"
             }
-            icon={<Waves className="h-4 w-4" />}
+            icon={<Waves className="h-3.5 w-3.5" />}
             accent="blue"
             compact
           />
           <DeviceMetricCard
             title="Rain Detection"
             value={isRaining ? "Raining" : "Dry"}
-            icon={<CloudRain className="h-4 w-4" />}
+            icon={<CloudRain className="h-3.5 w-3.5" />}
             accent={isRaining ? "blue" : "teal"}
             compact
           />
@@ -726,14 +726,14 @@ function DevicePanel({
         <DeviceMetricCard
           title="Temperature"
           value={temperature != null ? `${temperature.toFixed(2)}°C` : "N/A"}
-          icon={<Thermometer className="h-4 w-4" />}
+          icon={<Thermometer className="h-3.5 w-3.5" />}
           accent="amber"
           support={temperatureDetails ?? undefined}
         />
         <DeviceMetricCard
           title="Humidity"
           value={humidity != null ? `${humidity.toFixed(2)}%` : "N/A"}
-          icon={<Droplets className="h-4 w-4" />}
+          icon={<Droplets className="h-3.5 w-3.5" />}
           accent="cyan"
           support={humidityDetails ?? undefined}
         />
@@ -742,7 +742,7 @@ function DevicePanel({
           value={
             reading?.pressure != null ? `${reading.pressure.toFixed(2)} hPa` : "N/A"
           }
-          icon={<Activity className="h-4 w-4" />}
+          icon={<Activity className="h-3.5 w-3.5" />}
           accent="violet"
         />
       </div>

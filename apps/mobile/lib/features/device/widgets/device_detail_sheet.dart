@@ -256,6 +256,16 @@ class _DeviceDetailContent extends StatelessWidget {
     bool isDark,
   ) {
     final reading = device.latestReading;
+    final tempA = reading?.temperatureBme;
+    final tempB = reading?.temperatureDht;
+    final humidityA = reading?.humidityBme;
+    final humidityB = reading?.humidityDht;
+
+    final avgTemp = _average(tempA, tempB);
+    final avgHumidity = _average(humidityA, humidityB);
+
+    final tempDetails = _buildProbeDetails(tempA, tempB);
+    final humidityDetails = _buildProbeDetails(humidityA, humidityB);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,7 +315,7 @@ class _DeviceDetailContent extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'Dual-sensor view: Sensor A and Sensor B help cross-check conditions.',
+          'Dual-probe readings help cross-check measurements in real time.',
           style: TextStyle(
             fontSize: 11,
             color: scheme.onSurface.withValues(alpha: 0.6),
@@ -340,9 +350,10 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.thermostat_rounded,
                       iconColor: Colors.orange,
-                      label: 'Temp (Sensor A)',
-                      value: reading?.temperatureBme.toStringAsFixed(2) ?? '-',
+                      label: 'Temperature',
+                      value: avgTemp?.toStringAsFixed(2) ?? '-',
                       unit: '°C',
+                      detail: tempDetails,
                     ),
                   ),
                 ],
@@ -354,9 +365,10 @@ class _DeviceDetailContent extends StatelessWidget {
                     child: _ReadingTile(
                       icon: Icons.water_outlined,
                       iconColor: Colors.teal,
-                      label: 'Humidity (Sensor A)',
-                      value: reading?.humidityBme.toStringAsFixed(2) ?? '-',
+                      label: 'Humidity',
+                      value: avgHumidity?.toStringAsFixed(2) ?? '-',
                       unit: '%',
+                      detail: humidityDetails,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -372,40 +384,7 @@ class _DeviceDetailContent extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.thermostat_rounded,
-                      iconColor: Colors.deepOrange,
-                      label: 'Temp (Sensor B)',
-                      value: reading?.temperatureDht.toStringAsFixed(2) ?? '-',
-                      unit: '°C',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _ReadingTile(
-                      icon: Icons.water_outlined,
-                      iconColor: Colors.cyan,
-                      label: 'Humidity (Sensor B)',
-                      value: reading?.humidityDht.toStringAsFixed(2) ?? '-',
-                      unit: '%',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _ReadingTile(
-                icon: Icons.air_rounded,
-                iconColor: _getAirQualityColor(reading?.airQuality),
-                label: 'Air Quality',
-                value: _formatAirQuality(reading?.airQuality),
-                unit: '',
-                fullWidth: true,
-              ),
-              if (device.metadata.rainDetectionEnabled) ...[
-                const SizedBox(height: 12),
+              if (device.metadata.rainDetectionEnabled)
                 _ReadingTile(
                   icon: reading?.rainDetected == true
                       ? Icons.umbrella_rounded
@@ -413,12 +392,11 @@ class _DeviceDetailContent extends StatelessWidget {
                   iconColor: reading?.rainDetected == true
                       ? Colors.blue
                       : Colors.amber,
-                  label: 'Rain Detection',
-                  value: reading?.rainDetected == true ? 'Raining' : 'Clear',
+                  label: 'Rain Status',
+                  value: reading?.rainDetected == true ? 'Raining' : 'Dry',
                   unit: '',
                   fullWidth: true,
                 ),
-              ],
             ],
           ),
         ),
@@ -496,22 +474,23 @@ class _DeviceDetailContent extends StatelessWidget {
     return '${diff.inDays}d ago';
   }
 
-  Color _getAirQualityColor(String? airQuality) {
-    return switch (airQuality) {
-      'moderate' => Colors.amber.shade700,
-      'unhealthy' => Colors.orange,
-      'very unhealthy' => Colors.red,
-      _ => Colors.green,
-    };
+  double? _average(double? a, double? b) {
+    if (a == null && b == null) return null;
+    if (a == null) return b;
+    if (b == null) return a;
+    return (a + b) / 2;
   }
 
-  String _formatAirQuality(String? airQuality) {
-    if (airQuality == null || airQuality.isEmpty) return 'Normal';
-    return airQuality
-        .split(' ')
-        .where((word) => word.isNotEmpty)
-        .map((word) => word[0].toUpperCase() + word.substring(1))
-        .join(' ');
+  String? _buildProbeDetails(double? a, double? b) {
+    if (a == null && b == null) return null;
+
+    final probeA = a?.toStringAsFixed(2) ?? '--';
+    final probeB = b?.toStringAsFixed(2) ?? '--';
+    final delta = (a != null && b != null)
+        ? ' • Δ ${(a - b).abs().toStringAsFixed(2)}'
+        : '';
+
+    return 'A $probeA • B $probeB$delta';
   }
 }
 
@@ -523,6 +502,7 @@ class _ReadingTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
+    this.detail,
     this.fullWidth = false,
   });
 
@@ -531,6 +511,7 @@ class _ReadingTile extends StatelessWidget {
   final String label;
   final String value;
   final String unit;
+  final String? detail;
   final bool fullWidth;
 
   @override
@@ -588,6 +569,16 @@ class _ReadingTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (detail != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    detail!,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: scheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

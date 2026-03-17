@@ -67,7 +67,6 @@ import {
   AlertCircle,
   Layers,
   TrendingUp,
-  Wind,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Device, DeviceReading } from "@/types/device";
@@ -553,6 +552,34 @@ function DevicePanel({
   const severity = reading?.alert_severity as Severity | undefined;
   const config = severity ? SEVERITY_CONFIG[severity] : null;
   const threshold = device.metadata?.water_level_threshold;
+  const averageReading = (a?: number, b?: number) => {
+    if (a == null && b == null) return null;
+    if (a == null) return b ?? null;
+    if (b == null) return a;
+    return (a + b) / 2;
+  };
+  const buildProbeDetails = (a?: number, b?: number) => {
+    if (a == null && b == null) return null;
+    const probeA = a != null ? a.toFixed(2) : "--";
+    const probeB = b != null ? b.toFixed(2) : "--";
+    const delta =
+      a != null && b != null ? ` • Δ ${Math.abs(a - b).toFixed(2)}` : "";
+    return `A ${probeA} • B ${probeB}${delta}`;
+  };
+
+  const temperature = averageReading(
+    reading?.temperature_bme,
+    reading?.temperature_dht,
+  );
+  const humidity = averageReading(reading?.humidity_bme, reading?.humidity_dht);
+  const temperatureDetails = buildProbeDetails(
+    reading?.temperature_bme,
+    reading?.temperature_dht,
+  );
+  const humidityDetails = buildProbeDetails(
+    reading?.humidity_bme,
+    reading?.humidity_dht,
+  );
 
   const { data: readingsHistory } = useQuery({
     queryKey: ["device-readings", device.device_id, "24h"],
@@ -581,8 +608,12 @@ function DevicePanel({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-semibold text-gray-900">{device.device_id}</h2>
-          <p className="text-xs text-gray-500">{device.device_id}</p>
+          <h2 className="font-semibold text-gray-900 dark:text-zinc-100">
+            Current Conditions
+          </h2>
+          <p className="text-xs text-gray-500 dark:text-zinc-400">
+            Live telemetry snapshot
+          </p>
         </div>
         <div className="flex gap-1.5">
           {severity && (
@@ -597,8 +628,7 @@ function DevicePanel({
       </div>
 
       <p className="text-xs text-gray-500 dark:text-zinc-400">
-        Dual-sensor view: Sensor A and Sensor B are two probes used to verify
-        readings.
+        Dual-probe view combines A and B readings for better confidence.
       </p>
 
       <div className="grid grid-cols-2 gap-2">
@@ -612,45 +642,49 @@ function DevicePanel({
           icon={<Waves className="h-4 w-4 text-info-500" />}
         />
         <PanelStat
-          label="Temp (Sensor A)"
+          label="Temperature"
           value={
-            reading?.temperature_bme != null
-              ? `${reading.temperature_bme.toFixed(2)}°C`
-              : "N/A"
+            temperature != null ? (
+              <span className="leading-tight">
+                {temperature.toFixed(2)}°C
+                {temperatureDetails && (
+                  <span className="block text-[10px] font-normal text-gray-500 dark:text-zinc-400 sm:text-[11px]">
+                    {temperatureDetails}
+                  </span>
+                )}
+              </span>
+            ) : (
+              "N/A"
+            )
           }
           icon={<Thermometer className="h-4 w-4 text-warning-500" />}
         />
         <PanelStat
-          label="Humidity (Sensor A)"
+          label="Humidity"
           value={
-            reading?.humidity_bme != null
-              ? `${reading.humidity_bme.toFixed(2)}%`
-              : "N/A"
+            humidity != null ? (
+              <span className="leading-tight">
+                {humidity.toFixed(2)}%
+                {humidityDetails && (
+                  <span className="block text-[10px] font-normal text-gray-500 dark:text-zinc-400 sm:text-[11px]">
+                    {humidityDetails}
+                  </span>
+                )}
+              </span>
+            ) : (
+              "N/A"
+            )
           }
           icon={<Droplets className="h-4 w-4 text-primary-500" />}
         />
         <PanelStat
-          label="Temp (Sensor B)"
+          label="Pressure"
           value={
-            reading?.temperature_dht != null
-              ? `${reading.temperature_dht.toFixed(2)}°C`
+            reading?.pressure != null
+              ? `${reading.pressure.toFixed(2)} hPa`
               : "N/A"
           }
-          icon={<Thermometer className="h-4 w-4 text-warning-500" />}
-        />
-        <PanelStat
-          label="Humidity (Sensor B)"
-          value={
-            reading?.humidity_dht != null
-              ? `${reading.humidity_dht.toFixed(2)}%`
-              : "N/A"
-          }
-          icon={<Droplets className="h-4 w-4 text-primary-500" />}
-        />
-        <PanelStat
-          label="Air Quality"
-          value={reading?.air_quality ?? "normal"}
-          icon={<Wind className="h-4 w-4 text-success-500" />}
+          icon={<Activity className="h-4 w-4 text-violet-500" />}
         />
         <PanelStat
           label="Rain Status"

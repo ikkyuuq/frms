@@ -302,3 +302,25 @@ func (h *AuthorityHandler) GetMyAuthority(w http.ResponseWriter, r *http.Request
 
 	respondSuccess(w, "Authority retrieved", authority)
 }
+
+// GetMyAuthorities returns all authorities managed by the authenticated admin.
+func (h *AuthorityHandler) GetMyAuthorities(w http.ResponseWriter, r *http.Request) {
+	user := middleware.UserFromContext(r.Context())
+	if user == nil {
+		respondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	if !user.HasRole(model.UserRoleResponderAdmin) {
+		respondError(w, http.StatusForbidden, "Only responder admins can view their authorities")
+		return
+	}
+
+	authorities, err := h.authorityService.GetAuthoritiesByAdmin(r.Context(), user.ID)
+	if err != nil {
+		respondInternalError(w, "Failed to get authorities")
+		return
+	}
+
+	respondSuccess(w, "Authorities retrieved", authorities)
+}

@@ -269,6 +269,11 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 		return fmt.Errorf("failed to marshal raw_data: %w", err)
 	}
 
+	var airQuality any
+	if reading.AirQuality != nil {
+		airQuality = string(*reading.AirQuality)
+	}
+
 	err = r.db.QueryRow(
 		ctx,
 		query,
@@ -278,7 +283,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 		reading.HumidityBME,
 		reading.TemperatureDHT,
 		reading.HumidityDHT,
-		reading.AirQuality,
+		airQuality,
 		reading.Pressure,
 		reading.WaterLevel,
 		reading.RainDetected,
@@ -330,6 +335,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 	for rows.Next() {
 		var reading model.DeviceReading
 		var rawDataJSON []byte
+		var airQuality *string
 
 		err := rows.Scan(
 			&reading.ID,
@@ -339,7 +345,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			&reading.HumidityBME,
 			&reading.TemperatureDHT,
 			&reading.HumidityDHT,
-			&reading.AirQuality,
+			&airQuality,
 			&reading.Pressure,
 			&reading.WaterLevel,
 			&reading.RainDetected,
@@ -356,6 +362,11 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 				log.Error().Err(err).Msg("Failed to unmarshal raw_data")
 				return nil, fmt.Errorf("failed to unmarshal raw_data: %w", err)
 			}
+		}
+
+		if airQuality != nil {
+			aq := model.AirQuality(*airQuality)
+			reading.AirQuality = &aq
 		}
 
 		readings = append(readings, reading)

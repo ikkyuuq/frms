@@ -211,12 +211,8 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		telemetry.Severity = util.CalculateSeverity(telemetry.WaterLevel, device.Metadata.WaterLevelThreshold)
 	}
 
-	if telemetry.AirQuality == "" {
-		telemetry.AirQuality = model.AirQualityNormal
-	}
-
-	if !telemetry.AirQuality.IsValid() {
-		return fmt.Errorf("invalid air_quality: %q", telemetry.AirQuality)
+	if telemetry.AirQuality != nil && !telemetry.AirQuality.IsValid() {
+		return fmt.Errorf("invalid air_quality: %q", *telemetry.AirQuality)
 	}
 
 	// Create device reading
@@ -227,7 +223,7 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		HumidityBME:    telemetry.HumidityBME,
 		TemperatureDHT: telemetry.TemperatureDHT,
 		HumidityDHT:    telemetry.HumidityDHT,
-		AirQuality:     string(telemetry.AirQuality),
+		AirQuality:     telemetry.AirQuality,
 		Pressure:       telemetry.Pressure,
 		WaterLevel:     telemetry.WaterLevel,
 		RainDetected:   telemetry.RainDetected,
@@ -258,16 +254,20 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		Str("device_uuid", device.ID).
 		Time("timestamp", timestamp)
 
-	logEvent.
+	logEvent = logEvent.
 		Float64("temperature(inside)", telemetry.TemperatureBME).
 		Float64("humidity(inside)", telemetry.HumidityBME).
 		Float64("temperature(outside)", telemetry.TemperatureDHT).
 		Float64("humidity(outside)", telemetry.HumidityDHT).
-		Str("air_quality", string(telemetry.AirQuality)).
 		Float64("pressure", telemetry.Pressure).
 		Float64("water_level", telemetry.WaterLevel).
-		Bool("rain_detected", telemetry.RainDetected).
-		Msg("Stored device reading")
+		Bool("rain_detected", telemetry.RainDetected)
+
+	if telemetry.AirQuality != nil {
+		logEvent = logEvent.Str("air_quality", string(*telemetry.AirQuality))
+	}
+
+	logEvent.Msg("Stored device reading")
 
 	return nil
 }

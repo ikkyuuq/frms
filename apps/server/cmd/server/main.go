@@ -284,6 +284,7 @@ func main() {
 
 			// Get authority managed by this admin
 			r.Get("/api/v1/authorities/mine", authorityHandler.GetMyAuthority)
+			r.Get("/api/v1/authorities/mine-all", authorityHandler.GetMyAuthorities)
 		})
 	})
 

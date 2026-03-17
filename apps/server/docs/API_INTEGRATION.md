@@ -1,62 +1,97 @@
-# FMS Server — Client Integration Guide
+# FMS Server - Client Integration Guide
 
 **Base URL:** `https://<host>/api/v1`
-**Auth:** Firebase ID Token as `Authorization: Bearer <token>`
+**Auth:** Firebase ID token as `Authorization: Bearer <token>`
 
-All responses follow:
+Most endpoints return the standard JSON envelope:
+
 ```json
 { "success": true, "message": "...", "data": { ... } }
 ```
-Errors: `{ "success": false, "message": "error reason" }`
 
----
+Error format:
 
-## 1. Roles & Access
-
-| Role | Level | Who | Can do |
-|------|-------|-----|--------|
-| `user` | 1 | Normal user (mobile) | Trigger/cancel emergencies, view nearby, manage own settings, view devices/alerts/weather |
-| `responder` | 2 | Field responder (mobile) | + Accept emergencies, update status (on_scene), resolve, add notes |
-| `responder_admin` | 3 | Team admin (web) | + Assign responders, dispatch, view dashboard, manage team members |
-| `admin` | 4 | System admin (web) | + Create/delete teams, assign roles to any user |
-
----
-
-## 2. Auth Flow
-
-### Login / Register (all clients)
+```json
+{ "success": false, "message": "error reason" }
 ```
+
+Exceptions:
+- `GET /health` returns a direct JSON object (no `message`/`data` wrapper)
+- `GET /weather/tiles/precipitation/{z}/{x}/{y}` and `GET /map/satellite/{lat}/{lng}` return PNG binary
+
+---
+
+## 1. Architecture and Roles (Current)
+
+### 1.1 Core Architecture
+
+- Authorities own jurisdiction (`center_latitude`, `center_longitude`, `response_radius_km`)
+- Teams belong to an authority (teams do not have their own radius/location)
+- Emergencies are accepted by an authority admin, then assigned to one or more teams
+- Team leads accept/reject assignments; first accepted team dispatches the emergency
+
+### 1.2 Role Hierarchy
+
+| Role | Level | Typical client | Can do |
+|------|-------|----------------|--------|
+| `user` | 1 | Mobile/Web citizen | Trigger/cancel own emergency, view feeds, manage own settings |
+| `responder` | 2 | Field responder | View team-assigned emergencies; team leads can accept/reject/update/resolve |
+| `responder_admin` | 3 | Authority admin | Accept emergency for authority, assign teams, manage teams/members, view dashboard |
+| `admin` | 4 | Platform admin | Full access + authority CRUD + assign/remove authority admins + assign user roles |
+
+---
+
+## 2. Authentication and Session Endpoints
+
+### Login / Register
+
+```http
 POST /auth/firebase
-Body: { "id_token": "<firebase_id_token>" }
-Response.data: User object (auto-creates user if first time)
 ```
 
-After login, store the Firebase token and send it on every request:
+Body:
+
+```json
+{ "id_token": "<firebase_id_token>" }
 ```
-Authorization: Bearer <firebase_id_token>
-```
+
+Returns `User` in `data` (creates backend user on first login).
 
 ### Get Current User
-```
+
+```http
 GET /auth/me
-Response.data: User object with role, preferences, etc.
 ```
 
-### Register Notification Endpoint (mobile/web — for push notifications)
-```
+Returns authenticated `User` in `data`.
+
+### Register Push Endpoint
+
+```http
 PUT /auth/device-token
-Body: {
+```
+
+Body:
+
+```json
+{
   "token": "<fcm_token>",
   "installation_id": "device-installation-id",
   "platform": "web|android|ios",
-  "app_version": "1.0.0" // optional
+  "app_version": "1.0.0"
 }
 ```
 
-### Revoke Notification Endpoint (on logout for current installation)
-```
+### Revoke Push Endpoint (Logout)
+
+```http
 DELETE /auth/device-token
-Body: {
+```
+
+Body:
+
+```json
+{
   "installation_id": "device-installation-id",
   "platform": "web|android|ios"
 }
@@ -64,134 +99,230 @@ Body: {
 
 ---
 
-## 3. Emergency Endpoints
+## 3. Emergency Domain (New Workflow)
 
-### Trigger Emergency (mobile — any user)
+### 3.1 Lifecycle
+
+```text
+pending -> accepted -> assigned -> dispatched -> resolved
+   |          |           |            |
+   +-> expired|           +-> cancelled +-> cancelled
+   +-> cancelled
+
+Extra operation:
+accepted -> pending via /emergency/{id}/cancel-acceptance
 ```
+
+Notes:
+- `on_scene` is removed
+- Team assignments are many-to-one (`emergency_team_assignments`)
+- First team acceptance triggers `assigned -> dispatched`
+- User cancel while `pending` permanently deletes the emergency record
+
+### 3.2 Any Authenticated User
+
+#### Trigger Emergency
+
+```http
 POST /emergency/trigger
-Body: {
-  "type": "active_flood" | "normal_trapped" | "medical_support" | "evacuation" | "others",
+```
+
+Body:
+
+```json
+{
+  "type": "active_flood|normal_trapped|medical_support|evacuation|others",
   "number_of_people": 1,
   "message": "We are stuck on the roof",
   "location": { "latitude": 3.1234, "longitude": 101.6789 }
 }
 ```
-- One active emergency per user (30-min window). Returns error if already active.
-- Creates alert + sends push notifications to nearby authorities.
 
-### Get My Emergency (mobile — any user)
-```
+Rules:
+- One active emergency per requester
+- Active window enforced by server logic
+
+#### Get My Active Emergency
+
+```http
 GET /emergency/mine
-Response.data: Emergency object or 404
 ```
 
-### Cancel My Emergency (mobile — any user)
-```
+Returns `Emergency` or 404 if none.
+
+#### Cancel My Pending Emergency
+
+```http
 POST /emergency/cancel
 ```
-- Only works if status is `pending`.
 
-### List Nearby Emergencies (all clients)
-```
+Only works on `pending`. Current behavior is hard delete.
+
+#### List Emergencies Visible to Me
+
+```http
 GET /emergency
-Response.data: Emergency[]
 ```
 
-### Get Emergency Detail (all clients)
-```
+Visibility rules:
+- `admin`: all
+- `responder_admin`: pending + emergencies under their authority
+- `responder`: emergencies assigned to their teams
+- `user`: feed from server default visibility
+
+#### Get Emergency Detail
+
+```http
 GET /emergency/{emergency_id}
-Response.data: Emergency with events[] (audit log)
 ```
 
-### Accept Emergency (authority+)
-```
+Returns emergency with `events[]` and `team_assignments[]`.
+
+### 3.3 Responder Admin / Admin (Authority Control)
+
+#### Accept Emergency for Authority
+
+```http
 POST /emergency/{emergency_id}/accept
-Body: { "team_id": "optional-team-uuid" }  // body is optional
 ```
-- Transitions: `pending` -> `accepted`
 
-### Assign Responder (responder_admin+)
+Body:
+
+```json
+{ "authority_id": "authority-uuid" }
 ```
+
+Rules:
+- Emergency must be `pending`
+- Caller must manage that authority
+
+#### Cancel Authority Acceptance
+
+```http
+POST /emergency/{emergency_id}/cancel-acceptance
+```
+
+Transitions `accepted -> pending` and clears authority ownership.
+
+#### Assign Team (Multi-team Supported)
+
+```http
 POST /emergency/{emergency_id}/assign
-Body: { "assignee_id": "user-uuid" }
-```
-- Transitions: `accepted` -> `assigned`
-
-### Dispatch (responder_admin+)
-```
-POST /emergency/{emergency_id}/dispatch
-```
-- Transitions: `accepted|assigned` -> `dispatched`
-
-### Update Status (authority+)
-```
-POST /emergency/{emergency_id}/status
-Body: { "status": "on_scene" }
-```
-- Only `on_scene` is accepted. Transitions: `dispatched` -> `on_scene`
-
-### Resolve (authority+)
-```
-POST /emergency/{emergency_id}/resolve
-Body: { "notes": "Evacuated 3 people safely" }  // optional
-```
-- Can resolve from any non-terminal state (`pending`, `accepted`, `assigned`, `dispatched`, `on_scene`).
-
-### Add Note (authority+)
-```
-POST /emergency/{emergency_id}/notes
-Body: { "note": "Approaching from north side" }
 ```
 
-### Dashboard Stats (responder_admin+, web only)
+Body:
+
+```json
+{ "team_id": "team-uuid" }
 ```
+
+Rules:
+- Valid source states: `accepted`, `assigned`, `dispatched`
+- First assignment sets `accepted -> assigned`
+- Additional assignments append to `team_assignments[]`
+
+#### Dashboard Stats
+
+```http
 GET /emergency/dashboard
-Response.data: {
-  "pending": 5, "accepted": 2, "assigned": 1, "dispatched": 3,
-  "on_scene": 2, "resolved_today": 8, "expired_today": 1,
-  "as_of": "2026-02-08T..."
+```
+
+Response data shape:
+
+```json
+{
+  "pending": 5,
+  "accepted": 2,
+  "assigned": 1,
+  "dispatched": 3,
+  "resolved_today": 8,
+  "expired_today": 1,
+  "as_of": "2026-03-17T..."
 }
 ```
 
-### Emergency Status Flow
+### 3.4 Authority Team Actions (Responder+)
+
+These require authority role and team lead permissions for the target team/emergency.
+
+#### Team Accept Assignment
+
+```http
+POST /emergency/{emergency_id}/team-accept
 ```
-pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
-  |            |           |           |            |
-  +--expired   +--cancel   +--cancel   +--cancel    +--cancel
-  +--cancel                +--resolved +--resolved
-                           (dispatch)
+
+Body:
+
+```json
+{ "team_id": "team-uuid" }
 ```
-Note: `dispatched` can also transition directly to `resolved`. There is no `en_route` status.
+
+#### Team Reject Assignment
+
+```http
+POST /emergency/{emergency_id}/team-reject
+```
+
+Body:
+
+```json
+{ "team_id": "team-uuid", "reason": "Not enough equipment" }
+```
+
+#### Update Emergency Status
+
+```http
+POST /emergency/{emergency_id}/status
+```
+
+Body:
+
+```json
+{ "status": "assigned|dispatched|resolved|cancelled|..." }
+```
+
+Transitions are validated server-side.
+
+#### Resolve Emergency
+
+```http
+POST /emergency/{emergency_id}/resolve
+```
+
+Body (optional):
+
+```json
+{ "notes": "Evacuated 3 people safely" }
+```
+
+#### Add Note
+
+```http
+POST /emergency/{emergency_id}/notes
+```
+
+Body:
+
+```json
+{ "note": "Approaching from north side" }
+```
 
 ---
 
 ## 4. Notifications
 
-### Get My Notifications
-```
+```http
 GET /notifications
-Response.data: NotificationWithAlert[] (includes embedded alert object)
-```
-
-### Get Unread Count
-```
 GET /notifications/unread-count
-Response.data: { "unread_count": 5 }
-```
-
-### Mark All Read
-```
 PUT /notifications/mark-all-read
-```
-
-### Get Single Notification
-```
 GET /notifications/{id}
+PUT /notifications/{id}/read
 ```
 
-### Mark Single as Read
-```
-PUT /notifications/{id}/read
+`GET /notifications/unread-count` returns:
+
+```json
+{ "unread_count": 5 }
 ```
 
 ---
@@ -199,223 +330,241 @@ PUT /notifications/{id}/read
 ## 5. User Settings
 
 ### Get Preferences
-```
+
+```http
 GET /user/settings
-Response.data: {
+```
+
+Response data shape:
+
+```json
+{
+  "user_id": "uuid",
   "display_name": "...",
-  "notifications": { "push_enabled": true, "email_enabled": false, "sms_enabled": false },
+  "email": "...",
+  "email_verified": true,
+  "notifications": {
+    "push_enabled": true,
+    "email_enabled": false
+  },
   "alert_severity": "warning",
-  "notify_radius": 10.0
+  "notify_radius": 10
 }
 ```
 
-### Update Location (mobile — call on GPS change)
-```
+### Update Location
+
+```http
 PUT /user/location
-Body: { "latitude": 3.1234, "longitude": 101.6789 }
+```
+
+Body:
+
+```json
+{ "latitude": 3.1234, "longitude": 101.6789 }
 ```
 
 ### Update Notify Radius
-```
+
+```http
 PUT /user/settings/notify-radius
-Body: { "notify_radius": 10.0 }
+```
+
+Body:
+
+```json
+{ "notify_radius": 10.0 }
 ```
 
 ### Update Notification Channels
-```
+
+```http
 PUT /user/settings/notifications
-Body: { "push_enabled": true, "email_enabled": false, "sms_enabled": false }
 ```
 
-### Update Alert Severity + Channels
+Body:
+
+```json
+{ "push_enabled": true, "email_enabled": false }
 ```
+
+### Update Combined Preferences
+
+```http
 PUT /user/settings/severity
-Body: { "radius_km": 10.0, "alert_severity": "warning", "channels": ["push", "email"] }
+```
+
+Body:
+
+```json
+{
+  "radius_km": 10.0,
+  "alert_severity": "warning",
+  "channels": ["push", "email"]
+}
 ```
 
 ---
 
-## 6. Authorities (web — admin only)
+## 6. Authorities
 
-### List Authorities
-```
-GET /authorities
-Response.data: Authority[]
-```
+### Admin Only
 
-### Get Authority
-```
-GET /authorities/{id}
-Response.data: Authority with teams[]
-```
-
-### Create Authority (admin only)
-```
+```http
 POST /authorities
-Body: {
+GET /authorities
+GET /authorities/{id}
+PUT /authorities/{id}
+DELETE /authorities/{id}
+POST /authorities/{id}/assign-admin
+DELETE /authorities/{id}/admin
+```
+
+Create body:
+
+```json
+{
   "name": "Kuala Lumpur Authority",
   "description": "Main response authority for KL region",
   "admin_user_id": "uuid-of-admin",
-  "center_latitude": 3.1390,
+  "center_latitude": 3.139,
   "center_longitude": 101.6869,
-  "response_radius_km": 50.0,
+  "response_radius_km": 50,
   "contact_email": "kl@fms.gov",
   "contact_phone": "+60123456789"
 }
 ```
-- `center_latitude` and `center_longitude` define the authority's base location.
-- `response_radius_km` defines jurisdiction radius (default: 50km).
-- `admin_user_id` assigns an responder_admin user to manage this authority.
 
-### Update Authority (admin only)
-```
-PUT /authorities/{id}
-Body: { "name": "New Name", "response_radius_km": 75.0, "is_active": true }
-```
-Partial update — only send changed fields. Updatable fields: `name`, `description`, `admin_user_id`, `center_latitude`, `center_longitude`, `response_radius_km`, `contact_email`, `contact_phone`, `is_active`.
+### Responder Admin / Admin
 
-### Delete Authority (admin only)
-```
-DELETE /authorities/{id}
+```http
+GET /authorities/mine
 ```
 
-### Find Teams in Range (for emergency routing)
-```
-GET /authorities/teams-in-range?lat=3.1390&lon=101.6869
-Response.data: Team[]
-```
-Returns active teams whose authority covers the given location.
+Returns authority managed by current responder admin.
 
 ---
 
-## 7. Teams (web — responder_admin+ / admin)
+## 7. Teams
 
-### List Teams (responder_admin+)
-```
+### Team CRUD (Responder Admin / Admin)
+
+```http
 GET /teams
-Response.data: Team[]
-```
-
-### Get Team (responder_admin+)
-```
-GET /teams/{id}
-```
-
-### Create Team (admin or responder_admin)
-```
 POST /teams
-Body: {
-  "name": "Kuala Lumpur Response Team",
-  "description": "...",
-  "authority_id": "uuid-of-authority",
-  "contact_email": "kl@fms.gov",
-  "contact_phone": "+60123456789"
-}
-```
-- Teams have no location or radius - they are assigned by the authority.
-- Super admin can specify any `authority_id` or create unassigned teams.
-- Admin authority must create teams under their own authority (auto-assigned).
-
-### Update Team (responder_admin+)
-```
+GET /teams/{id}
 PUT /teams/{id}
-Body: { "name": "New Name", "is_active": true, "contact_email": "new@email.com" }
-```
-Partial update — only send changed fields. Updatable fields: `name`, `description`, `contact_email`, `contact_phone`, `is_active`, `authority_id` (admin only).
-
-### Delete Team (admin only)
-```
 DELETE /teams/{id}
 ```
 
-### Get Team Members (responder_admin+)
+Create body:
+
+```json
+{
+  "name": "Kuala Lumpur Response Team",
+  "description": "...",
+  "contact_email": "kl@fms.gov",
+  "contact_phone": "+60123456789",
+  "authority_id": "optional-for-admin"
+}
 ```
+
+Notes:
+- `admin` may set `authority_id` or create unassigned teams
+- `responder_admin` is auto-scoped to their authority
+
+### Team Members (Responder Admin / Admin)
+
+```http
 GET /teams/{id}/members
-Response.data: TeamMember[] (with nested user object)
-```
-
-### Add Member (responder_admin+)
-```
 POST /teams/{id}/members
-Body: { "user_id": "uuid", "role": "member" | "lead" }
-```
-- `role` defaults to `"member" if omitted.
-- Valid roles: `"member"` (can view assigned emergencies), `"lead"` (can resolve emergencies).
-
-### Update Member Role (responder_admin+)
-```
 PUT /teams/{id}/members/{user_id}
-Body: { "role": "lead" }
-```
-
-### Remove Member (responder_admin+)
-```
 DELETE /teams/{id}/members/{user_id}
 ```
 
-### Get My Teams (any authenticated user)
-```
-GET /teams/mine
-Response.data: Team[]
+Add member body:
+
+```json
+{ "user_id": "uuid", "role": "member|lead" }
 ```
 
-### Assign User Role (admin only)
+### My Teams (Any Authenticated User)
+
+```http
+GET /teams/mine
 ```
+
+### Assign Platform Role (Admin)
+
+```http
 PUT /users/{id}/role
-Body: { "role": "responder" | "responder_admin" | "admin" | "user" }
+```
+
+Body:
+
+```json
+{ "role": "user|responder|responder_admin|admin" }
 ```
 
 ---
 
-## 8. Devices & Alerts (read-only, all authenticated)
+## 8. Devices and Alerts (Read-only)
 
 ### Devices
+
+```http
+GET /devices
+GET /devices/{id}
+GET /devices/{device_id}/readings?limit=50
+GET /devices/{device_id}/readings/latest
 ```
-GET /devices                              → Device[]
-GET /devices/{id}                         → Device
-GET /devices/{device_id}/readings?limit=50 → DeviceReading[]
-GET /devices/{device_id}/readings/latest   → DeviceReading
-```
-- `limit` query param: default `50`, max `1000`.
+
+`limit` default `50`, max `1000`.
 
 ### Alerts
-```
-GET /alert/recent    → Alert[] (last 50)
-GET /alert/{alert_id} → Alert
+
+```http
+GET /alert/recent
+GET /alert/{alert_id}
 ```
 
 ---
 
-## 9. Weather & Map (all authenticated except tiles)
+## 9. Weather and Map
 
-### Weather
-```
-GET /weather/{lat}/{lon}          → full weather (current + hourly + daily)
-GET /weather/current/{lat}/{lon}  → current only
-GET /weather/hourly/{lat}/{lon}   → hourly forecast
-GET /weather/daily/{lat}/{lon}    → daily forecast
-```
+### Weather (Authenticated)
 
-### Precipitation Tiles (PUBLIC — no auth)
-```
-GET /weather/tiles/precipitation/{z}/{x}/{y} → PNG image
+```http
+GET /weather/{lat}/{lon}
+GET /weather/current/{lat}/{lon}
+GET /weather/hourly/{lat}/{lon}
+GET /weather/daily/{lat}/{lon}
 ```
 
-### Satellite Thumbnail (PUBLIC — no auth)
+### Public Map/Tile Endpoints
+
+```http
+GET /weather/tiles/precipitation/{z}/{x}/{y}
+GET /map/satellite/{lat}/{lng}?zoom=18&size=350
 ```
-GET /map/satellite/{lat}/{lng}?zoom=18&size=350 → PNG image
-```
-- `zoom`: 0–22, default `18`
-- `size`: 50–1280, default `350`
+
+Satellite params:
+- `zoom`: `0..22` (default `18`)
+- `size`: `50..1280` (default `350`)
 
 ---
 
-## 10. Health Check (PUBLIC — no auth)
+## 10. Health (Public)
 
-```
+```http
 GET /health
-Response: {
-  "timestamp": "2026-02-08T...",
+```
+
+Returns:
+
+```json
+{
+  "timestamp": "2026-03-17T...",
   "status": "ok",
   "version": "...",
   "environment": "...",
@@ -425,70 +574,112 @@ Response: {
 
 ---
 
-## 11. Real-time: Firebase RTDB
+## 11. Real-time Sync (Firebase RTDB)
 
-Emergency status is synced to Firebase Realtime Database at:
+Active emergencies are synced to:
+
+```text
+emergencies/{emergency_id}/info
 ```
-emergencies/{emergency_id}/info → Emergency object
-```
 
-**Flutter:** Listen with `FirebaseDatabase.instance.ref('emergencies/{id}/info').onValue`
-**React:** Listen with `onValue(ref(db, 'emergencies/{id}/info'), snapshot => ...)`
+Entry is removed when emergency is resolved/expired/deleted.
 
-Removed from RTDB when resolved/cancelled/expired.
+Examples:
+- Flutter: `FirebaseDatabase.instance.ref('emergencies/{id}/info').onValue`
+- React: `onValue(ref(db, 'emergencies/{id}/info'), callback)`
 
 ---
 
-## 12. Key Data Models (JSON shapes)
+## 12. Key Data Models (Current)
 
 ### User
+
 ```json
 {
-  "id": "uuid", "firebase_uid": "...", "email": "...",
-  "country_code": "+60", "phone_number": "123456789",
-  "display_name": "...", "photo_url": "...",
-  "provider": "google|password|...",
+  "id": "uuid",
+  "firebase_uid": "...",
+  "email": "...",
+  "country_code": "+60",
+  "phone_number": "123456789",
+  "display_name": "...",
+  "photo_url": "...",
+  "provider": "google|password|phone|firebase",
   "verified": true,
-  "role": "user",
+  "role": "user|responder|responder_admin|admin",
   "is_active": true,
-  "latitude": 3.12, "longitude": 101.67,
-  "notify_radius_km": 10.0,
+  "latitude": 3.12,
+  "longitude": 101.67,
+  "notify_radius_km": 10,
   "min_alert_severity": "warning",
-  "push_enabled": true, "email_enabled": false, "sms_enabled": false,
+  "push_enabled": true,
+  "email_enabled": false,
+  "sms_enabled": false,
   "last_login_at": "...",
-  "created_at": "...", "updated_at": "..."
+  "created_at": "...",
+  "updated_at": "..."
 }
 ```
-Note: `latitude`, `longitude`, `last_login_at`, `firebase_uid`, `photo_url`, `provider` may be omitted when null/empty.
 
 ### Emergency
+
 ```json
 {
-  "id": "uuid", "requester_id": "firebase_uid",
-  "alert_id": "uuid-or-null",
-  "type": "active_flood", "priority": "high",
-  "number_of_people": 3, "message": "...",
+  "id": "uuid",
+  "requester_id": "user-uuid",
+  "requester_name": "optional",
+  "requester_phone": "optional",
+  "requester_country_code": "optional",
+  "alert_id": "uuid",
+  "type": "active_flood|normal_trapped|medical_support|evacuation|others",
+  "priority": "low|medium|high|critical",
+  "number_of_people": 3,
   "location": { "latitude": 3.12, "longitude": 101.67 },
-  "status": "pending",
-  "accepted_by_user": null, "accepted_by_team": null, "accepted_at": null,
-  "assigned_to_user": null, "assigned_by_user": null, "assigned_at": null,
-  "dispatched_at": null, "resolved_at": null, "resolution_notes": null,
-  "created_at": "...", "updated_at": "...", "expires_at": "...",
+  "message": "...",
+  "status": "pending|accepted|assigned|dispatched|resolved|expired|cancelled",
+  "authority_id": "uuid",
+  "authority_name": "Authority name",
+  "accepted_by_user": "uuid",
+  "accepted_at": "...",
+  "assigned_by_user": "uuid",
+  "assigned_at": "...",
+  "dispatched_at": "...",
+  "resolved_at": "...",
+  "resolution_notes": "...",
+  "created_at": "...",
+  "updated_at": "...",
+  "expires_at": "...",
+  "team_assignments": [
+    {
+      "id": "uuid",
+      "emergency_id": "uuid",
+      "team_id": "uuid",
+      "team_name": "Rescue Alpha",
+      "status": "pending|accepted|rejected",
+      "assigned_by": "uuid",
+      "assigned_at": "...",
+      "accepted_by": "uuid",
+      "accepted_at": "...",
+      "rejected_at": "...",
+      "rejection_reason": "..."
+    }
+  ],
   "events": [
     {
-      "id": "uuid", "emergency_id": "uuid",
-      "actor_id": "user-uuid-or-null",
-      "event_type": "created",
-      "old_status": null, "new_status": "pending",
+      "id": "uuid",
+      "emergency_id": "uuid",
+      "actor_id": "uuid",
+      "event_type": "created|accepted_for_authority|team_assigned|team_accepted|team_rejected|resolved|...",
+      "old_status": "pending",
+      "new_status": "accepted",
       "metadata": {},
       "created_at": "..."
     }
   ]
 }
 ```
-Note: Nullable fields (`alert_id`, `accepted_by_*`, `assigned_*`, `dispatched_at`, `resolved_at`, `resolution_notes`) are omitted when null.
 
 ### Team
+
 ```json
 {
   "id": "uuid",
@@ -499,157 +690,182 @@ Note: Nullable fields (`alert_id`, `accepted_by_*`, `assigned_*`, `dispatched_at
   "contact_phone": "...",
   "is_active": true,
   "member_count": 12,
+  "my_role": "member|lead",
   "created_at": "...",
   "updated_at": "..."
 }
 ```
-Note: 
-- Teams have no location or radius - the authority decides assignments.
-- `authority_id`, `description`, `contact_email`, `contact_phone` may be omitted when null.
+
+### TeamMember
+
+```json
+{
+  "id": "uuid",
+  "team_id": "uuid",
+  "user_id": "uuid",
+  "role": "member|lead",
+  "is_active": true,
+  "joined_at": "...",
+  "user": {
+    "id": "uuid",
+    "display_name": "...",
+    "email": "...",
+    "role": "responder"
+  }
+}
+```
 
 ### Authority
+
 ```json
 {
   "id": "uuid",
   "name": "Kuala Lumpur Authority",
   "description": "Main response authority for KL region",
   "admin_user_id": "uuid",
-  "center_latitude": 3.1390,
+  "center_latitude": 3.139,
   "center_longitude": 101.6869,
-  "response_radius_km": 50.0,
+  "response_radius_km": 50,
   "contact_email": "kl@fms.gov",
   "contact_phone": "+60123456789",
   "is_active": true,
+  "team_count": 4,
   "created_at": "...",
   "updated_at": "..."
 }
 ```
-Note:
-- Authority has `center_latitude`, `center_longitude` for its base location.
-- `response_radius_km` defines the jurisdiction radius (default: 50km).
-- All teams under this authority can be assigned to emergencies within this radius.
-
-### TeamMember
-```json
-{
-  "id": "uuid", "team_id": "uuid", "user_id": "uuid",
-  "role": "member|lead",
-  "is_active": true, "joined_at": "...",
-  "user": { ...User }
-}
-```
 
 ### Device
+
 ```json
 {
-  "id": "uuid", "device_id": "hardware-device-id",
+  "id": "uuid",
+  "device_id": "hardware-device-id",
   "location": { "latitude": 3.12, "longitude": 101.67 },
   "status": "active|inactive|maintenance",
   "metadata": {
     "water_level_threshold": 2.5,
     "rain_detection_enabled": true,
-    "notify_radius": 10.0
+    "notify_radius": 10
   },
-  "created_at": "...", "updated_at": "...",
+  "created_at": "...",
+  "updated_at": "...",
   "last_seen_at": "..."
 }
 ```
 
 ### DeviceReading
+
 ```json
 {
-  "id": 1, "device_id": "hardware-device-id",
+  "id": 1,
+  "device_id": "hardware-device-id",
   "timestamp": "...",
-  "temperature": 30.5, "humidity": 85.0, "pressure": 1013.2,
+  "temperature_bme": 30.5,
+  "humidity_bme": 85,
+  "temperature_dht": 30.1,
+  "humidity_dht": 84.6,
+  "pressure": 1013.2,
   "water_level": 1.5,
-  "water_flow_rate": 0.3,
   "rain_detected": true,
-  "rain_intensity": 5.2,
-  "rain_accumulation": 12.0,
   "raw_data": {},
-  "alert_severity": "warning",
   "created_at": "..."
 }
 ```
-Note: `water_flow_rate`, `rain_intensity`, `rain_accumulation`, `raw_data`, `alert_severity` may be omitted when null.
+
+Note: `air_quality` is optional and omitted when unavailable.
 
 ### Alert
+
 ```json
 {
-  "id": "uuid", "event": "flood|rain|emergency",
+  "id": "uuid",
+  "event": "flood|rain|emergency",
   "severity": "info|warning|danger|critical",
-  "source": "device-id-or-user-id", "status": "pending|active|resolved|dismissed",
-  "message": "...", "location": { "latitude": 3.12, "longitude": 101.67 },
-  "metadata": {}, "created_at": "...", "updated_at": "..."
+  "source": "device-or-user-or-system-id",
+  "source_type": "device|user|system",
+  "status": "pending|active|resolved|dismissed",
+  "message": "...",
+  "location": { "latitude": 3.12, "longitude": 101.67 },
+  "metadata": {},
+  "created_at": "...",
+  "updated_at": "..."
 }
 ```
 
 ### Notification (with alert)
+
 ```json
 {
-  "id": "uuid", "user_id": "uuid", "alert_id": "uuid",
-  "channel": "fcm|email|sms|web", "status": "pending|sent|failed|delivered",
-  "is_read": false, "sent_at": "...",
+  "id": "uuid",
+  "user_id": "uuid",
+  "alert_id": "uuid",
+  "channel": "fcm|email|sms|web",
+  "status": "pending|sent|failed|delivered",
+  "is_read": false,
+  "sent_at": "...",
   "error_message": "...",
   "created_at": "...",
-  "alert": { ...Alert }
+  "alert": { "id": "...", "event": "...", "severity": "..." }
 }
 ```
-Note: `error_message` and `sent_at` may be omitted when null/empty.
+
+### NotificationEndpoint
+
+```json
+{
+  "id": "uuid",
+  "user_id": "uuid",
+  "token": "...",
+  "platform": "web|android|ios",
+  "installation_id": "...",
+  "app_version": "1.0.0",
+  "status": "active|invalid|revoked",
+  "failure_count": 0,
+  "last_error": "...",
+  "last_seen_at": "...",
+  "last_validated_at": "...",
+  "created_at": "...",
+  "updated_at": "..."
+}
+```
 
 ---
 
-## 13. Client-Specific Notes
+## 13. Client Integration Notes
 
-### Flutter Mobile (normal user)
-- Login with Firebase Auth -> call `POST /auth/firebase` -> store user
-- Register FCM token on startup -> `PUT /auth/device-token`
-- Update GPS location periodically -> `PUT /user/location`
-- Emergency: trigger -> poll `GET /emergency/mine` or listen RTDB
-- Notifications: fetch `GET /notifications`, poll unread count
-- Weather: fetch on map view, and dashboard
+### Mobile User Flow
+- Firebase login -> `POST /auth/firebase`
+- Register FCM endpoint on startup -> `PUT /auth/device-token`
+- Update GPS periodically -> `PUT /user/location`
+- Trigger/cancel emergency -> `POST /emergency/trigger`, `POST /emergency/cancel`
+- Follow active emergency via `GET /emergency/mine` + RTDB listener
 
-### Flutter Mobile (team member / responder)
-- Same as normal user, plus:
-- `GET /teams/mine` to see assigned teams
-- Accept emergencies from push notification -> `POST /emergency/{id}/accept`
-- Update status as you respond -> `POST /emergency/{id}/status` with `on_scene`
-- Resolve when done -> `POST /emergency/{id}/resolve`
-- Add notes during response -> `POST /emergency/{id}/notes`
+### Responder / Team Lead Flow
+- Load assigned teams -> `GET /teams/mine`
+- View assigned emergencies -> `GET /emergency`
+- Act as lead -> `POST /emergency/{id}/team-accept` or `/team-reject`
+- Update/resolve -> `POST /emergency/{id}/status`, `/resolve`, `/notes`
 
-### Vite+React Web (normal user)
-- Same authenticated endpoints as mobile, plus:
-- Map view(from mapbox) same as mobile, plus roles visibility
-- Weather Dashboard view same as mobile
-- Inbox view
-- Real-time updates via Firebase RTDB listener on active emergencies
+### Responder Admin Flow
+- See authority -> `GET /authorities/mine`
+- Accept for authority -> `POST /emergency/{id}/accept`
+- Assign one or many teams -> `POST /emergency/{id}/assign`
+- Release ownership if needed -> `POST /emergency/{id}/cancel-acceptance`
+- Team operations -> `/teams` and `/teams/{id}/members`
 
-### Vite+React Web (responder)
-- Same as normal user, plus:
-- Authority Dashboard view: `GET /emergency/dashboard` for stats
-- Real-time updates via Firebase RTDB listener on active emergencies
-
-### Vite+React Web (responder_admin)
-- Same as normal user and responder, plus:
-- Emergency list: `GET /emergency` -> click to see detail with event log
-- Accept/assign/dispatch workflow from emergency detail
-- Team management: CRUD teams, manage members
-- Real-time updates via Firebase RTDB listener on active emergencies
-
-### Vite+React Web (admin)
-- Everything normal user, responder, and responder admin can do, plus:
-- `POST /teams` to create new teams
-- `DELETE /teams/{id}` to remove teams
-- `PUT /users/{id}/role` to promote/demote users
+### Admin Flow
+- Manage authorities -> `/authorities` + assign/remove authority admin
+- Manage global role assignment -> `PUT /users/{id}/role`
 
 ---
 
-## 14. Error Codes
+## 14. Common Error Codes
 
 | HTTP | Meaning |
 |------|---------|
-| 400 | Bad request (validation failed, invalid state transition) |
-| 401 | Missing or invalid Firebase token |
-| 403 | Insufficient role / account deactivated |
+| 400 | Validation error or invalid state transition |
+| 401 | Missing/invalid Firebase token |
+| 403 | Role restriction or ownership violation |
 | 404 | Resource not found |
-| 500 | Server error |
+| 500 | Internal server error |

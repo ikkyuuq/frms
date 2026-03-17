@@ -85,7 +85,7 @@ type DeviceReading struct {
 	HumidityBME      float64        `json:"humidity_bme"`
 	TemperatureDHT   float64        `json:"temperature_dht"`
 	HumidityDHT      float64        `json:"humidity_dht"`
-	AirQuality       string         `json:"air_quality"`
+	AirQuality       *AirQuality    `json:"air_quality,omitempty"`
 	Pressure         float64        `json:"pressure"`
 	WaterLevel       float64        `json:"water_level"`
 	WaterFlowRate    *float64       `json:"water_flow_rate,omitempty"`

@@ -37,16 +37,22 @@ func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team
 		return fmt.Errorf("permission denied: only responder_admin or higher can create teams")
 	}
 
+	if team.AuthorityID == nil || *team.AuthorityID == "" {
+		return fmt.Errorf("authority_id is required")
+	}
+
+	authority, err := s.authorityRepo.FindByID(ctx, *team.AuthorityID)
+	if err != nil {
+		return fmt.Errorf("failed to verify authority: %w", err)
+	}
+
+	if !authority.IsActive {
+		return fmt.Errorf("authority is inactive")
+	}
+
 	if creator.Role != model.UserRoleAdmin {
-		if team.AuthorityID == nil {
-			return fmt.Errorf("permission denied: authority_id is required")
-		}
-		authority, err := s.authorityRepo.FindByID(ctx, *team.AuthorityID)
-		if err != nil {
-			return fmt.Errorf("failed to verify authority: %w", err)
-		}
-		if authority == nil || authority.AdminUserID == nil || *authority.AdminUserID != creatorUserID {
-			return fmt.Errorf("permission denied: must be admin of the authority")
+		if authority.AdminUserID == nil || *authority.AdminUserID != creatorUserID {
+			return fmt.Errorf("permission denied: must be admin of the selected authority")
 		}
 	}
 
@@ -201,9 +207,17 @@ func (s *TeamService) GetAuthorityByAdminUser(ctx context.Context, adminUserID s
 	return s.authorityRepo.FindByAdminUser(ctx, adminUserID)
 }
 
+func (s *TeamService) GetAuthoritiesByAdminUser(ctx context.Context, adminUserID string) ([]model.Authority, error) {
+	return s.authorityRepo.FindAllByAdminUser(ctx, adminUserID)
+}
+
 // GetTeamsByAuthority returns all teams belonging to a specific authority
 func (s *TeamService) GetTeamsByAuthority(ctx context.Context, authorityID string) ([]model.Team, error) {
 	return s.teamRepo.FindByAuthority(ctx, authorityID)
+}
+
+func (s *TeamService) GetTeamsByAdminUser(ctx context.Context, adminUserID string) ([]model.Team, error) {
+	return s.teamRepo.FindByAdminUser(ctx, adminUserID)
 }
 
 // FindTeamsInRange returns teams whose command center covers the given point.

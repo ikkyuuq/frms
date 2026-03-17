@@ -850,13 +850,28 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
 
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
+  const actionTeamId =
+    emergency.team_assignments?.find((ta) => ta.status === "pending")?.team_id ||
+    emergency.team_assignments?.find((ta) => ta.status === "accepted")?.team_id ||
+    emergency.team_assignments?.[0]?.team_id ||
+    "";
 
   const teamAccept = useMutation({
-    mutationFn: () => emergencyService.teamAccept(emergency.id),
+    mutationFn: () => {
+      if (!actionTeamId) {
+        return Promise.reject(new Error("No assigned team found for this emergency"));
+      }
+      return emergencyService.teamAccept(emergency.id, actionTeamId);
+    },
     onSuccess,
   });
   const teamReject = useMutation({
-    mutationFn: () => emergencyService.teamReject(emergency.id, rejectReason),
+    mutationFn: () => {
+      if (!actionTeamId) {
+        return Promise.reject(new Error("No assigned team found for this emergency"));
+      }
+      return emergencyService.teamReject(emergency.id, actionTeamId, rejectReason);
+    },
     onSuccess: () => {
       setRejectReason("");
       setShowRejectForm(false);

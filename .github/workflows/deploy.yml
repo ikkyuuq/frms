@@ -84,6 +84,10 @@ jobs:
           echo "$migrate_output"
 
           case "$migrate_output" in
+            *"no change"*)
+              echo "No new migrations to apply."
+              exit 0
+              ;;
             *"Dirty database version"*|*"already exists"*)
               echo "Auto-recovering migration state to version $latest_version, then retrying."
               migrate -path apps/server/migrations -database "$DATABASE_URL" force "$latest_version"

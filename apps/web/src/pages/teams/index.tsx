@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -31,42 +32,50 @@ export default function TeamListPage() {
     name: "",
     description: "",
     contact_email: "",
+    authority_id: "",
   });
 
-  // Fetch authority for admin users
-  const { data: myAuthority } = useQuery({
-    queryKey: ["authority-mine"],
-    queryFn: () => authorityService.getMine(),
+  const { data: allAuthorities } = useQuery({
+    queryKey: ["authorities"],
+    queryFn: authorityService.list,
+    enabled: isSuperAdmin,
+  });
+
+  const { data: managedAuthorities } = useQuery({
+    queryKey: ["authorities", "mine-all"],
+    queryFn: authorityService.getMineAll,
     enabled: isAdmin && !isSuperAdmin,
   });
+
+  const availableAuthorities = isSuperAdmin
+    ? allAuthorities || []
+    : managedAuthorities || [];
+  const selectableAuthorities = availableAuthorities.filter((authority) => authority.is_active);
 
   const { data: teams, isLoading } = useQuery({
     queryKey: ["teams"],
     queryFn: teamService.list,
   });
 
-  // Filter teams for responder admin - only show teams under their authority
-  const visibleTeams = isSuperAdmin
-    ? teams
-    : teams?.filter(
-        (t) =>
-          isSuperAdmin ||
-          (isAdmin && myAuthority && t.authority_id === myAuthority.id),
-      );
+  const visibleTeams = teams;
 
   const createTeam = useMutation({
     mutationFn: () => {
-      // For responder admin, automatically set the authority_id
-      const payload =
-        isAdmin && !isSuperAdmin && myAuthority
-          ? { ...form, authority_id: myAuthority.id }
-          : form;
+      if (!form.authority_id) {
+        return Promise.reject(new Error("Please select an authority"));
+      }
+
+      const payload = {
+        ...form,
+        authority_id: form.authority_id,
+      };
+
       return teamService.create(payload);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["teams"] });
       setShowCreate(false);
-      setForm({ name: "", description: "", contact_email: "" });
+      setForm({ name: "", description: "", contact_email: "", authority_id: "" });
     },
   });
 
@@ -77,16 +86,16 @@ export default function TeamListPage() {
           <h1 className="text-xl font-semibold text-gray-900 dark:text-zinc-100 sm:text-2xl">
             Teams
           </h1>
-          {isAdmin && !isSuperAdmin && myAuthority && (
+          {isAdmin && !isSuperAdmin && selectableAuthorities.length > 0 && (
             <p className="mt-1 flex items-center gap-1 text-sm text-gray-500 dark:text-zinc-400">
               <Building2 className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                Under authority: {myAuthority.name}
+                Managed authorities: {selectableAuthorities.map((authority) => authority.name).join(", ")}
               </span>
             </p>
           )}
         </div>
-        {(isSuperAdmin || (isAdmin && myAuthority)) && (
+        {isAdmin && selectableAuthorities.length > 0 && (
           <Button
             onClick={() => setShowCreate(true)}
             className="w-full shrink-0 sm:w-auto"
@@ -102,15 +111,29 @@ export default function TeamListPage() {
           <DialogTitle>Create New Team</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          {isAdmin && !isSuperAdmin && myAuthority && (
+          {isAdmin && !isSuperAdmin && selectableAuthorities.length > 0 && (
             <div className="rounded-lg bg-primary-50 p-3 text-sm">
               <p className="flex items-center gap-1 text-primary-700">
                 <Building2 className="h-4 w-4" />
-                This team will be created under:{" "}
-                <strong>{myAuthority.name}</strong>
+                Select one of your managed authorities for this team.
               </p>
             </div>
           )}
+          <div>
+            <label className="mb-1 block text-sm font-medium">Authority</label>
+            <Select
+              value={form.authority_id || ""}
+              onChange={(e) => setForm({ ...form, authority_id: e.target.value })}
+              className="h-10"
+            >
+              <option value="">Select an authority...</option>
+              {selectableAuthorities.map((authority) => (
+                <option key={authority.id} value={authority.id}>
+                  {authority.name}
+                </option>
+              ))}
+            </Select>
+          </div>
           <div>
             <label className="mb-1 block text-sm font-medium">Team Name</label>
             <Input
@@ -147,7 +170,7 @@ export default function TeamListPage() {
           <div className="flex items-center gap-2 pt-4">
             <Button
               onClick={() => createTeam.mutate()}
-              disabled={createTeam.isPending || !form.name}
+              disabled={createTeam.isPending || !form.name || !form.authority_id}
             >
               {createTeam.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -158,6 +181,9 @@ export default function TeamListPage() {
               Cancel
             </Button>
           </div>
+          {createTeam.isError && (
+            <p className="text-xs text-alert-600">{(createTeam.error as Error).message}</p>
+          )}
         </div>
       </Dialog>
 
@@ -175,9 +201,9 @@ export default function TeamListPage() {
           <p className="mt-4 text-sm font-medium text-gray-900 dark:text-zinc-100">
             No teams found
           </p>
-          {isAdmin && !isSuperAdmin && !myAuthority && (
+          {isAdmin && selectableAuthorities.length === 0 && (
             <p className="mt-2 text-center text-sm text-gray-500 dark:text-zinc-400">
-              You need to be assigned to an authority first
+              You need authority assignments before creating teams
             </p>
           )}
         </div>

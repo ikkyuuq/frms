@@ -37,4 +37,5 @@ export const authorityService = {
 
   // Responder Admin endpoints
   getMine: () => apiFetch<AuthorityWithAdmin>("/authorities/mine"),
+  getMineAll: () => apiFetch<AuthorityWithAdmin[]>("/authorities/mine-all"),
 };

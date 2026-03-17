@@ -732,10 +732,21 @@ export default function HomePage() {
                           borderRadius: "6px",
                           fontSize: "12px",
                         }}
-                        formatter={(value: number | undefined) => [
-                          value != null ? `${value.toFixed(2)}m` : "N/A",
-                          "Water Level",
-                        ]}
+                        formatter={(value) => {
+                          const numericValue =
+                            typeof value === "number"
+                              ? value
+                              : typeof value === "string"
+                                ? Number(value)
+                                : Number.NaN;
+
+                          return [
+                            Number.isFinite(numericValue)
+                              ? `${numericValue.toFixed(2)}m`
+                              : "N/A",
+                            "Water Level",
+                          ];
+                        }}
                       />
                       <Area
                         type="monotone"

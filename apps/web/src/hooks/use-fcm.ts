@@ -1,4 +1,13 @@
-import { useEffect, useCallback, useState } from "react";
+import {
+  createElement,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { messaging, getToken, onMessage, deleteToken } from "@/config/firebase";
 import { apiFetch } from "@/config/api";
 import { useAuth } from "./use-auth";
@@ -6,6 +15,78 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getPushInstallationId } from "@/lib/push-installation";
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
+const TOKEN_REGISTRATION_RETRY_DELAYS_MS = [0, 1200, 3000] as const;
+
+interface RegisterTokenResult {
+  success: boolean;
+  token: string | null;
+  shouldClear?: boolean;
+  error?: unknown;
+}
+
+interface FCMContextValue {
+  permissionState: NotificationPermission;
+  requestPermission: () => Promise<boolean>;
+  reRegister: () => Promise<boolean>;
+  isRegistered: boolean;
+  isSupported: boolean;
+  currentToken: string | null;
+}
+
+const FCMContext = createContext<FCMContextValue | null>(null);
+
+function getPermissionState(): NotificationPermission {
+  if (typeof Notification === "undefined") return "denied";
+  return Notification.permission;
+}
+
+function isRetryableRegistrationError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+
+  return (
+    message.includes("network") ||
+    message.includes("timeout") ||
+    message.includes("unavailable") ||
+    message.includes("service-worker") ||
+    message.includes("messaging/unknown")
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function waitForActiveServiceWorker(sw: ServiceWorkerRegistration): Promise<void> {
+  if (sw.active) {
+    return;
+  }
+
+  if (sw.installing) {
+    await new Promise<void>((resolve, reject) => {
+      const worker = sw.installing;
+      if (!worker) {
+        resolve();
+        return;
+      }
+
+      const onStateChange = () => {
+        if (worker.state === "activated") {
+          worker.removeEventListener("statechange", onStateChange);
+          resolve();
+        } else if (worker.state === "redundant") {
+          worker.removeEventListener("statechange", onStateChange);
+          reject(new Error("Service worker became redundant before activation"));
+        }
+      };
+
+      worker.addEventListener("statechange", onStateChange);
+    });
+  }
+
+  await navigator.serviceWorker.ready;
+}
 
 function buildMessagingServiceWorkerURL() {
   const url = new URL("/firebase-messaging-sw.js", window.location.origin);
@@ -27,22 +108,39 @@ function buildMessagingServiceWorkerURL() {
   return url.toString();
 }
 
-async function registerFCMToken() {
+async function registerFCMToken(maxAttempts = TOKEN_REGISTRATION_RETRY_DELAYS_MS.length): Promise<RegisterTokenResult> {
   if (!messaging) return { success: false, token: null };
+  if (!("serviceWorker" in navigator)) return { success: false, token: null };
+  if (getPermissionState() !== "granted") return { success: false, token: null };
+  if (!VAPID_KEY) {
+    console.error("FCM: Missing VITE_FIREBASE_VAPID_KEY, cannot request token");
+    return { success: false, token: null };
+  }
 
-  try {
-    const sw = await navigator.serviceWorker.register(buildMessagingServiceWorkerURL());
+  let lastError: unknown;
 
-    const token = await getToken(messaging, {
-      vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: sw,
-    });
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const delay = TOKEN_REGISTRATION_RETRY_DELAYS_MS[attempt] ?? TOKEN_REGISTRATION_RETRY_DELAYS_MS.at(-1) ?? 0;
+    if (delay > 0) {
+      await sleep(delay);
+    }
 
-    if (token) {
+    try {
+      const sw = await navigator.serviceWorker.register(buildMessagingServiceWorkerURL());
+      await waitForActiveServiceWorker(sw);
+
+      const token = await getToken(messaging, {
+        vapidKey: VAPID_KEY,
+        serviceWorkerRegistration: sw,
+      });
+
+      if (!token) {
+        throw new Error("FCM token response was empty");
+      }
+
       try {
         const installationId = getPushInstallationId();
 
-        // Register with backend - apiFetch throws on error
         await apiFetch("/auth/device-token", {
           method: "PUT",
           body: JSON.stringify({
@@ -52,123 +150,164 @@ async function registerFCMToken() {
             app_version: import.meta.env.VITE_APP_VERSION || "dev",
           }),
         });
-        
+
         console.log("FCM: Token registered successfully:", token.substring(0, 20) + "...");
         return { success: true, token };
-      } catch (err: any) {
-        // If server rejects the token (e.g., user was recreated), handle gracefully
-        if (err.message?.includes("user not found") || err.message?.includes("404")) {
+      } catch (error: unknown) {
+        if (
+          error instanceof Error &&
+          (error.message.includes("user not found") || error.message.includes("404"))
+        ) {
           console.warn("FCM: Server rejected token (user not found), will retry after re-login");
           return { success: false, token: null, shouldClear: true };
         }
-        throw err;
+
+        throw error;
       }
+    } catch (error) {
+      lastError = error;
+      const shouldRetry = attempt < maxAttempts - 1 && isRetryableRegistrationError(error);
+      if (!shouldRetry) {
+        break;
+      }
+      console.warn(`FCM: Registration attempt ${attempt + 1} failed, retrying`, error);
     }
-    
-    return { success: false, token: null };
-  } catch (err) {
-    console.error("FCM: Registration failed:", err);
-    return { success: false, token: null, error: err };
   }
+
+  console.error("FCM: Registration failed:", lastError);
+  return { success: false, token: null, error: lastError };
 }
 
-export function useFCM() {
+function useFCMController(): FCMContextValue {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [isRegistered, setIsRegistered] = useState(false);
-  const [permissionState, setPermissionState] = useState<NotificationPermission>(
-    typeof Notification !== "undefined" ? Notification.permission : "denied",
-  );
+  const [permissionState, setPermissionState] = useState<NotificationPermission>(getPermissionState());
   const [currentToken, setCurrentToken] = useState<string | null>(null);
+  const isSupported = !!messaging && typeof Notification !== "undefined" && "serviceWorker" in navigator;
 
-  // Auto-register when user changes or on initial load
   useEffect(() => {
-    if (!user || !messaging) return;
-    if (Notification.permission !== "granted") return;
-    
-    // Always try to register when user changes - handles cases where 
-    // token was cleared on server but browser still has it
+    const syncPermission = () => {
+      setPermissionState(getPermissionState());
+    };
+
+    syncPermission();
+    window.addEventListener("focus", syncPermission);
+    document.addEventListener("visibilitychange", syncPermission);
+
+    return () => {
+      window.removeEventListener("focus", syncPermission);
+      document.removeEventListener("visibilitychange", syncPermission);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id || !isSupported || permissionState !== "granted") {
+      return;
+    }
+
+    let cancelled = false;
+
     const attemptRegistration = async () => {
       const result = await registerFCMToken();
+      if (cancelled) return;
+
       if (result.success && result.token) {
         setIsRegistered(true);
         setCurrentToken(result.token);
       } else if (result.shouldClear) {
-        // Token was rejected by server, clear it and will retry on next login
         console.warn("FCM: Token rejected by server, will retry");
         setIsRegistered(false);
         setCurrentToken(null);
+      } else {
+        setIsRegistered(false);
       }
     };
 
     attemptRegistration();
-  }, [user?.id]); // Re-run when user ID changes
+    return () => {
+      cancelled = true;
+    };
+  }, [isSupported, permissionState, user?.id]);
 
-  // User-triggered permission request
   const requestPermission = useCallback(async () => {
-    if (!messaging) return false;
+    if (!isSupported) return false;
+
     try {
       const permission = await Notification.requestPermission();
       setPermissionState(permission);
-      
+
       if (permission === "granted") {
         const result = await registerFCMToken();
         if (result.success) {
           setIsRegistered(true);
           setCurrentToken(result.token);
+        } else {
+          setIsRegistered(false);
         }
         return result.success;
       }
+
+      setIsRegistered(false);
       return false;
     } catch (err) {
       console.error("FCM: Permission request failed", err);
       return false;
     }
-  }, []);
+  }, [isSupported]);
 
-  // Manual re-registration (useful after database wipe)
   const reRegister = useCallback(async () => {
-    if (!messaging) return false;
-    
+    if (!isSupported || !messaging) return false;
+
     try {
-      // Delete old token and get a fresh one
+      let permission = getPermissionState();
+      if (permission === "default") {
+        permission = await Notification.requestPermission();
+      }
+
+      setPermissionState(permission);
+      if (permission !== "granted") {
+        console.warn("FCM: Cannot re-register token without notification permission");
+        setIsRegistered(false);
+        return false;
+      }
+
       await deleteToken(messaging);
       setCurrentToken(null);
       setIsRegistered(false);
       console.log("FCM: Old token deleted, requesting new token...");
-      
-      // Get new token
+
       const result = await registerFCMToken();
       if (result.success) {
         setIsRegistered(true);
         setCurrentToken(result.token);
         console.log("FCM: New token registered successfully");
+      } else {
+        setIsRegistered(false);
       }
+
       return result.success;
     } catch (err) {
       console.error("FCM: Re-registration failed", err);
       return false;
     }
-  }, []);
+  }, [isSupported]);
 
-  // Listen for foreground messages
   useEffect(() => {
-    if (!messaging) return;
+    if (!isSupported || !messaging) return;
 
     const unsub = onMessage(messaging, (payload) => {
       console.log("FCM: Foreground message received", payload);
 
-      // Invalidate notification queries to refresh UI
       qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["notifications", "unread-count"] });
 
-      // Show notification if permission granted
-      if (Notification.permission === "granted" && payload.notification) {
+      if (getPermissionState() === "granted" && payload.notification) {
         try {
           new Notification(payload.notification.title || "FRMS Alert", {
             body: payload.notification.body || "",
             icon: "/frms-logo.png",
-            tag: payload.messageId || undefined, // Prevent duplicate notifications
+            tag: payload.messageId || undefined,
           });
         } catch (e) {
           console.error("FCM: Failed to show notification", e);
@@ -177,14 +316,30 @@ export function useFCM() {
     });
 
     return () => unsub();
-  }, [qc]);
+  }, [isSupported, qc]);
 
-  return {
-    permissionState,
-    requestPermission,
-    reRegister,
-    isRegistered,
-    isSupported: !!messaging,
-    currentToken: currentToken?.substring(0, 20) + "..." || null, // For debugging
-  };
+  return useMemo(
+    () => ({
+      permissionState,
+      requestPermission,
+      reRegister,
+      isRegistered,
+      isSupported,
+      currentToken: currentToken?.substring(0, 20) + "..." || null,
+    }),
+    [currentToken, isRegistered, isSupported, permissionState, reRegister, requestPermission],
+  );
+}
+
+export function FCMProvider({ children }: { children: ReactNode }) {
+  const value = useFCMController();
+  return createElement(FCMContext.Provider, { value }, children);
+}
+
+export function useFCM(): FCMContextValue {
+  const ctx = useContext(FCMContext);
+  if (!ctx) {
+    throw new Error("useFCM must be used within FCMProvider");
+  }
+  return ctx;
 }

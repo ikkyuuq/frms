@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext, useAuthProvider } from "@/hooks/use-auth";
-import { useFCM } from "@/hooks/use-fcm";
+import { FCMProvider } from "@/hooks/use-fcm";
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { AppLayout } from "@/components/layout/app-layout";
 
@@ -32,11 +32,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-function FCMProvider({ children }: { children: React.ReactNode }) {
-  useFCM();
-  return <>{children}</>;
-}
 
 function AppRoutes() {
   return (

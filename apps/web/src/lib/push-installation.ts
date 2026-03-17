@@ -1,4 +1,5 @@
 const INSTALLATION_ID_KEY = "fms_push_installation_id_v1";
+let inMemoryInstallationId: string | null = null;
 
 function generateInstallationId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -9,12 +10,28 @@ function generateInstallationId(): string {
 }
 
 export function getPushInstallationId(): string {
-  const existing = localStorage.getItem(INSTALLATION_ID_KEY);
-  if (existing && existing.length > 0) {
-    return existing;
+  try {
+    const existing = localStorage.getItem(INSTALLATION_ID_KEY);
+    if (existing && existing.length > 0) {
+      inMemoryInstallationId = existing;
+      return existing;
+    }
+  } catch {
+    // Storage can fail in privacy-restricted contexts.
+  }
+
+  if (inMemoryInstallationId && inMemoryInstallationId.length > 0) {
+    return inMemoryInstallationId;
   }
 
   const installationId = generateInstallationId();
-  localStorage.setItem(INSTALLATION_ID_KEY, installationId);
+  inMemoryInstallationId = installationId;
+
+  try {
+    localStorage.setItem(INSTALLATION_ID_KEY, installationId);
+  } catch {
+    // Best-effort persistence only.
+  }
+
   return installationId;
 }

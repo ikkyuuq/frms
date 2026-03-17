@@ -1,7 +1,6 @@
-/* eslint-disable no-undef */
 importScripts(
-  "https://www.gstatic.com/firebasejs/11.0.0/firebase-app-compat.js",
-  "https://www.gstatic.com/firebasejs/11.0.0/firebase-messaging-compat.js",
+  "https://www.gstatic.com/firebasejs/12.9.0/firebase-app-compat.js",
+  "https://www.gstatic.com/firebasejs/12.9.0/firebase-messaging-compat.js",
 );
 
 const params = new URL(self.location.href).searchParams;

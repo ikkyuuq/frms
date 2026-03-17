@@ -1,4 +1,11 @@
-import { useRef, useCallback, useState, useMemo, useEffect } from "react";
+import {
+  useRef,
+  useCallback,
+  useState,
+  useMemo,
+  useEffect,
+  type ReactNode,
+} from "react";
 import MapGL, {
   Marker,
   Source,
@@ -50,6 +57,10 @@ import {
   Radio,
   MapPin,
   Activity,
+  Waves,
+  CloudRain,
+  Thermometer,
+  Droplets,
   CheckCircle,
   UserPlus,
   Loader2,
@@ -541,32 +552,58 @@ function MapFilterBar({
 function DeviceMetricCard({
   title,
   value,
+  icon,
+  accent,
   support,
   compact = false,
 }: {
   title: string;
   value: string;
+  icon: ReactNode;
+  accent: "blue" | "teal" | "amber" | "cyan" | "violet";
   support?: string;
   compact?: boolean;
 }) {
+  const accentStyles = {
+    blue: "border-blue-200/70 bg-blue-500/10 text-blue-600 dark:border-blue-400/20 dark:bg-blue-500/20 dark:text-blue-300",
+    teal: "border-teal-200/70 bg-teal-500/10 text-teal-600 dark:border-teal-400/20 dark:bg-teal-500/20 dark:text-teal-300",
+    amber:
+      "border-amber-200/70 bg-amber-500/10 text-amber-700 dark:border-amber-400/20 dark:bg-amber-500/20 dark:text-amber-300",
+    cyan: "border-cyan-200/70 bg-cyan-500/10 text-cyan-700 dark:border-cyan-400/20 dark:bg-cyan-500/20 dark:text-cyan-300",
+    violet:
+      "border-violet-200/70 bg-violet-500/10 text-violet-700 dark:border-violet-400/20 dark:bg-violet-500/20 dark:text-violet-300",
+  }[accent];
+
   return (
     <div
       className={cn(
-        "rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/70",
+        "rounded-2xl border border-gray-200/80 bg-gradient-to-b from-white/95 to-gray-50/80 px-4 py-3 shadow-[0_10px_24px_-20px_rgba(15,23,42,0.65)] dark:border-zinc-700/80 dark:from-zinc-900/90 dark:to-zinc-900/60",
         compact ? "min-h-[88px]" : "min-h-[98px]",
       )}
     >
-      <p className="text-sm font-semibold text-gray-700 dark:text-zinc-200">{title}</p>
+      <div className="flex items-center gap-2.5">
+        <span
+          className={cn(
+            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
+            accentStyles,
+          )}
+        >
+          {icon}
+        </span>
+        <p className="min-w-0 truncate text-sm font-semibold text-gray-700 dark:text-zinc-200">
+          {title}
+        </p>
+      </div>
       <p
         className={cn(
-          "mt-2 font-semibold text-gray-900 dark:text-zinc-100",
+          "mt-2.5 font-semibold tracking-tight text-gray-900 dark:text-zinc-100",
           compact ? "text-xl" : "text-2xl",
         )}
       >
         {value}
       </p>
       {support && (
-        <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+        <p className="mt-2 text-xs font-medium text-gray-500 dark:text-zinc-400">
           {support}
         </p>
       )}
@@ -616,6 +653,7 @@ function DevicePanel({
     reading?.humidity_dht,
     "%",
   );
+  const isRaining = reading?.rain_detected ?? false;
 
   const { data: readingsHistory } = useQuery({
     queryKey: ["device-readings", device.device_id, "24h"],
@@ -648,7 +686,7 @@ function DevicePanel({
             Current Conditions
           </h2>
           <p className="text-xs text-gray-500 dark:text-zinc-400">
-            Live telemetry snapshot
+            Live telemetry
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -663,7 +701,7 @@ function DevicePanel({
         </div>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-2xl border border-gray-200/70 bg-white/40 p-3 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/40">
         <div className="grid grid-cols-2 gap-3">
           <DeviceMetricCard
             title="Water Level"
@@ -672,11 +710,15 @@ function DevicePanel({
                 ? `${reading.water_level.toFixed(2)} m`
                 : "N/A"
             }
+            icon={<Waves className="h-4 w-4" />}
+            accent="blue"
             compact
           />
           <DeviceMetricCard
             title="Rain Detection"
-            value={reading?.rain_detected ? "Raining" : "Dry"}
+            value={isRaining ? "Raining" : "Dry"}
+            icon={<CloudRain className="h-4 w-4" />}
+            accent={isRaining ? "blue" : "teal"}
             compact
           />
         </div>
@@ -684,11 +726,15 @@ function DevicePanel({
         <DeviceMetricCard
           title="Temperature"
           value={temperature != null ? `${temperature.toFixed(2)}°C` : "N/A"}
+          icon={<Thermometer className="h-4 w-4" />}
+          accent="amber"
           support={temperatureDetails ?? undefined}
         />
         <DeviceMetricCard
           title="Humidity"
           value={humidity != null ? `${humidity.toFixed(2)}%` : "N/A"}
+          icon={<Droplets className="h-4 w-4" />}
+          accent="cyan"
           support={humidityDetails ?? undefined}
         />
         <DeviceMetricCard
@@ -696,6 +742,8 @@ function DevicePanel({
           value={
             reading?.pressure != null ? `${reading.pressure.toFixed(2)} hPa` : "N/A"
           }
+          icon={<Activity className="h-4 w-4" />}
+          accent="violet"
         />
       </div>
 

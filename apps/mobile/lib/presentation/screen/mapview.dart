@@ -1396,7 +1396,7 @@ class _AlertsListSheet extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Water: ${device.waterLevel?.toStringAsFixed(1) ?? '-'} m • Threshold: ${device.threshold.toStringAsFixed(1)} m',
+                                  'Water: ${device.waterLevel?.toStringAsFixed(2) ?? '-'} m • Threshold: ${device.threshold.toStringAsFixed(1)} m',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(color: context.textSecondary),
                                 ),

@@ -596,6 +596,11 @@ function DevicePanel({
         </div>
       </div>
 
+      <p className="text-xs text-gray-500 dark:text-zinc-400">
+        Dual-sensor view: Sensor A and Sensor B are two probes used to verify
+        readings.
+      </p>
+
       <div className="grid grid-cols-2 gap-2">
         <PanelStat
           label="Water Level (m)"
@@ -607,37 +612,37 @@ function DevicePanel({
           icon={<Waves className="h-4 w-4 text-info-500" />}
         />
         <PanelStat
-          label="Temp (Indoor)"
+          label="Temp (Sensor A)"
           value={
             reading?.temperature_bme != null
-              ? `${reading.temperature_bme.toFixed(1)}°C`
+              ? `${reading.temperature_bme.toFixed(2)}°C`
               : "N/A"
           }
           icon={<Thermometer className="h-4 w-4 text-warning-500" />}
         />
         <PanelStat
-          label="Humidity (Indoor)"
+          label="Humidity (Sensor A)"
           value={
             reading?.humidity_bme != null
-              ? `${reading.humidity_bme.toFixed(0)}%`
+              ? `${reading.humidity_bme.toFixed(2)}%`
               : "N/A"
           }
           icon={<Droplets className="h-4 w-4 text-primary-500" />}
         />
         <PanelStat
-          label="Temp (Outdoor)"
+          label="Temp (Sensor B)"
           value={
             reading?.temperature_dht != null
-              ? `${reading.temperature_dht.toFixed(1)}°C`
+              ? `${reading.temperature_dht.toFixed(2)}°C`
               : "N/A"
           }
           icon={<Thermometer className="h-4 w-4 text-warning-500" />}
         />
         <PanelStat
-          label="Humidity (Outdoor)"
+          label="Humidity (Sensor B)"
           value={
             reading?.humidity_dht != null
-              ? `${reading.humidity_dht.toFixed(0)}%`
+              ? `${reading.humidity_dht.toFixed(2)}%`
               : "N/A"
           }
           icon={<Droplets className="h-4 w-4 text-primary-500" />}

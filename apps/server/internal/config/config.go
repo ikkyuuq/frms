@@ -116,7 +116,7 @@ func Load() (*Config, error) {
 			Port:      util.GetEnv("MQTT_PORT", "8883"),
 			Username:  util.GetEnv("MQTT_USERNAME", ""),
 			Password:  util.GetEnv("MQTT_PASSWORD", ""),
-			Topic:     util.GetEnv("MQTT_TOPIC", "sensors/+/+"),
+			Topic:     util.GetEnv("MQTT_TOPIC", "device/+/+"),
 			CA:        util.GetEnv("MQTT_CA_CONTENT", ""),
 		},
 		App: AppConfig{

@@ -86,7 +86,7 @@ func (s *MQTTService) Start(ctx context.Context) error {
 		// Subscribe to topic after connection
 		// Subscribe to all sensor subtopics (telemetry and configure)
 		// We expect topics like "sensors/{device_id}/telemetry" and "sensors/{device_id}/configure"
-		topic := "sensors/+/+"
+		topic := "device/+/+"
 		if s.config.Topic != "" {
 			topic = s.config.Topic
 		}

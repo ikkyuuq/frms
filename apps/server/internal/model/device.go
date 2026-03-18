@@ -60,8 +60,17 @@ func (ds DeviceStatus) String() string {
 	return string(ds)
 }
 
+type Threshold struct {
+	Danger float64 `json:"danger"`
+	Info   float64 `json:"info"`
+	Safe   float64 `json:"safe"`
+}
+
+func (t Threshold) IsConfigured() bool {
+	return t.Danger > 0 && t.Info > 0 && t.Safe > 0 && t.Danger < t.Info && t.Info < t.Safe
+}
+
 type Metadata struct {
-	WaterLevelThreshold  float64 `json:"water_level_threshold"`
 	RainDetectionEnabled bool    `json:"rain_detection_enabled"`
 	NotifyRadius         float64 `json:"notify_radius"`
 }
@@ -71,6 +80,7 @@ type Device struct {
 	DeviceID   string       `json:"device_id"`
 	Location   Location     `json:"location"`
 	Status     DeviceStatus `json:"status"`
+	Threshold  Threshold    `json:"threshold"`
 	Metadata   Metadata     `json:"metadata"`
 	CreatedAt  time.Time    `json:"created_at"`
 	UpdatedAt  time.Time    `json:"updated_at"`
@@ -78,21 +88,21 @@ type Device struct {
 }
 
 type DeviceReading struct {
-	ID               int64          `json:"id"`
-	DeviceID         string         `json:"device_id"`
-	Timestamp        time.Time      `json:"timestamp"`
-	TemperatureBME   float64        `json:"temperature_bme"`
-	HumidityBME      float64        `json:"humidity_bme"`
-	TemperatureDHT   float64        `json:"temperature_dht"`
-	HumidityDHT      float64        `json:"humidity_dht"`
-	AirQuality       *AirQuality    `json:"air_quality,omitempty"`
-	Pressure         float64        `json:"pressure"`
-	WaterLevel       float64        `json:"water_level"`
-	WaterFlowRate    *float64       `json:"water_flow_rate,omitempty"`
-	RainDetected     bool           `json:"rain_detected"`
-	RainIntensity    *float64       `json:"rain_intensity,omitempty"`
-	RainAccumulation *float64       `json:"rain_accumulation,omitempty"`
-	RawData          map[string]any `json:"raw_data,omitempty"`
-	AlertSeverity    *AlertSeverity `json:"alert_severity,omitempty"`
-	CreatedAt        time.Time      `json:"created_at"`
+	ID                   int64          `json:"id"`
+	DeviceID             string         `json:"device_id"`
+	Timestamp            time.Time      `json:"timestamp"`
+	TemperatureBME       float64        `json:"temperature_bme"`
+	HumidityBME          float64        `json:"humidity_bme"`
+	TemperatureDHT       float64        `json:"temperature_dht"`
+	HumidityDHT          float64        `json:"humidity_dht"`
+	AirQuality           *AirQuality    `json:"air_quality,omitempty"`
+	Pressure             float64        `json:"pressure"`
+	WaterSurfaceDistance float64        `json:"water_surface_distance"`
+	WaterFlowRate        *float64       `json:"water_flow_rate,omitempty"`
+	RainDetected         bool           `json:"rain_detected"`
+	RainIntensity        *float64       `json:"rain_intensity,omitempty"`
+	RainAccumulation     *float64       `json:"rain_accumulation,omitempty"`
+	RawData              map[string]any `json:"raw_data,omitempty"`
+	AlertSeverity        *AlertSeverity `json:"alert_severity,omitempty"`
+	CreatedAt            time.Time      `json:"created_at"`
 }

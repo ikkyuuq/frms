@@ -45,7 +45,6 @@ type AlertSeverity string
 
 const (
 	AlertSeverityInfo     AlertSeverity = "info"
-	AlertSeverityWarning  AlertSeverity = "warning"
 	AlertSeverityDanger   AlertSeverity = "danger"
 	AlertSeverityCritical AlertSeverity = "critical"
 )

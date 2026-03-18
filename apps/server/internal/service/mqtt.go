@@ -203,8 +203,13 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		telemetry.Timestamp = &timestamp
 	}
 
+	if telemetry.WaterSurfaceDistance == nil {
+		return fmt.Errorf("missing water_surface_distance in payload")
+	}
+	distance := *telemetry.WaterSurfaceDistance
+
 	if telemetry.Severity == "" {
-		telemetry.Severity = util.CalculateSeverity(telemetry.WaterLevel, device.Metadata.WaterLevelThreshold)
+		telemetry.Severity = util.CreateSeverity(distance, device.Threshold)
 	}
 
 	if telemetry.AirQuality != nil && !telemetry.AirQuality.IsValid() {
@@ -213,17 +218,17 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 
 	// Create device reading
 	reading := &model.DeviceReading{
-		DeviceID:       telemetry.DeviceID,
-		Timestamp:      timestamp,
-		TemperatureBME: telemetry.TemperatureBME,
-		HumidityBME:    telemetry.HumidityBME,
-		TemperatureDHT: telemetry.TemperatureDHT,
-		HumidityDHT:    telemetry.HumidityDHT,
-		AirQuality:     telemetry.AirQuality,
-		Pressure:       telemetry.Pressure,
-		WaterLevel:     telemetry.WaterLevel,
-		RainDetected:   telemetry.RainDetected,
-		RawData:        map[string]any{},
+		DeviceID:             telemetry.DeviceID,
+		Timestamp:            timestamp,
+		TemperatureBME:       telemetry.TemperatureBME,
+		HumidityBME:          telemetry.HumidityBME,
+		TemperatureDHT:       telemetry.TemperatureDHT,
+		HumidityDHT:          telemetry.HumidityDHT,
+		AirQuality:           telemetry.AirQuality,
+		Pressure:             telemetry.Pressure,
+		WaterSurfaceDistance: distance,
+		RainDetected:         telemetry.RainDetected,
+		RawData:              map[string]any{},
 	}
 
 	// Store reading in database
@@ -251,12 +256,12 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		Time("timestamp", timestamp)
 
 	logEvent = logEvent.
-		Float64("temperature(inside)", telemetry.TemperatureBME).
-		Float64("humidity(inside)", telemetry.HumidityBME).
-		Float64("temperature(outside)", telemetry.TemperatureDHT).
-		Float64("humidity(outside)", telemetry.HumidityDHT).
+		Float64("temperature(BME)", telemetry.TemperatureBME).
+		Float64("humidity(BME)", telemetry.HumidityBME).
+		Float64("temperature(DHT)", telemetry.TemperatureDHT).
+		Float64("humidity(DHT)", telemetry.HumidityDHT).
 		Float64("pressure", telemetry.Pressure).
-		Float64("water_level", telemetry.WaterLevel).
+		Float64("water_surface_distance", distance).
 		Bool("rain_detected", telemetry.RainDetected)
 
 	if telemetry.AirQuality != nil {
@@ -272,49 +277,53 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 	log := util.GetLogger()
 
-	var statusPayload model.StatusPayload
-	if err := json.Unmarshal(payload, &statusPayload); err != nil {
-		return fmt.Errorf("failed to parse status payload: %w", err)
+	var configurePayload model.ConfigurePayload
+	if err := json.Unmarshal(payload, &configurePayload); err != nil {
+		return fmt.Errorf("failed to parse configure payload: %w", err)
 	}
 
-	if statusPayload.DeviceID == "" {
+	if configurePayload.DeviceID == "" {
 		return fmt.Errorf("missing id in payload")
 	}
 
 	// Create context with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	log.Info().Str("id", statusPayload.DeviceID).Msg("Processing device status/registration")
+	log.Info().Str("id", configurePayload.DeviceID).Msg("Processing device status/registration")
 
 	// Check if device exists
-	device, err := s.deviceRepo.FindByDeviceID(ctx, statusPayload.DeviceID)
+	device, err := s.deviceRepo.FindByDeviceID(ctx, configurePayload.DeviceID)
 	if err != nil {
 		// Assume "no rows" error means device doesn't exist.
 		// Default values for new device
 		newDevice := &model.Device{
-			DeviceID: statusPayload.DeviceID,
-			Status:   model.DeviceStatusActive,
-			Location: model.Location{Latitude: 0, Longitude: 0},
-			Metadata: model.Metadata{NotifyRadius: 0.0, WaterLevelThreshold: 0, RainDetectionEnabled: false},
+			DeviceID:  configurePayload.DeviceID,
+			Status:    model.DeviceStatusActive,
+			Location:  model.Location{Latitude: 0, Longitude: 0},
+			Threshold: model.Threshold{Danger: 0, Info: 0, Safe: 0},
+			Metadata:  model.Metadata{NotifyRadius: 0.0, RainDetectionEnabled: false},
 		}
 
-		if statusPayload.Status != "" {
-			newDevice.Status = model.DeviceStatus(statusPayload.Status)
+		if configurePayload.Status != "" {
+			newDevice.Status = model.DeviceStatus(configurePayload.Status)
 		}
-		if statusPayload.Location != nil {
-			newDevice.Location = *statusPayload.Location
+		if configurePayload.Location != nil {
+			newDevice.Location = *configurePayload.Location
 		}
-		if statusPayload.Metadata != nil {
-			newDevice.Metadata = *statusPayload.Metadata
+		if configurePayload.Metadata != nil {
+			newDevice.Metadata = *configurePayload.Metadata
+		}
+		if configurePayload.Threshold != nil {
+			newDevice.Threshold = *configurePayload.Threshold
 		}
 
 		if err := s.deviceRepo.Create(ctx, newDevice); err != nil {
 			return fmt.Errorf("failed to register new device: %w", err)
 		}
-		log.Info().Str("id", statusPayload.DeviceID).Msg("Registered new device via MQTT configure")
+		log.Info().Str("id", configurePayload.DeviceID).Msg("Registered new device via MQTT configure")
 		// Also sync to Firebase RTDB (info node)
 		if s.dbClient != nil {
-			path := fmt.Sprintf("devices/%s/info", statusPayload.DeviceID)
+			path := fmt.Sprintf("devices/%s/info", configurePayload.DeviceID)
 			if err := s.dbClient.Set(ctx, path, newDevice); err != nil {
 				log.Error().Err(err).Msg("Failed to sync new device info to RTDB")
 			}
@@ -322,39 +331,45 @@ func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 	} else {
 		// Device exists - merge incoming fields with existing values
 		status := device.Status
-		if statusPayload.Status != "" {
-			status = statusPayload.Status
+		if configurePayload.Status != "" {
+			status = configurePayload.Status
 		}
 		location := device.Location
-		if statusPayload.Location != nil {
-			location = *statusPayload.Location
+		if configurePayload.Location != nil {
+			location = *configurePayload.Location
 		}
 		metadata := device.Metadata
-		if statusPayload.Metadata != nil {
-			metadata = *statusPayload.Metadata
+		if configurePayload.Metadata != nil {
+			metadata = *configurePayload.Metadata
+		}
+		threshold := device.Threshold
+		if configurePayload.Threshold != nil {
+			threshold = *configurePayload.Threshold
 		}
 
-		payload := &model.StatusPayload{
-			DeviceID: device.DeviceID,
-			Status:   status,
-			Location: &location,
-			Metadata: &metadata,
+		payload := &model.ConfigurePayload{
+			DeviceID:  device.DeviceID,
+			Status:    status,
+			Location:  &location,
+			Metadata:  &metadata,
+			Threshold: &threshold,
 		}
 
 		if err := s.deviceRepo.UpdateDevice(ctx, device.ID, payload); err != nil {
-			log.Error().Err(err).Str("id", statusPayload.DeviceID).Msg("Failed to update device")
+			log.Error().Err(err).Str("id", configurePayload.DeviceID).Msg("Failed to update device")
 			return err
 		}
 
-		log.Info().Str("id", statusPayload.DeviceID).Msg("Device updated via MQTT configure")
+		log.Info().Str("id", configurePayload.DeviceID).Msg("Device updated via MQTT configure")
 
 		// Sync updated info to Firebase RTDB
 		if s.dbClient != nil {
-			path := fmt.Sprintf("devices/%s/info", statusPayload.DeviceID)
+			path := fmt.Sprintf("devices/%s/info", configurePayload.DeviceID)
 			updatedInfo := map[string]interface{}{
 				"status":    status,
 				"location":  location,
 				"metadata":  metadata,
+				"threshold": threshold,
 				"device_id": device.DeviceID,
 				"id":        device.ID,
 			}

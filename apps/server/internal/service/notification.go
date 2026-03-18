@@ -400,7 +400,7 @@ func (s *NotificationService) isChannelEnabledForUser(channelType model.Notifica
 
 // shouldNotifyBySeverity checks if alert severity meets user's threshold.
 func shouldNotifyBySeverity(alertSeverity model.AlertSeverity, userThreshold string) bool {
-	levels := map[string]int{"info": 1, "warning": 2, "danger": 3, "critical": 4}
+	levels := map[string]int{"info": 1, "warning": 2, "danger": 2, "critical": 3}
 
 	alertLevel := levels[string(alertSeverity)]
 	thresholdLevel := levels[userThreshold]

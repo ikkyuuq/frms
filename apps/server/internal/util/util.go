@@ -7,27 +7,29 @@ import (
 	"github.com/fms/fms-server/internal/model"
 )
 
-// calculateSeverity determines alert severity based on water level ratio to threshold.
-func CalculateSeverity(waterLevel, threshold float64) model.AlertSeverity {
-	ratio := waterLevel / threshold
-	switch {
-	case ratio >= 1.5:
+// CreateSeverity determines alert severity based on configured fixed distance thresholds.
+func CreateSeverity(distance float64, threshold model.Threshold) model.AlertSeverity {
+	if !threshold.IsConfigured() {
+		return ""
+	}
+
+	if distance < threshold.Danger {
 		return model.AlertSeverityCritical
-	case ratio >= 1.25:
+	}
+	if distance < threshold.Info {
 		return model.AlertSeverityDanger
-	case ratio >= 1.1:
-		return model.AlertSeverityWarning
-	default:
+	}
+	if distance < threshold.Safe {
 		return model.AlertSeverityInfo
 	}
+	return ""
 }
 
 func SeverityLevel(s model.AlertSeverity) int {
 	levels := map[model.AlertSeverity]int{
 		model.AlertSeverityInfo:     1,
-		model.AlertSeverityWarning:  2,
-		model.AlertSeverityDanger:   3,
-		model.AlertSeverityCritical: 4,
+		model.AlertSeverityDanger:   2,
+		model.AlertSeverityCritical: 3,
 	}
 	return levels[s]
 }

@@ -23,10 +23,10 @@ func TestAlertWorkflow(t *testing.T) {
 		// 1. Setup a test device directly in the DB
 		var deviceID string
 		err := engine.db.QueryRow(ctx, `
-			INSERT INTO devices (device_id, location, status, metadata)
-			VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5)
+			INSERT INTO devices (device_id, location, status, threshold, metadata)
+			VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5, $6)
 			RETURNING id
-		`, uniqueDeviceStr, 100.0, 10.0, "active", `{"water_level_threshold": 10.0, "notify_radius": 5.0, "rain_detection_enabled": true}`).Scan(&deviceID)
+		`, uniqueDeviceStr, 100.0, 10.0, "active", `{"danger": 1.5, "info": 3.0, "safe": 4.0}`, `{"notify_radius": 5.0, "rain_detection_enabled": true}`).Scan(&deviceID)
 		if err != nil {
 			t.Fatalf("Failed to insert device: %v", err)
 		}
@@ -34,18 +34,22 @@ func TestAlertWorkflow(t *testing.T) {
 		device := &model.Device{
 			ID:       deviceID,
 			DeviceID: uniqueDeviceStr,
+			Threshold: model.Threshold{
+				Danger: 1.5,
+				Info:   3.0,
+				Safe:   4.0,
+			},
 			Metadata: model.Metadata{
-				WaterLevelThreshold:  10.0,
 				NotifyRadius:         5.0,
 				RainDetectionEnabled: true,
 			},
 			Location: model.Location{Latitude: 10.0, Longitude: 100.0},
 		}
 
-		// 2. Trigger reading slightly above threshold (Should create initial alert)
+		// 2. Trigger reading inside alert zone (Should create initial alert)
 		reading1 := &model.DeviceReading{
-			WaterLevel:   12.0, // > 10.0 threshold
-			RainDetected: false,
+			WaterSurfaceDistance: 3.5, // < 4.0 safe threshold => info
+			RainDetected:         false,
 		}
 		engine.AlertSvc.MonitorReadings(ctx, reading1, device)
 
@@ -82,10 +86,10 @@ func TestAlertWorkflow(t *testing.T) {
 			t.Fatalf("Expected same alert ID due to cooldown, got a different one or none")
 		}
 
-		// 4. Trigger much higher reading -> Should ESCALATE (Resolve old, create new)
+		// 4. Trigger much smaller distance -> Should ESCALATE (Resolve old, create new)
 		reading2 := &model.DeviceReading{
-			WaterLevel:   100.0, // Significantly higher, should trigger danger/critical
-			RainDetected: false,
+			WaterSurfaceDistance: 1.0, // < 1.5 danger threshold => critical
+			RainDetected:         false,
 		}
 		engine.AlertSvc.MonitorReadings(ctx, reading2, device)
 
@@ -111,16 +115,16 @@ func TestAlertWorkflow(t *testing.T) {
 			t.Errorf("Expected old alert to be resolved after escalation, got %s", oldAlert.Status)
 		}
 
-		// 5. Trigger lower reading (below threshold) -> Should AUTO-RESOLVE active alert
+		// 5. Trigger safe distance -> Should AUTO-RESOLVE active alert
 		reading3 := &model.DeviceReading{
-			WaterLevel:   5.0, // < 10.0 threshold
-			RainDetected: false,
+			WaterSurfaceDistance: 4.5, // >= 4.0 safe threshold
+			RainDetected:         false,
 		}
 		engine.AlertSvc.MonitorReadings(ctx, reading3, device)
 
 		finalAlert, _ := engine.AlertSvc.FindAlertByID(ctx, escalatedAlert.ID)
 		if finalAlert.Status != model.AlertStatusResolved {
-			t.Errorf("Expected active alert to be auto-resolved when reading goes below threshold, got %s", finalAlert.Status)
+			t.Errorf("Expected active alert to be auto-resolved when distance returns to safe threshold, got %s", finalAlert.Status)
 		}
 	})
 }

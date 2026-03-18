@@ -13,10 +13,9 @@ import (
 // After a notification is sent, the same severity won't re-trigger until the cooldown expires.
 // Higher severity always triggers immediately regardless of lower-severity cooldowns.
 var alertCooldowns = map[model.AlertSeverity]time.Duration{
-	model.AlertSeverityInfo:     6 * time.Hour,
-	model.AlertSeverityWarning:  2 * time.Hour,
-	model.AlertSeverityDanger:   30 * time.Minute,
-	model.AlertSeverityCritical: 15 * time.Minute,
+	model.AlertSeverityInfo:     2 * time.Hour,
+	model.AlertSeverityDanger:   20 * time.Minute,
+	model.AlertSeverityCritical: 10 * time.Minute,
 }
 
 type AlertService struct {
@@ -35,30 +34,32 @@ func (s *AlertService) MonitorReadings(ctx context.Context, readings *model.Devi
 
 	log.Info().
 		Str("device_id", device.DeviceID).
-		Float64("water_level", readings.WaterLevel).
-		Float64("threshold", device.Metadata.WaterLevelThreshold).
+		Float64("water_surface_distance", readings.WaterSurfaceDistance).
+		Any("threshold", device.Threshold).
 		Bool("rain_detected", readings.RainDetected).
 		Msg("ALERT_MONITOR: Starting monitoring")
 
-	// Check water level threshold
-	threshold := device.Metadata.WaterLevelThreshold
-	if threshold > 0 && readings.WaterLevel >= threshold {
-		severity := util.CalculateSeverity(readings.WaterLevel, threshold)
-		s.processAlert(ctx, device, model.AlertEventFlood, severity, "Water level threshold exceeded")
+	// Check fixed distance threshold
+	threshold := device.Threshold
+	if threshold.IsConfigured() && readings.WaterSurfaceDistance < threshold.Safe {
+		severity := util.CreateSeverity(readings.WaterSurfaceDistance, threshold)
+		if severity != "" {
+			s.processAlert(ctx, device, model.AlertEventFlood, severity, "Water surface distance crossed threshold")
+		}
 	} else {
-		if threshold > 0 {
+		if threshold.IsConfigured() {
 			log.Info().
 				Str("device_id", device.DeviceID).
-				Float64("water_level", readings.WaterLevel).
-				Float64("threshold", threshold).
-				Msg("ALERT_MONITOR: Water level below threshold")
+				Float64("water_surface_distance", readings.WaterSurfaceDistance).
+				Any("threshold", threshold).
+				Msg("ALERT_MONITOR: Water surface distance is in safe zone")
 		}
 		s.autoResolve(ctx, device.ID, model.AlertEventFlood)
 	}
 
 	// Check rain detection
 	if readings.RainDetected && device.Metadata.RainDetectionEnabled {
-		s.processAlert(ctx, device, model.AlertEventRain, model.AlertSeverityWarning, "Rain detected")
+		s.processAlert(ctx, device, model.AlertEventRain, model.AlertSeverityInfo, "Rain detected")
 	}
 }
 

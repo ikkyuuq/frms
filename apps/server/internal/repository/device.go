@@ -23,10 +23,16 @@ func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) err
 	log := util.GetLogger()
 
 	query := `
-		INSERT INTO devices (device_id, location, status, metadata)
-		VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5)
+		INSERT INTO devices (device_id, location, status, threshold, metadata)
+		VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5, $6)
 		RETURNING id, created_at, updated_at
 	`
+
+	thresholdJSON, err := json.Marshal(device.Threshold)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to marshal threshold")
+		return fmt.Errorf("failed to marshal threshold: %w", err)
+	}
 
 	metadataJSON, err := json.Marshal(device.Metadata)
 	if err != nil {
@@ -41,6 +47,7 @@ func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) err
 		device.Location.Longitude,
 		device.Location.Latitude,
 		device.Status,
+		thresholdJSON,
 		metadataJSON,
 	).Scan(&device.ID, &device.CreatedAt, &device.UpdatedAt)
 
@@ -63,6 +70,7 @@ func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) 
 			ST_Y(location) as latitude,
 			ST_X(location) as longitude,
 			status,
+			threshold,
 			metadata,
 			created_at,
 			updated_at,
@@ -81,6 +89,7 @@ func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) 
 	var devices []model.Device
 	for rows.Next() {
 		var device model.Device
+		var thresholdJSON []byte
 		var metadataJSON []byte
 
 		err := rows.Scan(
@@ -89,6 +98,7 @@ func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) 
 			&device.Location.Latitude,
 			&device.Location.Longitude,
 			&device.Status,
+			&thresholdJSON,
 			&metadataJSON,
 			&device.CreatedAt,
 			&device.UpdatedAt,
@@ -97,6 +107,13 @@ func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) 
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to scan device")
 			return nil, fmt.Errorf("failed to scan device: %w", err)
+		}
+
+		if len(thresholdJSON) > 0 {
+			if err := json.Unmarshal(thresholdJSON, &device.Threshold); err != nil {
+				log.Error().Err(err).Msg("Failed to unmarshal threshold")
+				return nil, fmt.Errorf("failed to unmarshal threshold: %w", err)
+			}
 		}
 
 		if len(metadataJSON) > 0 {
@@ -123,6 +140,7 @@ func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Devi
 			ST_Y(location) as latitude,
 			ST_X(location) as longitude,
 			status,
+			threshold,
 			metadata,
 			created_at,
 			updated_at,
@@ -132,6 +150,7 @@ func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Devi
 	`
 
 	var device model.Device
+	var thresholdJSON []byte
 	var metadataJSON []byte
 
 	err := r.db.QueryRow(ctx, query, id).Scan(
@@ -140,6 +159,7 @@ func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Devi
 		&device.Location.Latitude,
 		&device.Location.Longitude,
 		&device.Status,
+		&thresholdJSON,
 		&metadataJSON,
 		&device.CreatedAt,
 		&device.UpdatedAt,
@@ -149,6 +169,13 @@ func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Devi
 	if err != nil {
 		log.Warn().Err(err).Str("id", id).Msg("Failed to find device")
 		return nil, fmt.Errorf("failed to find device: %w", err)
+	}
+
+	if len(thresholdJSON) > 0 {
+		if err := json.Unmarshal(thresholdJSON, &device.Threshold); err != nil {
+			log.Error().Err(err).Str("id", id).Msg("Failed to unmarshal threshold")
+			return nil, fmt.Errorf("failed to unmarshal threshold: %w", err)
+		}
 	}
 
 	if len(metadataJSON) > 0 {
@@ -172,6 +199,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 			ST_Y(location) as latitude,
 			ST_X(location) as longitude,
 			status,
+			threshold,
 			metadata,
 			created_at,
 			updated_at,
@@ -181,6 +209,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 	`
 
 	var device model.Device
+	var thresholdJSON []byte
 	var metadataJSON []byte
 
 	err := r.db.QueryRow(ctx, query, deviceID).Scan(
@@ -189,6 +218,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 		&device.Location.Latitude,
 		&device.Location.Longitude,
 		&device.Status,
+		&thresholdJSON,
 		&metadataJSON,
 		&device.CreatedAt,
 		&device.UpdatedAt,
@@ -198,6 +228,13 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 	if err != nil {
 		log.Debug().Err(err).Str("device_id", deviceID).Msg("Device not found by DeviceID")
 		return nil, fmt.Errorf("failed to find device: %w", err)
+	}
+
+	if len(thresholdJSON) > 0 {
+		if err := json.Unmarshal(thresholdJSON, &device.Threshold); err != nil {
+			log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to unmarshal threshold")
+			return nil, fmt.Errorf("failed to unmarshal threshold: %w", err)
+		}
 	}
 
 	if len(metadataJSON) > 0 {
@@ -210,7 +247,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 	return &device, nil
 }
 
-func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload *model.StatusPayload) error {
+func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload *model.ConfigurePayload) error {
 	log := util.GetLogger()
 
 	query := `
@@ -219,9 +256,16 @@ func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload 
 			status = $1,
 			location = ST_SetSRID(ST_MakePoint($2, $3), 4326),
 			metadata = $4,
+			threshold = $5,
 			updated_at = NOW()
-		WHERE id = $5
+		WHERE id = $6
 	`
+
+	thresholdJSON, err := json.Marshal(payload.Threshold)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to marshal threshold")
+		return fmt.Errorf("failed to marshal threshold: %w", err)
+	}
 
 	metadataJSON, err := json.Marshal(payload.Metadata)
 	if err != nil {
@@ -229,7 +273,7 @@ func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload 
 		return fmt.Errorf("failed to marshal metadata: %w", err)
 	}
 
-	_, err = r.db.Exec(ctx, query, payload.Status, payload.Location.Longitude, payload.Location.Latitude, metadataJSON, id)
+	_, err = r.db.Exec(ctx, query, payload.Status, payload.Location.Longitude, payload.Location.Latitude, metadataJSON, thresholdJSON, id)
 	if err != nil {
 		log.Error().Err(err).Str("id", id).Msg("Failed to update device status")
 		return fmt.Errorf("failed to update device status: %w", err)
@@ -252,7 +296,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 			humidity_dht,
 			air_quality,
 			pressure,
-			water_level,
+			water_surface_distance,
 			rain_detected,
 			raw_data
 		)
@@ -285,7 +329,7 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 		reading.HumidityDHT,
 		airQuality,
 		reading.Pressure,
-		reading.WaterLevel,
+		reading.WaterSurfaceDistance,
 		reading.RainDetected,
 		rawDataJSON,
 	).Scan(&reading.ID, &reading.CreatedAt)
@@ -313,7 +357,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			dr.humidity_dht,
 			dr.air_quality,
 			dr.pressure,
-			dr.water_level,
+			dr.water_surface_distance,
 			dr.rain_detected,
 			dr.raw_data,
 			dr.created_at
@@ -347,7 +391,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			&reading.HumidityDHT,
 			&airQuality,
 			&reading.Pressure,
-			&reading.WaterLevel,
+			&reading.WaterSurfaceDistance,
 			&reading.RainDetected,
 			&rawDataJSON,
 			&reading.CreatedAt,
@@ -392,13 +436,13 @@ func (r *DeviceRepository) GetLatestReading(ctx context.Context, deviceID string
 	return &readings[0], nil
 }
 
-// GetRecentWaterLevels returns recent water level readings for trend analysis
+// GetRecentSurfaceDistances returns recent water surface distance readings for trend analysis
 // Returns readings ordered from newest to oldest
-func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID string, limit int) ([]float64, error) {
+func (r *DeviceRepository) GetRecentSurfaceDistances(ctx context.Context, deviceID string, limit int) ([]float64, error) {
 	log := util.GetLogger()
 
 	query := `
-		SELECT dr.water_level
+		SELECT dr.water_surface_distance
 		FROM device_readings dr
 		JOIN devices d ON dr.device_id = d.id
 		WHERE d.device_id = $1
@@ -408,8 +452,8 @@ func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID st
 
 	rows, err := r.db.Query(ctx, query, deviceID, limit)
 	if err != nil {
-		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query water levels")
-		return nil, fmt.Errorf("failed to query water levels: %w", err)
+		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query water surface distances")
+		return nil, fmt.Errorf("failed to query water surface distances: %w", err)
 	}
 	defer rows.Close()
 
@@ -417,11 +461,16 @@ func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID st
 	for rows.Next() {
 		var level float64
 		if err := rows.Scan(&level); err != nil {
-			log.Error().Err(err).Msg("Failed to scan water level")
-			return nil, fmt.Errorf("failed to scan water level: %w", err)
+			log.Error().Err(err).Msg("Failed to scan water surface distance")
+			return nil, fmt.Errorf("failed to scan water surface distance: %w", err)
 		}
 		levels = append(levels, level)
 	}
 
 	return levels, nil
+}
+
+// GetRecentWaterLevels is kept as a compatibility alias.
+func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID string, limit int) ([]float64, error) {
+	return r.GetRecentSurfaceDistances(ctx, deviceID, limit)
 }

@@ -347,7 +347,7 @@ Response data shape:
     "push_enabled": true,
     "email_enabled": false
   },
-  "alert_severity": "warning",
+  "alert_severity": "danger",
   "notify_radius": 10
 }
 ```
@@ -399,7 +399,7 @@ Body:
 ```json
 {
   "radius_km": 10.0,
-  "alert_severity": "warning",
+  "alert_severity": "danger",
   "channels": ["push", "email"]
 }
 ```
@@ -610,7 +610,7 @@ Examples:
   "latitude": 3.12,
   "longitude": 101.67,
   "notify_radius_km": 10,
-  "min_alert_severity": "warning",
+  "min_alert_severity": "danger",
   "push_enabled": true,
   "email_enabled": false,
   "sms_enabled": false,
@@ -743,8 +743,12 @@ Examples:
   "device_id": "hardware-device-id",
   "location": { "latitude": 3.12, "longitude": 101.67 },
   "status": "active|inactive|maintenance",
+  "threshold": {
+    "danger": 1.5,
+    "info": 3.0,
+    "safe": 4.0
+  },
   "metadata": {
-    "water_level_threshold": 2.5,
     "rain_detection_enabled": true,
     "notify_radius": 10
   },
@@ -766,7 +770,7 @@ Examples:
   "temperature_dht": 30.1,
   "humidity_dht": 84.6,
   "pressure": 1013.2,
-  "water_level": 1.5,
+  "water_surface_distance": 1.5,
   "rain_detected": true,
   "raw_data": {},
   "created_at": "..."
@@ -781,7 +785,7 @@ Note: `air_quality` is optional and omitted when unavailable.
 {
   "id": "uuid",
   "event": "flood|rain|emergency",
-  "severity": "info|warning|danger|critical",
+  "severity": "info|danger|critical",
   "source": "device-or-user-or-system-id",
   "source_type": "device|user|system",
   "status": "pending|active|resolved|dismissed",

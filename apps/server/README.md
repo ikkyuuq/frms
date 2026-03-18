@@ -289,7 +289,7 @@ curl https://fms-api.yourdomain.com/health
 | `emergency_authority_assignments` | Which authority handles each emergency |
 | `emergency_events` | Audit log for emergency status changes |
 | `devices` | IoT sensor devices |
-| `device_readings` | Sensor data (water level, rain, temperature, etc.) |
+| `device_readings` | Sensor data (water surface distance, rain, temperature, etc.) |
 | `alerts` | Generated alerts from devices or emergencies |
 | `notifications` | Push/email notifications sent to users |
 | `permissions` | RBAC permission definitions |

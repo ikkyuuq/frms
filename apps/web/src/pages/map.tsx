@@ -706,27 +706,17 @@ function DevicePanel({
       </div>
 
       <div className="space-y-2.5 rounded-2xl border border-gray-200/70 bg-white/40 p-2.5 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/40">
-        <div className="grid grid-cols-2 gap-2.5">
-          <DeviceMetricCard
-            title="Water Surface Distance"
-            value={
-              waterSurfaceDistance != null
-                ? `${waterSurfaceDistance.toFixed(2)} m`
-                : "N/A"
-            }
-            icon={<Waves className="h-3.5 w-3.5" />}
-            accent="blue"
-            support="Lower distance = higher flood risk"
-            compact
-          />
-          <DeviceMetricCard
-            title="Rain Detection"
-            value={isRaining ? "Raining" : "Dry"}
-            icon={<CloudRain className="h-3.5 w-3.5" />}
-            accent={isRaining ? "blue" : "teal"}
-            compact
-          />
-        </div>
+        <DeviceMetricCard
+          title="Water Surface Distance"
+          value={
+            waterSurfaceDistance != null
+              ? `${waterSurfaceDistance.toFixed(2)} m`
+              : "N/A"
+          }
+          icon={<Waves className="h-3.5 w-3.5" />}
+          accent="blue"
+          support="Lower distance = higher flood risk"
+        />
 
         <DeviceMetricCard
           title="Temperature"
@@ -742,14 +732,26 @@ function DevicePanel({
           accent="cyan"
           support={humidityDetails ?? undefined}
         />
-        <DeviceMetricCard
-          title="Pressure"
-          value={
-            reading?.pressure != null ? `${reading.pressure.toFixed(2)} hPa` : "N/A"
-          }
-          icon={<Activity className="h-3.5 w-3.5" />}
-          accent="violet"
-        />
+        <div className="grid grid-cols-2 gap-2.5">
+          <DeviceMetricCard
+            title="Rain Detection"
+            value={isRaining ? "Raining" : "Dry"}
+            icon={<CloudRain className="h-3.5 w-3.5" />}
+            accent={isRaining ? "blue" : "teal"}
+            compact
+          />
+          <DeviceMetricCard
+            title="Pressure"
+            value={
+              reading?.pressure != null
+                ? `${reading.pressure.toFixed(2)} hPa`
+                : "N/A"
+            }
+            icon={<Activity className="h-3.5 w-3.5" />}
+            accent="violet"
+            compact
+          />
+        </div>
       </div>
 
       {threshold != null &&

@@ -397,19 +397,6 @@ class _DeviceDetailContent extends StatelessWidget {
                       icon: Icons.water_drop_rounded,
                       accentColor: Colors.blue,
                       supportText: 'Lower value = higher flood risk',
-                      compact: true,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _MetricCard(
-                      label: 'Rain Detection',
-                      value: rainStatus,
-                      icon: isRaining
-                          ? Icons.umbrella_rounded
-                          : Icons.wb_cloudy_rounded,
-                      accentColor: isRaining ? Colors.blue : Colors.teal,
-                      compact: true,
                     ),
                   ),
                 ],
@@ -435,13 +422,32 @@ class _DeviceDetailContent extends StatelessWidget {
                 supportText: humidityDetails,
               ),
               const SizedBox(height: 12),
-              _MetricCard(
-                label: 'Pressure',
-                value: pressure != null
-                    ? '${pressure.toStringAsFixed(2)} hPa'
-                    : '--',
-                icon: Icons.speed_rounded,
-                accentColor: Colors.deepPurple,
+              Row(
+                children: [
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Rain Detection',
+                      value: rainStatus,
+                      icon: isRaining
+                          ? Icons.umbrella_rounded
+                          : Icons.wb_cloudy_rounded,
+                      accentColor: isRaining ? Colors.blue : Colors.teal,
+                      compact: true,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Pressure',
+                      value: pressure != null
+                          ? '${pressure.toStringAsFixed(2)} hPa'
+                          : '--',
+                      icon: Icons.speed_rounded,
+                      accentColor: Colors.deepPurple,
+                      compact: true,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

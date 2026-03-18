@@ -1,7 +1,7 @@
 export interface Alert {
   id: string;
   event: "flood" | "rain" | "emergency";
-  severity: "info" | "warning" | "danger" | "critical";
+  severity: "info" | "danger" | "critical";
   source: string;
   status: "pending" | "active" | "resolved" | "dismissed";
   message: string;

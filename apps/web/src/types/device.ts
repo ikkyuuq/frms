@@ -4,9 +4,16 @@ export interface DeviceLocation {
 }
 
 export interface DeviceMetadata {
+  // Legacy field kept for backward compatibility during migration.
   water_level_threshold?: number;
   rain_detection_enabled?: boolean;
   notify_radius?: number;
+}
+
+export interface DeviceThreshold {
+  danger?: number;
+  info?: number;
+  safe?: number;
 }
 
 export interface Device {
@@ -14,6 +21,7 @@ export interface Device {
   device_id: string;
   location: DeviceLocation;
   status: "active" | "inactive" | "maintenance";
+  threshold?: DeviceThreshold;
   metadata?: DeviceMetadata;
   created_at: string;
   updated_at: string;
@@ -30,6 +38,7 @@ export interface DeviceReading {
   humidity_dht?: number;
   air_quality?: "normal" | "moderate" | "unhealthy" | "very unhealthy";
   pressure?: number;
+  water_surface_distance?: number;
   water_level?: number;
   water_flow_rate?: number;
   rain_detected?: boolean;

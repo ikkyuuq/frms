@@ -1,21 +1,17 @@
 import 'package:fms/core/constants/constants.dart';
 
-/// Device metadata including thresholds
+/// Device metadata (thresholds are provided separately)
 class DeviceMetadata {
-  final double waterLevelThreshold;
   final bool rainDetectionEnabled;
   final double notifyRadius;
 
   const DeviceMetadata({
-    this.waterLevelThreshold = 0.0,
     this.rainDetectionEnabled = false,
     this.notifyRadius = 10.0,
   });
 
   factory DeviceMetadata.fromJson(Map<dynamic, dynamic> json) {
     return DeviceMetadata(
-      waterLevelThreshold:
-          (json['water_level_threshold'] as num?)?.toDouble() ?? 0.0,
       rainDetectionEnabled: json['rain_detection_enabled'] as bool? ?? false,
       notifyRadius: (json['notify_radius'] as num?)?.toDouble() ?? 10.0,
     );
@@ -24,18 +20,42 @@ class DeviceMetadata {
   /// Parse from backend API response
   factory DeviceMetadata.fromApiJson(Map<String, dynamic> json) {
     return DeviceMetadata(
-      waterLevelThreshold:
-          (json['water_level_threshold'] as num?)?.toDouble() ?? 0.0,
       rainDetectionEnabled: json['rain_detection_enabled'] as bool? ?? false,
       notifyRadius: (json['notify_radius'] as num?)?.toDouble() ?? 10.0,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'water_level_threshold': waterLevelThreshold,
     'rain_detection_enabled': rainDetectionEnabled,
     'notify_radius': notifyRadius,
   };
+}
+
+class DeviceThreshold {
+  final double danger;
+  final double info;
+  final double safe;
+
+  const DeviceThreshold({this.danger = 0.0, this.info = 0.0, this.safe = 0.0});
+
+  factory DeviceThreshold.fromJson(Map<dynamic, dynamic> json) {
+    return DeviceThreshold(
+      danger: (json['danger'] as num?)?.toDouble() ?? 0.0,
+      info: (json['info'] as num?)?.toDouble() ?? 0.0,
+      safe: (json['safe'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+
+  factory DeviceThreshold.fromApiJson(Map<String, dynamic> json) {
+    return DeviceThreshold(
+      danger: (json['danger'] as num?)?.toDouble() ?? 0.0,
+      info: (json['info'] as num?)?.toDouble() ?? 0.0,
+      safe: (json['safe'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+
+  bool get isConfigured =>
+      danger > 0 && info > 0 && safe > 0 && danger < info && info < safe;
 }
 
 /// Device info - works with both Firebase RTDB and Backend API
@@ -44,6 +64,7 @@ class DeviceInfo {
   final String deviceId;
   final String status;
   final Location location;
+  final DeviceThreshold threshold;
   final DeviceMetadata metadata;
 
   const DeviceInfo({
@@ -51,6 +72,7 @@ class DeviceInfo {
     required this.deviceId,
     required this.status,
     required this.location,
+    required this.threshold,
     required this.metadata,
   });
 
@@ -63,6 +85,9 @@ class DeviceInfo {
       location: json['location'] != null
           ? Location.fromJson(json['location'] as Map<dynamic, dynamic>)
           : const Location(latitude: 0, longitude: 0),
+      threshold: json['threshold'] != null
+          ? DeviceThreshold.fromJson(json['threshold'] as Map<dynamic, dynamic>)
+          : const DeviceThreshold(),
       metadata: json['metadata'] != null
           ? DeviceMetadata.fromJson(json['metadata'] as Map<dynamic, dynamic>)
           : const DeviceMetadata(),
@@ -78,6 +103,11 @@ class DeviceInfo {
       location: json['location'] != null
           ? Location.fromApiJson(json['location'] as Map<String, dynamic>)
           : const Location(latitude: 0, longitude: 0),
+      threshold: json['threshold'] != null
+          ? DeviceThreshold.fromApiJson(
+              json['threshold'] as Map<String, dynamic>,
+            )
+          : const DeviceThreshold(),
       metadata: json['metadata'] != null
           ? DeviceMetadata.fromApiJson(json['metadata'] as Map<String, dynamic>)
           : const DeviceMetadata(),
@@ -97,7 +127,7 @@ class DeviceReading {
   final double humidityDht;
   final String airQuality;
   final double pressure;
-  final double waterLevel;
+  final double waterSurfaceDistance;
   final bool rainDetected;
 
   const DeviceReading({
@@ -109,7 +139,7 @@ class DeviceReading {
     this.humidityDht = 0.0,
     this.airQuality = 'normal',
     this.pressure = 0.0,
-    this.waterLevel = 0.0,
+    this.waterSurfaceDistance = 0.0,
     this.rainDetected = false,
   });
 
@@ -124,7 +154,10 @@ class DeviceReading {
       humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
       airQuality: json['air_quality'] as String? ?? 'normal',
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
-      waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
+      waterSurfaceDistance:
+          (json['water_surface_distance'] as num?)?.toDouble() ??
+          (json['water_level'] as num?)?.toDouble() ??
+          0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
     );
   }
@@ -140,7 +173,10 @@ class DeviceReading {
       humidityDht: (json['humidity_dht'] as num?)?.toDouble() ?? 0.0,
       airQuality: json['air_quality'] as String? ?? 'normal',
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
-      waterLevel: (json['water_level'] as num?)?.toDouble() ?? 0.0,
+      waterSurfaceDistance:
+          (json['water_surface_distance'] as num?)?.toDouble() ??
+          (json['water_level'] as num?)?.toDouble() ??
+          0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
     );
   }
@@ -171,20 +207,27 @@ class Device {
   double get latitude => location.latitude;
   double get longitude => location.longitude;
   double get notifyRadius => metadata.notifyRadius;
-  double get threshold => metadata.waterLevelThreshold;
+  DeviceThreshold get thresholdConfig => info.threshold;
+  double get threshold => thresholdConfig.safe;
+  double get dangerThreshold => thresholdConfig.danger;
+  double get infoThreshold => thresholdConfig.info;
 
-  double? get waterLevel => latestReading?.waterLevel;
+  double? get waterSurfaceDistance => latestReading?.waterSurfaceDistance;
   bool get hasAlert =>
-      waterLevel != null && waterLevel! >= threshold && threshold > 0;
+      thresholdConfig.isConfigured &&
+      waterSurfaceDistance != null &&
+      waterSurfaceDistance! < threshold;
 
-  /// Calculate alert severity based on water level vs threshold
+  /// Calculate alert severity based on water surface distance thresholds.
   String get alertSeverity {
-    if (waterLevel == null || threshold <= 0) return 'none';
-    final ratio = waterLevel! / threshold;
-    if (ratio >= 1.5) return 'critical';
-    if (ratio >= 1.25) return 'danger';
-    if (ratio >= 1.1) return 'warning';
-    if (ratio >= 1.0) return 'info';
+    if (!thresholdConfig.isConfigured || waterSurfaceDistance == null) {
+      return 'none';
+    }
+
+    final distance = waterSurfaceDistance!;
+    if (distance < thresholdConfig.danger) return 'critical';
+    if (distance < thresholdConfig.info) return 'danger';
+    if (distance < thresholdConfig.safe) return 'info';
     return 'none';
   }
 }

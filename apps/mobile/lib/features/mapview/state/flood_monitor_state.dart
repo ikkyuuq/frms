@@ -30,7 +30,7 @@ class MonitoringPoint {
   final double longitude;
   final FloodDataSource dataSource;
 
-  /// Current water level from IoT sensor (null if weather-only)
+  /// Current water surface distance from IoT sensor (null if weather-only)
   final double? waterLevelCm;
 
   /// Water level threshold for flooding (from backend config)

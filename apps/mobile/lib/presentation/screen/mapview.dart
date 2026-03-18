@@ -1396,7 +1396,7 @@ class _AlertsListSheet extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Water: ${device.waterLevel?.toStringAsFixed(2) ?? '-'} m • Threshold: ${device.threshold.toStringAsFixed(1)} m',
+                                  'Distance: ${device.waterSurfaceDistance?.toStringAsFixed(2) ?? '-'} m • Safe: ${device.threshold.toStringAsFixed(1)} m',
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(color: context.textSecondary),
                                 ),
@@ -1444,7 +1444,6 @@ class _AlertsListSheet extends StatelessWidget {
     return switch (severity) {
       'critical' => AppColors.alert,
       'danger' => AppColors.warning,
-      'warning' => AppColors.warningDark,
       'info' => AppColors.info,
       _ => AppColors.neutral400,
     };

@@ -9,7 +9,7 @@ import 'flood_monitor_state.dart';
 ///
 /// This provider integrates multiple data sources for flood risk monitoring:
 /// 1. Weather data (current) - rain intensity, accumulated rainfall
-/// 2. IoT sensors (future) - water level, flow rate from backend
+/// 2. IoT sensors (future) - water surface distance, flow rate from backend
 /// 3. Backend alerts (future) - pre-calculated risk scores and alerts
 ///
 /// The provider is designed to be flexible and can work with:
@@ -239,7 +239,7 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
   //   BackendAlerts alerts,
   // ) {
   //   // Backend will handle the complex risk calculation
-  //   // combining weather predictions with actual water levels
+  //   // combining weather predictions with actual water surface distances
   //   return FloodMonitorState(...);
   // }
 }

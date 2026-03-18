@@ -264,8 +264,8 @@ class _DeviceDetailContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Water level at ${device.waterLevel?.toStringAsFixed(2) ?? '-'} m '
-                  '(threshold: ${device.threshold.toStringAsFixed(1)} m)',
+                  'Water surface distance ${device.waterSurfaceDistance?.toStringAsFixed(2) ?? '-'} m '
+                  '(safe: ${device.threshold.toStringAsFixed(1)} m, lower means higher risk)',
                   style: TextStyle(
                     fontSize: 13,
                     color: alertColor.withValues(alpha: 0.8),
@@ -283,11 +283,6 @@ class _DeviceDetailContent extends StatelessWidget {
     return switch (device.alertSeverity) {
       'critical' => (Colors.red, Icons.error_rounded, 'Critical Alert'),
       'danger' => (Colors.orange, Icons.warning_rounded, 'Danger Alert'),
-      'warning' => (
-        Colors.amber.shade700,
-        Icons.warning_amber_rounded,
-        'Warning',
-      ),
       'info' => (Colors.blue, Icons.info_rounded, 'Info'),
       _ => (Colors.grey, Icons.info_outline, 'Normal'),
     };
@@ -395,12 +390,13 @@ class _DeviceDetailContent extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _MetricCard(
-                      label: 'Water Level',
+                      label: 'Water Surface Distance',
                       value: reading != null
-                          ? '${reading.waterLevel.toStringAsFixed(2)} m'
+                          ? '${reading.waterSurfaceDistance.toStringAsFixed(2)} m'
                           : '--',
                       icon: Icons.water_drop_rounded,
                       accentColor: Colors.blue,
+                      supportText: 'Lower value = higher flood risk',
                       compact: true,
                     ),
                   ),
@@ -506,8 +502,9 @@ class _DeviceDetailContent extends StatelessWidget {
               ),
               const Divider(height: 20),
               _InfoRow(
-                label: 'Alert Threshold',
-                value: '${device.threshold.toStringAsFixed(1)} m',
+                label: 'Distance Thresholds',
+                value:
+                    'D ${device.dangerThreshold.toStringAsFixed(1)} • I ${device.infoThreshold.toStringAsFixed(1)} • S ${device.threshold.toStringAsFixed(1)} m',
               ),
               const Divider(height: 20),
               _InfoRow(

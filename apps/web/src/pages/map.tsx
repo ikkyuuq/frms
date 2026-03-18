@@ -95,7 +95,7 @@ type SelectedItem =
   | { type: "emergency"; id: string };
 
 type MapFilter = "all" | "devices" | "emergencies" | "alerts";
-type Severity = "critical" | "danger" | "warning" | "info";
+type Severity = "critical" | "danger" | "info";
 
 const SEVERITY_CONFIG: Record<
   Severity,
@@ -111,11 +111,6 @@ const SEVERITY_CONFIG: Record<
     badge: "bg-alert-100 text-alert-700",
     badgeVariant: "alert",
   },
-  warning: {
-    bg: "bg-warning-500",
-    badge: "bg-warning-100 text-warning-700",
-    badgeVariant: "warning",
-  },
   info: {
     bg: "bg-info-500",
     badge: "bg-info-100 text-info-700",
@@ -124,11 +119,18 @@ const SEVERITY_CONFIG: Record<
 };
 
 const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  danger: 3,
-  warning: 2,
+  critical: 3,
+  danger: 2,
   info: 1,
 };
+
+function getWaterSurfaceDistance(reading?: DeviceReading) {
+  return reading?.water_surface_distance ?? reading?.water_level;
+}
+
+function getSafeDistanceThreshold(device: Device) {
+  return device.threshold?.safe ?? device.metadata?.water_level_threshold;
+}
 
 function DeviceMarker({
   device,
@@ -354,7 +356,7 @@ function MapLegend() {
           <p className="text-[10px] font-medium text-gray-400 dark:text-zinc-500">
             Alert Levels
           </p>
-          {(["critical", "danger", "warning", "info"] as const).map((s) => (
+          {(["critical", "danger", "info"] as const).map((s) => (
             <div key={s} className="flex items-center gap-2">
               <span
                 className={cn(
@@ -485,6 +487,7 @@ function AlertBar({
         <div className="max-h-28 space-y-1 overflow-y-auto sm:max-h-40">
           {alerts.map(({ deviceId, reading, severity }) => {
             const config = SEVERITY_CONFIG[severity];
+            const waterSurfaceDistance = getWaterSurfaceDistance(reading);
             return (
               <button
                 key={deviceId}
@@ -497,9 +500,9 @@ function AlertBar({
                 <span className="flex-1 truncate font-medium text-gray-900 dark:text-zinc-100">
                   {deviceId}
                 </span>
-                {reading.water_level != null && (
+                {waterSurfaceDistance != null && (
                   <span className="text-gray-500 dark:text-zinc-400">
-                    {reading.water_level.toFixed(2)} m
+                    {waterSurfaceDistance.toFixed(2)} m
                   </span>
                 )}
                 <Badge
@@ -620,7 +623,8 @@ function DevicePanel({
 }) {
   const severity = reading?.alert_severity as Severity | undefined;
   const config = severity ? SEVERITY_CONFIG[severity] : null;
-  const threshold = device.metadata?.water_level_threshold;
+  const threshold = getSafeDistanceThreshold(device);
+  const waterSurfaceDistance = getWaterSurfaceDistance(reading);
   const averageReading = (a?: number, b?: number) => {
     if (a == null && b == null) return null;
     if (a == null) return b ?? null;
@@ -665,7 +669,7 @@ function DevicePanel({
   const chartData = useMemo(() => {
     return (
       readingsHistory
-        ?.filter((r: DeviceReading) => r.water_level != null)
+        ?.filter((r: DeviceReading) => getWaterSurfaceDistance(r) != null)
         .slice()
         .reverse()
         .map((r: DeviceReading) => ({
@@ -673,7 +677,7 @@ function DevicePanel({
             hour: "2-digit",
             minute: "2-digit",
           }),
-          water_level: r.water_level,
+          water_surface_distance: getWaterSurfaceDistance(r),
         })) ?? []
     );
   }, [readingsHistory]);
@@ -704,14 +708,15 @@ function DevicePanel({
       <div className="space-y-2.5 rounded-2xl border border-gray-200/70 bg-white/40 p-2.5 backdrop-blur-sm dark:border-zinc-700/80 dark:bg-zinc-900/40">
         <div className="grid grid-cols-2 gap-2.5">
           <DeviceMetricCard
-            title="Water Level"
+            title="Water Surface Distance"
             value={
-              reading?.water_level != null
-                ? `${reading.water_level.toFixed(2)} m`
+              waterSurfaceDistance != null
+                ? `${waterSurfaceDistance.toFixed(2)} m`
                 : "N/A"
             }
             icon={<Waves className="h-3.5 w-3.5" />}
             accent="blue"
+            support="Lower distance = higher flood risk"
             compact
           />
           <DeviceMetricCard
@@ -748,15 +753,15 @@ function DevicePanel({
       </div>
 
       {threshold != null &&
-        reading?.water_level != null &&
-        reading.water_level > threshold && (
+        waterSurfaceDistance != null &&
+        waterSurfaceDistance < threshold && (
           <PanelAlert
             variant="warning"
             icon={<AlertTriangle className="h-4 w-4" />}
-            title="Threshold Exceeded"
+            title="Critical Distance Zone"
           >
-            Water level ({reading.water_level.toFixed(2)} m) is above the
-            threshold ({threshold} m)
+            Water surface distance ({waterSurfaceDistance.toFixed(2)} m) is
+            below the safe threshold ({threshold} m)
           </PanelAlert>
         )}
 
@@ -772,7 +777,7 @@ function DevicePanel({
                 margin={{ top: 5, right: 5, left: -20, bottom: 0 }}
               >
                 <defs>
-                  <linearGradient id="waterLevel" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id="waterSurfaceDistance" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
                     <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                   </linearGradient>
@@ -809,7 +814,7 @@ function DevicePanel({
                       Number.isFinite(numericValue)
                         ? `${numericValue.toFixed(2)} m`
                         : "N/A",
-                      "Water Level (m)",
+                      "Water Surface Distance (m)",
                     ];
                   }}
                 />
@@ -819,7 +824,7 @@ function DevicePanel({
                     stroke="#ef4444"
                     strokeDasharray="5 5"
                     label={{
-                      value: "Threshold",
+                      value: "Safe Threshold",
                       position: "right",
                       fontSize: 10,
                       fill: "#ef4444",
@@ -828,11 +833,11 @@ function DevicePanel({
                 )}
                 <Area
                   type="monotone"
-                  dataKey="water_level"
+                  dataKey="water_surface_distance"
                   stroke="#3b82f6"
                   strokeWidth={2}
                   fillOpacity={1}
-                  fill="url(#waterLevel)"
+                  fill="url(#waterSurfaceDistance)"
                 />
               </AreaChart>
             </ResponsiveContainer>

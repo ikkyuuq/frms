@@ -48,18 +48,24 @@ import {
 
 type ScopeSource = "global" | "authority" | "user" | "none";
 type StatusFilter = "all" | "active" | "inactive" | "maintenance";
-type SeverityFilter = "all" | "critical" | "danger" | "warning" | "info";
+type SeverityFilter = "all" | "critical" | "danger" | "info";
 
 const SEVERITY_ORDER: Record<string, number> = {
-  critical: 4,
-  danger: 3,
-  warning: 2,
+  critical: 3,
+  danger: 2,
   info: 1,
 };
 
 function getSeverityRank(severity?: string) {
   if (!severity) return 0;
   return SEVERITY_ORDER[severity] ?? 0;
+}
+
+function getWaterSurfaceDistance(reading?: {
+  water_surface_distance?: number;
+  water_level?: number;
+}) {
+  return reading?.water_surface_distance ?? reading?.water_level;
 }
 
 function toRad(value: number) {
@@ -190,12 +196,13 @@ export default function HomePage() {
   useEffect(() => {
     const nextDeltas: Record<string, number> = {};
     for (const [deviceId, reading] of Object.entries(readings)) {
-      if (reading?.water_level == null) continue;
+      const currentDistance = getWaterSurfaceDistance(reading);
+      if (currentDistance == null) continue;
       const prev = prevWaterRef.current[deviceId];
       if (prev != null) {
-        nextDeltas[deviceId] = reading.water_level - prev;
+        nextDeltas[deviceId] = currentDistance - prev;
       }
-      prevWaterRef.current[deviceId] = reading.water_level;
+      prevWaterRef.current[deviceId] = currentDistance;
     }
     setWaterDeltas(nextDeltas);
   }, [readings]);
@@ -209,7 +216,7 @@ export default function HomePage() {
   }, [scopedDevices]);
 
   const alertCounts = useMemo(() => {
-    const base = { critical: 0, danger: 0, warning: 0, info: 0 };
+    const base = { critical: 0, danger: 0, info: 0 };
     for (const { reading } of devicesWithReadings) {
       if (!reading?.alert_severity) continue;
       const key = reading.alert_severity as keyof typeof base;
@@ -237,9 +244,11 @@ export default function HomePage() {
           getSeverityRank(b.reading?.alert_severity) -
           getSeverityRank(a.reading?.alert_severity);
         if (severityDiff !== 0) return severityDiff;
+        const aDistance = getWaterSurfaceDistance(a.reading);
+        const bDistance = getWaterSurfaceDistance(b.reading);
         return (
-          (b.reading?.water_level ?? -Infinity) -
-          (a.reading?.water_level ?? -Infinity)
+          (aDistance ?? Number.POSITIVE_INFINITY) -
+          (bDistance ?? Number.POSITIVE_INFINITY)
         );
       });
   }, [devicesWithReadings, severityFilter]);
@@ -254,18 +263,22 @@ export default function HomePage() {
           getSeverityRank(b.reading?.alert_severity) -
           getSeverityRank(a.reading?.alert_severity);
         if (severityDiff !== 0) return severityDiff;
+        const aDistance = getWaterSurfaceDistance(a.reading);
+        const bDistance = getWaterSurfaceDistance(b.reading);
         return (
-          (b.reading?.water_level ?? -Infinity) -
-          (a.reading?.water_level ?? -Infinity)
+          (aDistance ?? Number.POSITIVE_INFINITY) -
+          (bDistance ?? Number.POSITIVE_INFINITY)
         );
       });
   }, [devicesWithReadings, statusFilter]);
 
   const focusOptions = useMemo(() => {
     return devicesWithReadings
-      .filter(({ reading }) => reading?.water_level != null)
+      .filter(({ reading }) => getWaterSurfaceDistance(reading) != null)
       .sort(
-        (a, b) => (b.reading?.water_level ?? 0) - (a.reading?.water_level ?? 0),
+        (a, b) =>
+          (getWaterSurfaceDistance(a.reading) ?? Number.POSITIVE_INFINITY) -
+          (getWaterSurfaceDistance(b.reading) ?? Number.POSITIVE_INFINITY),
       )
       .slice(0, 8)
       .map(({ device }) => device.device_id);
@@ -294,7 +307,7 @@ export default function HomePage() {
   const focusChart = useMemo(() => {
     return (
       focusReadings
-        ?.filter((reading) => reading.water_level != null)
+        ?.filter((reading) => getWaterSurfaceDistance(reading) != null)
         .slice()
         .reverse()
         .map((reading) => ({
@@ -302,7 +315,7 @@ export default function HomePage() {
             hour: "2-digit",
             minute: "2-digit",
           }),
-          water_level: reading.water_level,
+          water_surface_distance: getWaterSurfaceDistance(reading),
         })) ?? []
     );
   }, [focusReadings]);
@@ -338,12 +351,12 @@ export default function HomePage() {
       .slice(0, 6);
   }, [emergencies]);
 
-  const peakWaterLevel = useMemo(() => {
-    const levels = devicesWithReadings
-      .map(({ reading }) => reading?.water_level)
+  const closestWaterSurfaceDistance = useMemo(() => {
+    const distances = devicesWithReadings
+      .map(({ reading }) => getWaterSurfaceDistance(reading))
       .filter((value): value is number => value != null);
-    if (levels.length === 0) return null;
-    return Math.max(...levels);
+    if (distances.length === 0) return null;
+    return Math.min(...distances);
   }, [devicesWithReadings]);
 
   const kpis = useMemo(() => {
@@ -377,9 +390,11 @@ export default function HomePage() {
       });
     } else {
       cards.push({
-        label: "Peak water level",
+        label: "Closest water surface distance",
         value:
-          peakWaterLevel != null ? parseFloat(peakWaterLevel.toFixed(2)) : 0,
+          closestWaterSurfaceDistance != null
+            ? parseFloat(closestWaterSurfaceDistance.toFixed(2))
+            : 0,
         icon: <Waves className="h-5 w-5 text-info-600" />,
       });
     }
@@ -389,7 +404,7 @@ export default function HomePage() {
     emergencyStats.pending,
     isAuthority,
     isSuperAdmin,
-    peakWaterLevel,
+    closestWaterSurfaceDistance,
     scopedDevices.length,
     statusCounts.active,
     totalAlerts,
@@ -438,11 +453,6 @@ export default function HomePage() {
         badge: alertCounts.danger,
       },
       {
-        value: "warning" as SeverityFilter,
-        label: "Warning",
-        badge: alertCounts.warning,
-      },
-      {
         value: "info" as SeverityFilter,
         label: "Info",
         badge: alertCounts.info,
@@ -457,12 +467,6 @@ export default function HomePage() {
         badge: "info" as BadgeVariant,
         iconWrap:
           "bg-info-100 text-info-600 dark:bg-info-900/30 dark:text-info-400",
-      },
-      warning: {
-        icon: AlertTriangle,
-        badge: "warning" as BadgeVariant,
-        iconWrap:
-          "bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400",
       },
       danger: {
         icon: AlertTriangle,
@@ -591,6 +595,8 @@ export default function HomePage() {
                           ? "warning"
                           : "outline";
                     const lastSeen = reading?.timestamp || device.last_seen_at;
+                    const waterSurfaceDistance =
+                      getWaterSurfaceDistance(reading);
                     return (
                       <div
                         key={device.id}
@@ -626,21 +632,21 @@ export default function HomePage() {
                           </p>
                         </div>
                         <div className="text-right">
-                            <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
-                              {reading?.water_level != null
-                                ? `${reading.water_level.toFixed(2)} m`
-                                : "N/A"}
-                            </p>
+                          <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
+                            {waterSurfaceDistance != null
+                              ? `${waterSurfaceDistance.toFixed(2)} m`
+                              : "N/A"}
+                          </p>
                           {delta != null && Math.abs(delta) > 0.001 && (
                             <div className="flex items-center justify-end gap-1 text-xs">
-                              {delta > 0 ? (
-                                <TrendingUp className="h-3.5 w-3.5 text-warning-500" />
+                              {delta < 0 ? (
+                                <TrendingDown className="h-3.5 w-3.5 text-warning-500" />
                               ) : (
-                                <TrendingDown className="h-3.5 w-3.5 text-info-600" />
+                                <TrendingUp className="h-3.5 w-3.5 text-info-600" />
                               )}
                               <span
                                 className={
-                                  delta > 0
+                                  delta < 0
                                     ? "text-warning-600"
                                     : "text-info-600"
                                 }
@@ -663,7 +669,8 @@ export default function HomePage() {
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
-                  <Waves className="h-5 w-5 text-info-600" /> Water Level Trend
+                  <Waves className="h-5 w-5 text-info-600" /> Water Surface
+                  Distance Trend
                 </CardTitle>
                 <Select
                   value={focusDeviceId}
@@ -672,7 +679,7 @@ export default function HomePage() {
                   disabled={focusOptions.length === 0}
                 >
                   {focusOptions.length === 0 ? (
-                    <option value="">No water data</option>
+                      <option value="">No distance data</option>
                   ) : (
                     focusOptions.map((deviceId) => (
                       <option key={deviceId} value={deviceId}>
@@ -744,13 +751,13 @@ export default function HomePage() {
                             Number.isFinite(numericValue)
                               ? `${numericValue.toFixed(2)} m`
                               : "N/A",
-                            "Water Level (m)",
+                            "Water Surface Distance (m)",
                           ];
                         }}
                       />
                       <Area
                         type="monotone"
-                        dataKey="water_level"
+                        dataKey="water_surface_distance"
                         stroke="#3b82f6"
                         strokeWidth={2}
                         fillOpacity={1}
@@ -762,7 +769,9 @@ export default function HomePage() {
               ) : (
                 <div className="flex flex-col items-center py-8 text-sm text-gray-500 dark:text-zinc-400">
                   <AlertCircle className="h-8 w-8 text-gray-400" />
-                  <p className="mt-3">No water level history available</p>
+                  <p className="mt-3">
+                    No water surface distance history available
+                  </p>
                 </div>
               )}
               {focusDevice && (
@@ -770,8 +779,8 @@ export default function HomePage() {
                   <span>Focus: {focusDevice.device.device_id}</span>
                   <span>
                     Latest:{" "}
-                    {focusDevice.reading?.water_level != null
-                      ? `${focusDevice.reading.water_level.toFixed(2)} m`
+                    {getWaterSurfaceDistance(focusDevice.reading) != null
+                      ? `${getWaterSurfaceDistance(focusDevice.reading)!.toFixed(2)} m`
                       : "N/A"}
                   </span>
                 </div>
@@ -820,9 +829,9 @@ export default function HomePage() {
                             <Badge variant={meta.badge}>{severity}</Badge>
                           </div>
                           <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">
-                            Water level{" "}
-                            {reading?.water_level != null
-                              ? `${reading.water_level.toFixed(2)} m`
+                            Water surface distance{" "}
+                            {getWaterSurfaceDistance(reading) != null
+                              ? `${getWaterSurfaceDistance(reading)!.toFixed(2)} m`
                               : "N/A"}
                           </p>
                           <p className="mt-1 text-[11px] text-gray-400">

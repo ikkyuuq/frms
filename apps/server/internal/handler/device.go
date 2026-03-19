@@ -4,18 +4,18 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/fms/fms-server/internal/repository"
+	"github.com/fms/fms-server/internal/service"
 	"github.com/fms/fms-server/internal/util"
 	"github.com/go-chi/chi/v5"
 )
 
 type DeviceHandler struct {
-	deviceRepo *repository.DeviceRepository
+	deviceService *service.DeviceService
 }
 
-func NewDeviceHandler(deviceRepo *repository.DeviceRepository) *DeviceHandler {
+func NewDeviceHandler(deviceService *service.DeviceService) *DeviceHandler {
 	return &DeviceHandler{
-		deviceRepo: deviceRepo,
+		deviceService: deviceService,
 	}
 }
 
@@ -25,7 +25,7 @@ func (h *DeviceHandler) GetAllDevices(w http.ResponseWriter, r *http.Request) {
 
 	log.Debug().Msg("Fetching all devices")
 
-	devices, err := h.deviceRepo.FindAll(r.Context())
+	devices, err := h.deviceService.GetAllDevices(r.Context())
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to fetch devices")
 		respondInternalError(w, "Failed to fetch devices")
@@ -49,7 +49,7 @@ func (h *DeviceHandler) GetDeviceByID(w http.ResponseWriter, r *http.Request) {
 
 	log.Debug().Str("device_id", deviceID).Msg("Fetching device by ID")
 
-	device, err := h.deviceRepo.FindByID(r.Context(), deviceID)
+	device, err := h.deviceService.GetDeviceByID(r.Context(), deviceID)
 	if err != nil {
 		log.Warn().Err(err).Str("device_id", deviceID).Msg("Device not found")
 		respondNotFound(w, "Device not found")
@@ -84,7 +84,7 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 
 	log.Debug().Str("device_id", deviceID).Int("limit", limit).Msg("Fetching device readings")
 
-	readings, err := h.deviceRepo.GetReadings(r.Context(), deviceID, limit)
+	readings, err := h.deviceService.GetDeviceReadings(r.Context(), deviceID, limit)
 	if err != nil {
 		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to fetch device readings")
 		respondInternalError(w, "Failed to fetch device readings")
@@ -108,7 +108,7 @@ func (h *DeviceHandler) GetDeviceLatestReading(w http.ResponseWriter, r *http.Re
 
 	log.Debug().Str("device_id", deviceID).Msg("Fetching latest device reading")
 
-	reading, err := h.deviceRepo.GetLatestReading(r.Context(), deviceID)
+	reading, err := h.deviceService.GetDeviceLatestReading(r.Context(), deviceID)
 	if err != nil {
 		log.Warn().Err(err).Str("device_id", deviceID).Msg("No readings found for device")
 		respondNotFound(w, "No readings found for device")

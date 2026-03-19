@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/auth/auth.dart';
 import 'notification_model.dart';
@@ -82,7 +83,7 @@ class NotificationNotifier extends AsyncNotifier<NotificationState> {
         );
       }
     } catch (e) {
-      // Silently fail - notification will still show as unread
+      debugPrint('NotificationNotifier: Failed to mark as read: $e');
     }
   }
 
@@ -112,7 +113,7 @@ class NotificationNotifier extends AsyncNotifier<NotificationState> {
         );
       }
     } catch (e) {
-      // Silently fail
+      debugPrint('NotificationNotifier: Failed to mark all as read: $e');
     }
   }
 }

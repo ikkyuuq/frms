@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/authority/authority_model.dart';
 import 'package:fms/features/authority/authority_repository.dart';
 import 'package:fms/features/emergency/emergency.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/emergency/emergency_provider.dart';
 import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/modern_sheet_components.dart';

@@ -40,8 +40,10 @@ func LoadTLSConfig(ca []byte) *tls.Config {
 	}
 
 	if ca != nil {
-		// Only add custom CA if provided
-		certpool, _ := x509.SystemCertPool()
+		certpool, err := x509.SystemCertPool()
+		if err != nil || certpool == nil {
+			certpool = x509.NewCertPool()
+		}
 		certpool.AppendCertsFromPEM(ca)
 		tlsConfig.RootCAs = certpool
 	}

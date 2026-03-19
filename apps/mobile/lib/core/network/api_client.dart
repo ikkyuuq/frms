@@ -42,6 +42,7 @@ class ApiClient {
   final Dio _dio;
   final FirebaseAuth _firebaseAuth;
   bool _isRefreshing = false;
+  final List<Future<void> Function()> _pendingRetryQueue = [];
 
   /// Create interceptor that handles token refresh on 401 errors
   Interceptor _createTokenRefreshInterceptor() {
@@ -59,7 +60,6 @@ class ApiClient {
           try {
             debugPrint('ApiClient: Got 401, attempting token refresh');
 
-            // Try to refresh the token
             final refreshed = await _refreshToken();
 
             if (refreshed) {
@@ -73,7 +73,6 @@ class ApiClient {
               req.headers['Authorization'] = token;
 
               final response = await _dio.fetch<dynamic>(req);
-              _isRefreshing = false;
               return handler.resolve(response);
             }
           } catch (e) {
@@ -227,7 +226,13 @@ class ApiClient {
     if (parser != null) {
       return parser(response.data);
     }
-    return response.data as T;
+    if (response.data is T) {
+      return response.data as T;
+    }
+    throw ApiException(
+      message:
+          'Unexpected response type: expected $T, got ${response.data.runtimeType}',
+    );
   }
 
   /// Convert DioException to ApiException

@@ -15,15 +15,10 @@ type contextKey struct{ name string }
 
 var userObjectKey = contextKey{"user"}
 
-type errorResponse struct {
-	Success bool   `json:"success"`
-	Message string `json:"message"`
-}
-
 func respondUnauthorized(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
-	json.NewEncoder(w).Encode(errorResponse{Success: false, Message: message})
+	json.NewEncoder(w).Encode(map[string]any{"success": false, "message": message})
 }
 
 // UserFromContext extracts the authenticated *model.User from request context.

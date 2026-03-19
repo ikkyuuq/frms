@@ -6,7 +6,6 @@ import (
 
 	"github.com/fms/fms-server/internal/middleware"
 	"github.com/fms/fms-server/internal/model"
-	"github.com/fms/fms-server/internal/repository"
 	"github.com/fms/fms-server/internal/service"
 	"github.com/fms/fms-server/internal/util"
 	"github.com/go-chi/chi/v5"
@@ -14,11 +13,11 @@ import (
 
 type EmergencyHandler struct {
 	emergencyService *service.EmergencyService
-	userRepo         *repository.UserRepository
+	userService      *service.UserService
 }
 
-func NewEmergencyHandler(emergencyService *service.EmergencyService, userRepo *repository.UserRepository) *EmergencyHandler {
-	return &EmergencyHandler{emergencyService: emergencyService, userRepo: userRepo}
+func NewEmergencyHandler(emergencyService *service.EmergencyService, userService *service.UserService) *EmergencyHandler {
+	return &EmergencyHandler{emergencyService: emergencyService, userService: userService}
 }
 
 // --- User endpoints (any authenticated user) ---
@@ -180,7 +179,7 @@ func (h *EmergencyHandler) GetEmergencyByID(w http.ResponseWriter, r *http.Reque
 	}
 
 	if user.IsAuthority() || user.ID == emergency.RequesterID {
-		requester, err := h.userRepo.FindByID(r.Context(), emergency.RequesterID)
+		requester, err := h.userService.FindByID(r.Context(), emergency.RequesterID)
 		if err == nil && requester != nil {
 			if requester.DisplayName != "" {
 				emergency.RequesterName = &requester.DisplayName
@@ -336,6 +335,10 @@ func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.
 	}
 
 	newStatus := model.EmergencyStatus(req.Status)
+	if !newStatus.IsValid() {
+		respondBadRequest(w, "invalid status value")
+		return
+	}
 	if err := h.emergencyService.UpdateStatus(r.Context(), emergencyID, user.ID, newStatus); err != nil {
 		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to update status")
 		respondBadRequest(w, err.Error())

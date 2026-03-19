@@ -67,5 +67,5 @@ func RequireAdmin() func(http.Handler) http.Handler {
 func respondForbidden(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
-	json.NewEncoder(w).Encode(errorResponse{Success: false, Message: message})
+	json.NewEncoder(w).Encode(map[string]any{"success": false, "message": message})
 }

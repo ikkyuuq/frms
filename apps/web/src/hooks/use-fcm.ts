@@ -325,7 +325,7 @@ function useFCMController(): FCMContextValue {
       reRegister,
       isRegistered,
       isSupported,
-      currentToken: currentToken?.substring(0, 20) + "..." || null,
+      currentToken: currentToken ? currentToken.substring(0, 20) + "..." : null,
     }),
     [currentToken, isRegistered, isSupported, permissionState, reRegister, requestPermission],
   );

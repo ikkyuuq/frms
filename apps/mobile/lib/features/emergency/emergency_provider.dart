@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/auth/auth.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/emergency/emergency_repository.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
 
@@ -39,7 +39,7 @@ class EmergencyNotifier extends AsyncNotifier<Emergency?> {
     });
 
     if (emergency.isExpired) {
-      debugPrint(
+      if (kDebugMode) debugPrint(
         '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
       );
       return null;

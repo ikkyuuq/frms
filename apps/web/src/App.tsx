@@ -4,6 +4,7 @@ import { AuthContext, useAuthProvider } from "@/hooks/use-auth";
 import { FCMProvider } from "@/hooks/use-fcm";
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { AppLayout } from "@/components/layout/app-layout";
+import { ErrorBoundary } from "@/components/ui/error-boundary";
 
 import LoginPage from "@/pages/login";
 import HomePage from "@/pages/home";
@@ -18,6 +19,7 @@ import TeamDetailPage from "@/pages/teams/detail";
 import AdminUsersPage from "@/pages/admin/users";
 import AdminAuthoritiesPage from "@/pages/admin/authorities";
 import AdminAuthorityDetailPage from "@/pages/admin/authority-detail";
+import NotFoundPage from "@/pages/not-found";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -106,6 +108,7 @@ function AppRoutes() {
           }
         />
       </Route>
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -118,7 +121,9 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <FCMProvider>
-            <AppRoutes />
+            <ErrorBoundary>
+              <AppRoutes />
+            </ErrorBoundary>
           </FCMProvider>
         </BrowserRouter>
       </QueryClientProvider>

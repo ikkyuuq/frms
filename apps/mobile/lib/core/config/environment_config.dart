@@ -22,7 +22,7 @@ class EnvironmentConfig {
 
   /// Base URL for API requests
   static String get apiBaseUrl =>
-      dotenv.env['API_BASE_URL'] ?? 'https://fms.thekittipongpras.work';
+      dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8080';
 
   /// Firebase Realtime Database URL
   static String get firebaseDatabaseUrl =>

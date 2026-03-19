@@ -35,7 +35,7 @@ enum EmergencyStatus {
       case 'cancelled':
         return EmergencyStatus.cancelled;
       default:
-        return EmergencyStatus.pending;
+        throw FormatException('Unknown emergency status: $value');
     }
   }
 

@@ -33,6 +33,16 @@ func (s *UserService) GetUserInRadius(ctx context.Context, location *model.Locat
 	return users, nil
 }
 
+// FindByID returns a user by their internal ID.
+func (s *UserService) FindByID(ctx context.Context, id string) (*model.User, error) {
+	return s.userRepo.FindByID(ctx, id)
+}
+
+// FindByRole returns all users with the given role.
+func (s *UserService) FindByRole(ctx context.Context, role string) ([]*model.User, error) {
+	return s.userRepo.FindByRole(ctx, role)
+}
+
 func (s *UserService) GetUserPreferences(ctx context.Context, firebaseUID string) (*model.NotificationPreference, error) {
 	pref, err := s.userRepo.FindPreferencesByFirebaseUID(ctx, firebaseUID)
 	if err != nil {

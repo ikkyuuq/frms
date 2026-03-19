@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
@@ -530,7 +531,7 @@ func (r *TeamRepository) GetTeamMemberRole(ctx context.Context, teamID, userID s
 	var role string
 	err := r.db.QueryRow(ctx, query, teamID, userID).Scan(&role)
 	if err != nil {
-		if err.Error() == "no rows in result set" {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil // Not a member
 		}
 		log.Error().Err(err).Str("team_id", teamID).Str("user_id", userID).Msg("Failed to get team member role")

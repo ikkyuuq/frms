@@ -3,11 +3,13 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -274,7 +276,7 @@ func (r *EmergencyRepository) FindRecentByUser(ctx context.Context, firebaseUID 
 	`
 	e, err := scanEmergency(r.db.QueryRow(ctx, query, firebaseUID))
 	if err != nil {
-		if err.Error() == "no rows in result set" {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		log.Error().Err(err).Str("firebase_uid", firebaseUID).Msg("Failed to find recent emergency")
@@ -290,6 +292,7 @@ func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency
 		SELECT ` + emergencyWithNamesSelectCols + `
 		FROM emergencies e
 		LEFT JOIN authorities a ON a.id = e.authority_id
+		WHERE e.status IN ('pending', 'accepted', 'assigned', 'dispatched')
 		ORDER BY e.created_at DESC
 		LIMIT 200
 	`

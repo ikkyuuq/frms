@@ -13,7 +13,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.fms"
+    namespace = "com.msu.frms"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 

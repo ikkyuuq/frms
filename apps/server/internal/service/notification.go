@@ -131,17 +131,17 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *model.Alert) error {
 	log := util.GetLogger()
 
-	memberAuthorities, err1 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleResponder))
+	memberAuthorities, err1 := s.userService.FindByRole(ctx, string(model.UserRoleResponder))
 	if err1 != nil {
 		log.Error().Err(err1).Msg("Failed to find member authorities")
 	}
 
-	adminAuthorities, err2 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleResponderAdmin))
+	adminAuthorities, err2 := s.userService.FindByRole(ctx, string(model.UserRoleResponderAdmin))
 	if err2 != nil {
 		log.Error().Err(err2).Msg("Failed to find admin authorities")
 	}
 
-	superAdmins, err3 := s.userService.userRepo.FindByRole(ctx, string(model.UserRoleAdmin))
+	superAdmins, err3 := s.userService.FindByRole(ctx, string(model.UserRoleAdmin))
 	if err3 != nil {
 		log.Error().Err(err3).Msg("Failed to find admins")
 	}

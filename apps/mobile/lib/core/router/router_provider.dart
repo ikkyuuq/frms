@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/services/notification_service.dart';
 import 'package:fms/features/emergency/emergency_repository.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/mapview/map_focus_provider.dart';
 import 'package:fms/core/navigation/navigation.dart';
 import 'package:fms/presentation/screen/notifications.dart';
@@ -203,7 +203,6 @@ abstract class AppRoutes {
   // Auth routes (no nav bar)
   static const String login = '/login';
   static const String register = '/register';
-  static const String forgotPassword = '/forgot-password';
   static const String verification = '/verification';
   static const String emailVerification = '/email-verification';
 
@@ -218,7 +217,6 @@ abstract class AppRoutes {
   static bool isAuthRoute(String path) {
     return path == login ||
         path == register ||
-        path == forgotPassword ||
         path.startsWith(verification) ||
         path == emailVerification;
   }

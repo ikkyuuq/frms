@@ -136,16 +136,7 @@
   font-family: var(--font-sans);
 }
 
-/* Hide Mapbox telemetry/attribution to prevent CORS errors */
+/* Mapbox attribution - required by Mapbox ToS */
 .mapboxgl-ctrl-attrib {
-  display: none !important;
-}
-
-.mapboxgl-ctrl-attrib-button {
-  display: none !important;
-}
-
-/* Disable Mapbox logo */
-.mapboxgl-ctrl-logo {
-  display: none !important;
+  font-size: 10px;
 }

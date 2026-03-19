@@ -67,7 +67,7 @@ export function Sidebar({ collapsed, onToggle, onMobileClose }: SidebarProps) {
       <div className="flex h-16 items-center justify-between border-b border-gray-200 px-4 dark:border-zinc-700">
         <div className="flex items-center gap-3">
           <img src="/frms-logo.svg" alt="FRMS" className="h-9 w-9 shrink-0 rounded-lg" />
-          {(!collapsed || true) && (
+          {(!collapsed) && (
             <span
               className={cn(
                 "text-lg font-semibold text-gray-900 dark:text-zinc-100",

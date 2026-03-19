@@ -387,7 +387,7 @@ func (s *MQTTService) Stop() error {
 	log := util.GetLogger()
 
 	if s.client != nil && s.client.IsConnected() {
-		s.client.Disconnect(250) // 250ms timeout
+		s.client.Disconnect(2000) // 2s timeout for graceful disconnect
 		log.Info().Msg("MQTT service stopped")
 	}
 	return nil

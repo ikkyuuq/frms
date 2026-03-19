@@ -141,11 +141,10 @@ func IsInvalidFCMToken(err error) bool {
 		strings.Contains(msg, "invalid-registration-token") ||
 		strings.Contains(msg, "senderid mismatch") ||
 		strings.Contains(msg, "sender id mismatch") ||
-		strings.Contains(msg, "not found") ||
-		strings.Contains(msg, "auth error from apns or web push service") ||
-		strings.Contains(msg, "auth error") ||
-		strings.Contains(msg, "unregistered") ||
-		strings.Contains(msg, "invalid token")
+		strings.Contains(msg, "messaging/registration-token-not-registered") ||
+		strings.Contains(msg, "messaging/invalid-registration-token") ||
+		strings.Contains(msg, "messaging/unregistered") ||
+		strings.Contains(msg, "unregistered")
 }
 
 func uniqueTokens(tokens []string) []string {

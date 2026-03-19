@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ref, onValue } from "firebase/database";
+import { ref, onValue, query, orderByKey, limitToLast } from "firebase/database";
 import { db } from "@/config/firebase";
 import type { Emergency } from "@/types/emergency";
 import type { DeviceReading } from "@/types/device";
@@ -24,7 +24,7 @@ export function useAllEmergenciesRealtime() {
   const [data, setData] = useState<Record<string, Emergency>>({});
 
   useEffect(() => {
-    const dbRef = ref(db, "emergencies");
+    const dbRef = query(ref(db, "emergencies"), orderByKey(), limitToLast(100));
     const unsub = onValue(dbRef, (snapshot) => {
       const val = snapshot.val();
       if (!val) {
@@ -48,7 +48,7 @@ export function useDeviceReadingsRealtime() {
   const [data, setData] = useState<Record<string, DeviceReading>>({});
 
   useEffect(() => {
-    const dbRef = ref(db, "devices");
+    const dbRef = query(ref(db, "devices"), orderByKey(), limitToLast(200));
     const unsub = onValue(dbRef, (snapshot) => {
       const val = snapshot.val();
       if (!val) {

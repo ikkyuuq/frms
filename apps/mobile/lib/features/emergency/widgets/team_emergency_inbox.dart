@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/auth/auth.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
 import 'package:fms/features/emergency/widgets/admin_emergency_management_sheet.dart';

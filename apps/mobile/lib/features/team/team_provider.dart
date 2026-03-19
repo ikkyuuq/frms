@@ -7,38 +7,38 @@ import 'package:fms/features/team/team_model.dart';
 /// Provider for fetching teams the current user belongs to with their roles
 final myTeamsProvider = FutureProvider<List<Team>>((ref) async {
   final backendUser = ref.watch(currentBackendUserProvider);
-  debugPrint('[TEAMS] myTeamsProvider called, user: ${backendUser?.id}');
+  if (kDebugMode) debugPrint('[TEAMS] myTeamsProvider called, user: ${backendUser?.id}');
 
   if (backendUser == null) {
-    debugPrint('[TEAMS] No backendUser, returning empty');
+    if (kDebugMode) debugPrint('[TEAMS] No backendUser, returning empty');
     return [];
   }
 
   try {
     final api = ref.read(apiClientProvider);
-    debugPrint('[TEAMS] Calling /api/v1/teams/mine...');
+    if (kDebugMode) debugPrint('[TEAMS] Calling /api/v1/teams/mine...');
     final response = await api.get<Map<String, dynamic>>('/api/v1/teams/mine');
     final data = response['data'] as List<dynamic>?;
-    debugPrint('[TEAMS] API response data: $data');
+    if (kDebugMode) debugPrint('[TEAMS] API response data: $data');
 
     if (data == null) {
-      debugPrint('[TEAMS] No data in response');
+      if (kDebugMode) debugPrint('[TEAMS] No data in response');
       return [];
     }
 
     final teams = data
         .map((t) => Team.fromJson(t as Map<String, dynamic>))
         .toList();
-    debugPrint('[TEAMS] Parsed ${teams.length} teams:');
+    if (kDebugMode) debugPrint('[TEAMS] Parsed ${teams.length} teams:');
     for (final team in teams) {
-      debugPrint(
+      if (kDebugMode) debugPrint(
         '[TEAMS]   - ${team.id}: ${team.name}, myRole: ${team.myRole}',
       );
     }
     return teams;
   } catch (e, stack) {
-    debugPrint('[TEAMS] Failed to fetch teams: $e');
-    debugPrint('[TEAMS] Stack: $stack');
+    if (kDebugMode) debugPrint('[TEAMS] Failed to fetch teams: $e');
+    if (kDebugMode) debugPrint('[TEAMS] Stack: $stack');
     return [];
   }
 });
@@ -81,7 +81,7 @@ final isLeadInTeamProvider = Provider.family<bool, String>((ref, teamId) {
 
 /// Provider to check if user can resolve an emergency
 /// (must be a lead in the team assigned to the emergency)
-final canResolveEmergencyProvider = Provider.family<bool, String?>((
+final canResolveEmergencyByTeamIdProvider = Provider.family<bool, String?>((
   ref,
   assignedToTeamId,
 ) {

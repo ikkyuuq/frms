@@ -65,6 +65,7 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 	recent, err := s.emergencyRepo.FindRecentByUser(ctx, firebaseUID, int(EmergencyExpiryMinutes))
 	if err != nil {
 		log.Error().Err(err).Str("firebase_uid", firebaseUID).Msg("Failed to check recent emergency")
+		return fmt.Errorf("failed to check recent emergency: %w", err)
 	}
 	if recent != nil {
 		return fmt.Errorf("emergency already active - please wait for response")
@@ -544,8 +545,7 @@ func (s *EmergencyService) RejectByTeam(ctx context.Context, emergencyID, teamID
 }
 
 func (s *EmergencyService) AddNote(ctx context.Context, emergencyID, actorID, note string) error {
-	s.logEvent(ctx, emergencyID, &actorID, "note_added", nil, nil, map[string]any{"note": note})
-	return nil
+	return s.logEvent(ctx, emergencyID, &actorID, "note_added", nil, nil, map[string]any{"note": note})
 }
 
 func (s *EmergencyService) FindByID(ctx context.Context, id string) (*model.Emergency, error) {
@@ -834,7 +834,7 @@ func (s *EmergencyService) syncToFirebase(ctx context.Context, emergency *model.
 	}
 }
 
-func (s *EmergencyService) logEvent(ctx context.Context, emergencyID string, actorID *string, eventType string, oldStatus, newStatus *string, metadata map[string]any) {
+func (s *EmergencyService) logEvent(ctx context.Context, emergencyID string, actorID *string, eventType string, oldStatus, newStatus *string, metadata map[string]any) error {
 	event := &model.EmergencyEvent{
 		EmergencyID: emergencyID,
 		ActorID:     actorID,
@@ -846,7 +846,9 @@ func (s *EmergencyService) logEvent(ctx context.Context, emergencyID string, act
 	if err := s.emergencyRepo.CreateEvent(ctx, event); err != nil {
 		log := util.GetLogger()
 		log.Error().Err(err).Str("emergency_id", emergencyID).Str("event", eventType).Msg("Failed to log event")
+		return err
 	}
+	return nil
 }
 
 func strPtr(s string) *string {

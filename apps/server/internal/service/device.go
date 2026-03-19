@@ -1,0 +1,51 @@
+package service
+
+import (
+	"context"
+
+	"github.com/fms/fms-server/internal/model"
+	"github.com/fms/fms-server/internal/repository"
+	"github.com/fms/fms-server/internal/util"
+)
+
+type DeviceService struct {
+	deviceRepo *repository.DeviceRepository
+}
+
+func NewDeviceService(deviceRepo *repository.DeviceRepository) *DeviceService {
+	return &DeviceService{deviceRepo: deviceRepo}
+}
+
+func (s *DeviceService) GetAllDevices(ctx context.Context) ([]model.Device, error) {
+	devices, err := s.deviceRepo.FindAll(ctx)
+	if err != nil {
+		log := util.GetLogger()
+		log.Error().Err(err).Msg("Failed to fetch devices")
+		return nil, err
+	}
+	return devices, nil
+}
+
+func (s *DeviceService) GetDeviceByID(ctx context.Context, deviceID string) (*model.Device, error) {
+	device, err := s.deviceRepo.FindByID(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return device, nil
+}
+
+func (s *DeviceService) GetDeviceReadings(ctx context.Context, deviceID string, limit int) ([]model.DeviceReading, error) {
+	readings, err := s.deviceRepo.GetReadings(ctx, deviceID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return readings, nil
+}
+
+func (s *DeviceService) GetDeviceLatestReading(ctx context.Context, deviceID string) (*model.DeviceReading, error) {
+	reading, err := s.deviceRepo.GetLatestReading(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return reading, nil
+}

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 
 // =============================================================================
 // Shared emergency UI helpers.

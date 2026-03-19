@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
-import 'package:fms/features/emergency/emergecy_model.dart';
+import 'package:fms/features/emergency/emergency_model.dart';
 
 /// Modern sheet drag handle
 class ModernDragHandle extends StatelessWidget {

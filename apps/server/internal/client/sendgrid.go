@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"html"
 
 	"github.com/fms/fms-server/internal/config"
 	"github.com/fms/fms-server/internal/util"
@@ -24,7 +25,7 @@ func NewSendGridClient(cfg *config.SendGridConfig) *SendGridClient {
 func (s *SendGridClient) SendEmail(ctx context.Context, to *mail.Email, subject, content string) error {
 	log := util.GetLogger()
 
-	htmlContent := "<strong>" + content + "</strong>"
+	htmlContent := "<strong>" + html.EscapeString(content) + "</strong>"
 	message := mail.NewSingleEmail(s.from, subject, to, content, htmlContent)
 
 	_, err := s.client.SendWithContext(ctx, message)

@@ -96,6 +96,22 @@ func (s EmergencyStatus) IsTerminal() bool {
 	return s == EmergencyStatusResolved || s == EmergencyStatusExpired || s == EmergencyStatusCancelled
 }
 
+// validStatuses contains all known emergency statuses.
+var validStatuses = map[EmergencyStatus]bool{
+	EmergencyStatusPending:    true,
+	EmergencyStatusAccepted:   true,
+	EmergencyStatusAssigned:   true,
+	EmergencyStatusDispatched: true,
+	EmergencyStatusResolved:   true,
+	EmergencyStatusExpired:    true,
+	EmergencyStatusCancelled:  true,
+}
+
+// IsValid returns true if the status is a recognized value.
+func (s EmergencyStatus) IsValid() bool {
+	return validStatuses[s]
+}
+
 // --- Priority ---
 
 type EmergencyPriority string

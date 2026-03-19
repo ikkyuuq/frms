@@ -18,12 +18,27 @@ export async function apiFetch<T>(
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
 
-  const json = await res.json();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const text = await res.text();
+  let json: { success: boolean; message?: string; data?: unknown };
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Unexpected response from server (status ${res.status})`);
+  }
 
   if (!res.ok || !json.success) {
     throw new Error(json.message || `API error ${res.status}`);

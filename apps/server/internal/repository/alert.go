@@ -3,9 +3,11 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -160,7 +162,7 @@ func (r *AlertRepository) FindLatestAlertBySourceAndEvent(ctx context.Context, s
 	)
 
 	if err != nil {
-		if err.Error() == "no rows in result set" {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil // Not found is not an error here
 		}
 		log.Error().Err(err).Str("source", source).Str("event", string(event)).Msg("Failed to find latest alert")

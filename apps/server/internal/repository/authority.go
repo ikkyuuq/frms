@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -128,7 +130,7 @@ func (r *AuthorityRepository) FindByAdminUser(ctx context.Context, adminUserID s
 	query := `SELECT ` + authoritySelectCols + ` FROM authorities a WHERE a.admin_user_id = $1 AND a.is_active = TRUE`
 	authority, err := scanAuthority(r.db.QueryRow(ctx, query, adminUserID))
 	if err != nil {
-		if err.Error() == "no rows in result set" {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to find authority by admin")
@@ -241,7 +243,7 @@ func (r *AuthorityRepository) GetEmergencyAuthority(ctx context.Context, emergen
 	`
 	authority, err := scanAuthority(r.db.QueryRow(ctx, query, emergencyID))
 	if err != nil {
-		if err.Error() == "no rows in result set" {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		log.Error().Err(err).Str("emergency_id", emergencyID).Msg("Failed to get emergency authority")

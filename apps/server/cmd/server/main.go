@@ -80,6 +80,7 @@ func main() {
 
 	// Services
 	userService := service.NewUserService(userRepo)
+	deviceService := service.NewDeviceService(deviceRepo)
 	weatherService := service.NewWeatherService(openWeatherClient)
 	authService := service.NewAuthService(userRepo, endpointRepo, authClient)
 	teamService := service.NewTeamService(teamRepo, userRepo, authorityRepo, pool)
@@ -119,12 +120,12 @@ func main() {
 	// Handlers
 	authHandler := handler.NewAuthHandler(authService)
 	userHandler := handler.NewUserHandler(userService)
-	deviceHandler := handler.NewDeviceHandler(deviceRepo)
+	deviceHandler := handler.NewDeviceHandler(deviceService)
 	weatherHandler := handler.NewWeatherHandler(weatherService)
 	satelliteHandler := handler.NewSatelliteHandler(satelliteService)
 	alertHandler := handler.NewAlertHandler(alertService)
 	notificationHandler := handler.NewNotificationHandler(notificationService)
-	emergencyHandler := handler.NewEmergencyHandler(emergencyService, userRepo)
+	emergencyHandler := handler.NewEmergencyHandler(emergencyService, userService)
 	teamHandler := handler.NewTeamHandler(teamService)
 	authorityHandler := handler.NewAuthorityHandler(authorityService)
 
@@ -133,6 +134,15 @@ func main() {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.RequestID)
+	r.Use(mw.NewRateLimiter(100, time.Minute).Middleware)
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+				r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
 
 	allowedOrigins := []string{}
 	if origins := os.Getenv("ALLOWED_ORIGINS"); origins != "" {
@@ -154,13 +164,29 @@ func main() {
 
 	// Health check
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		dbStatus := "ok"
+		if err := pool.Ping(r.Context()); err != nil {
+			dbStatus = "error"
+		}
+
+		status := "ok"
+		httpStatus := http.StatusOK
+		if dbStatus != "ok" {
+			status = "degraded"
+			httpStatus = http.StatusServiceUnavailable
+		}
+
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(httpStatus)
 		json.NewEncoder(w).Encode(map[string]any{
 			"timestamp":   time.Now().Format(time.RFC3339),
-			"status":      "ok",
+			"status":      status,
 			"version":     cfg.App.Version,
 			"environment": cfg.App.Env,
-			"success":     true,
+			"success":     status == "ok",
+			"dependencies": map[string]string{
+				"database": dbStatus,
+			},
 		})
 	})
 

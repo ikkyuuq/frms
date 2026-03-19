@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">FRMS</string>
 
-    <!-- Facebook Login Configuration -->
-    <string name="facebook_app_id">4252937984973060</string>
-    <string name="facebook_client_token">51c4d0c66e1d018dc8f7c1e39726e543</string>
+    <!-- Facebook Login Configuration - values injected from gradle.properties -->
+    <string name="facebook_app_id">${facebook.app.id}</string>
+    <string name="facebook_client_token">${facebook.client.token}</string>
 </resources>

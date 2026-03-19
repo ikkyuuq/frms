@@ -56,14 +56,14 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    debugPrint('signInWithEmailAndPassword: Starting login for $email');
+    if (kDebugMode) debugPrint('signInWithEmailAndPassword: Starting login for $email');
 
     // Authenticate with Firebase
     final credential = await _auth.signInWithEmailAndPassword(
       email: email,
       password: password,
     );
-    debugPrint('signInWithEmailAndPassword: Firebase auth success');
+    if (kDebugMode) debugPrint('signInWithEmailAndPassword: Firebase auth success');
 
     // Sync user data with backend
     await _syncUserWithBackend();
@@ -77,7 +77,7 @@ class AuthRepository {
     required String password,
     String? displayName,
   }) async {
-    debugPrint('createUserWithEmailAndPassword: Creating account for $email');
+    if (kDebugMode) debugPrint('createUserWithEmailAndPassword: Creating account for $email');
 
     // Create Firebase account
     final credential = await _auth.createUserWithEmailAndPassword(
@@ -92,7 +92,7 @@ class AuthRepository {
 
     // Send email verification
     await credential.user?.sendEmailVerification();
-    debugPrint('createUserWithEmailAndPassword: Verification email sent');
+    if (kDebugMode) debugPrint('createUserWithEmailAndPassword: Verification email sent');
 
     // Sync user data with backend
     await _syncUserWithBackend();
@@ -130,19 +130,19 @@ class AuthRepository {
 
   /// Sign in with Google
   Future<UserCredential> signInWithGoogle() async {
-    debugPrint('AuthRepository: Starting Google Sign-In');
+    if (kDebugMode) debugPrint('AuthRepository: Starting Google Sign-In');
     final userCredential = await _socialAuthService.signInWithGoogle();
     await _syncUserWithBackend();
-    debugPrint('AuthRepository: Google Sign-In complete');
+    if (kDebugMode) debugPrint('AuthRepository: Google Sign-In complete');
     return userCredential;
   }
 
   /// Sign in with Facebook
   Future<UserCredential> signInWithFacebook() async {
-    debugPrint('AuthRepository: Starting Facebook Sign-In');
+    if (kDebugMode) debugPrint('AuthRepository: Starting Facebook Sign-In');
     final userCredential = await _socialAuthService.signInWithFacebook();
     await _syncUserWithBackend();
-    debugPrint('AuthRepository: Facebook Sign-In complete');
+    if (kDebugMode) debugPrint('AuthRepository: Facebook Sign-In complete');
     return userCredential;
   }
 
@@ -182,7 +182,7 @@ class AuthRepository {
   Future<void> _syncUserWithBackend() async {
     final user = _auth.currentUser;
     if (user == null) {
-      debugPrint('_syncUserWithBackend: No current user');
+      if (kDebugMode) debugPrint('_syncUserWithBackend: No current user');
       return;
     }
 
@@ -190,17 +190,17 @@ class AuthRepository {
       // Get Firebase ID token
       final idToken = await user.getIdToken();
       if (idToken == null) {
-        debugPrint('_syncUserWithBackend: Failed to get ID token');
+        if (kDebugMode) debugPrint('_syncUserWithBackend: Failed to get ID token');
         return;
       }
 
       // Set the ID token on API client for future requests
       _apiClient.setAuthToken(idToken);
-      debugPrint('_syncUserWithBackend: ID token set on API client');
+      if (kDebugMode) debugPrint('_syncUserWithBackend: ID token set on API client');
 
       // Sync with backend (creates user if not exists)
       final response = await _authApiService.firebaseAuth(idToken: idToken);
-      debugPrint(
+      if (kDebugMode) debugPrint(
         '_syncUserWithBackend: Backend sync success=${response.success}',
       );
 
@@ -213,7 +213,7 @@ class AuthRepository {
           displayName: response.displayName ?? user.displayName,
           verified: user.emailVerified,
         );
-        debugPrint('_syncUserWithBackend: User data saved locally');
+        if (kDebugMode) debugPrint('_syncUserWithBackend: User data saved locally');
 
         _ensureTokenRefreshListener();
 
@@ -221,7 +221,7 @@ class AuthRepository {
         await _registerDeviceToken();
       }
     } catch (e) {
-      debugPrint('_syncUserWithBackend: Error syncing with backend: $e');
+      if (kDebugMode) debugPrint('_syncUserWithBackend: Error syncing with backend: $e');
       // Don't fail auth if backend sync fails
     }
   }
@@ -229,14 +229,14 @@ class AuthRepository {
   /// Register FCM device token with backend
   Future<void> _registerDeviceToken() async {
     try {
-      debugPrint('_registerDeviceToken: Starting');
+      if (kDebugMode) debugPrint('_registerDeviceToken: Starting');
       final messaging = FirebaseMessaging.instance;
       final deviceToken = await messaging.getToken();
       final installationId = await _tokenStorage.getOrCreateInstallationId();
       final platform = _notificationPlatform();
 
       if (deviceToken != null) {
-        debugPrint(
+        if (kDebugMode) debugPrint(
           '_registerDeviceToken: Got FCM token ${deviceToken.substring(0, 20)}...',
         );
 
@@ -250,14 +250,14 @@ class AuthRepository {
           platform: platform,
         );
 
-        debugPrint(
+        if (kDebugMode) debugPrint(
           '_registerDeviceToken: Backend response success=${response.success}',
         );
       } else {
-        debugPrint('_registerDeviceToken: FCM token is null');
+        if (kDebugMode) debugPrint('_registerDeviceToken: FCM token is null');
       }
     } catch (e) {
-      debugPrint('_registerDeviceToken: Failed with error: $e');
+      if (kDebugMode) debugPrint('_registerDeviceToken: Failed with error: $e');
     }
   }
 
@@ -267,23 +267,23 @@ class AuthRepository {
     final platform = _notificationPlatform();
 
     try {
-      debugPrint('_deleteDeviceToken: Starting');
+      if (kDebugMode) debugPrint('_deleteDeviceToken: Starting');
       final response = await _authApiService.deleteDeviceToken(
         installationId: installationId,
         platform: platform,
       );
-      debugPrint(
+      if (kDebugMode) debugPrint(
         '_deleteDeviceToken: Backend response success=${response.success}',
       );
     } catch (e) {
-      debugPrint('_deleteDeviceToken: Failed to delete from backend: $e');
+      if (kDebugMode) debugPrint('_deleteDeviceToken: Failed to delete from backend: $e');
     }
 
     try {
       await FirebaseMessaging.instance.deleteToken();
-      debugPrint('_deleteDeviceToken: Deleted Firebase token');
+      if (kDebugMode) debugPrint('_deleteDeviceToken: Deleted Firebase token');
     } catch (e) {
-      debugPrint('_deleteDeviceToken: Failed to delete Firebase token: $e');
+      if (kDebugMode) debugPrint('_deleteDeviceToken: Failed to delete Firebase token: $e');
     }
   }
 
@@ -294,7 +294,7 @@ class AuthRepository {
 
     _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
       (newToken) async {
-        debugPrint(
+        if (kDebugMode) debugPrint(
           'AuthRepository: FCM token refreshed ${newToken.substring(0, 20)}...',
         );
         await _tokenStorage.saveDeviceToken(newToken);
@@ -306,7 +306,7 @@ class AuthRepository {
         try {
           await _registerDeviceToken();
         } catch (e) {
-          debugPrint('AuthRepository: Failed to sync refreshed token: $e');
+          if (kDebugMode) debugPrint('AuthRepository: Failed to sync refreshed token: $e');
         }
       },
     );

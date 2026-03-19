@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import {
 } from "firebase/auth";
 import { auth } from "@/config/firebase";
 import { requiresEmailVerification } from "@/lib/email-verification";
+
+const COUNTRY_CODES = ["+1", "+44", "+91", "+86", "+81", "+66", "+60"];
 
 export default function LoginPage() {
   const {
@@ -27,6 +29,7 @@ export default function LoginPage() {
     confirmPhoneCode,
     signOut,
   } = useAuth();
+  const navigate = useNavigate();
   const [authMethod, setAuthMethod] = useState<"email" | "phone">("email");
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -100,7 +103,7 @@ export default function LoginPage() {
     if (!firebaseUser) return;
     await firebaseUser.reload();
     if (!requiresEmailVerification(firebaseUser)) {
-      window.location.href = "/";
+      navigate("/");
       return;
     }
     setVerificationMessage("Email not verified yet. Please try again.");
@@ -365,15 +368,7 @@ export default function LoginPage() {
                   onChange={(e) => setCountryCode(e.target.value)}
                   className="h-12 w-24 rounded-xl border border-gray-200/80 bg-white/90 px-3 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-300 dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
                 >
-                  {[
-                    "+1",
-                    "+44",
-                    "+91",
-                    "+86",
-                    "+81",
-                    "+66",
-                    "+60",
-                  ].map((code) => (
+                  {COUNTRY_CODES.map((code) => (
                     <option key={code} value={code}>
                       {code}
                     </option>

@@ -70,14 +70,14 @@ class AuthNotifier extends Notifier<AuthState> {
   /// Initialize auth on app start (refresh token for existing session)
   Future<void> _initializeAuth(User user) async {
     if (_isInitialized) {
-      debugPrint('AuthProvider: Already initialized, skipping');
+      if (kDebugMode) debugPrint('AuthProvider: Already initialized, skipping');
       return;
     }
 
     try {
       _isInitialized = true;
       await _repository.initialize();
-      debugPrint('AuthProvider: Auth initialized, token refreshed');
+      if (kDebugMode) debugPrint('AuthProvider: Auth initialized, token refreshed');
 
       // Now transition to fully authenticated state
       state = Authenticated(user);
@@ -86,10 +86,9 @@ class AuthNotifier extends Notifier<AuthState> {
       _startLocationTracking();
     } catch (e) {
       _isInitialized = false; // Allow retry on failure
-      debugPrint('AuthProvider: Failed to initialize auth: $e');
-      // Still transition to Authenticated even if init fails
-      // User can retry operations manually
-      state = Authenticated(user);
+      if (kDebugMode) debugPrint('AuthProvider: Failed to initialize auth: $e');
+      // Set AuthError so the user knows initialization failed and can retry
+      state = AuthError('Failed to initialize authentication', e);
     }
   }
 
@@ -125,9 +124,9 @@ class AuthNotifier extends Notifier<AuthState> {
       locationTracking.startTracking(
         minDistanceMeters: 100.0, // Only update on 100m movement
       );
-      debugPrint('AuthProvider: Location tracking started');
+      if (kDebugMode) debugPrint('AuthProvider: Location tracking started');
     } catch (e) {
-      debugPrint('AuthProvider: Failed to start location tracking: $e');
+      if (kDebugMode) debugPrint('AuthProvider: Failed to start location tracking: $e');
     }
   }
 
@@ -136,9 +135,9 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final locationTracking = ref.read(locationTrackingProvider.notifier);
       locationTracking.stopTracking();
-      debugPrint('AuthProvider: Location tracking stopped');
+      if (kDebugMode) debugPrint('AuthProvider: Location tracking stopped');
     } catch (e) {
-      debugPrint('AuthProvider: Failed to stop location tracking: $e');
+      if (kDebugMode) debugPrint('AuthProvider: Failed to stop location tracking: $e');
     }
   }
 

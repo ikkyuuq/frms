@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   formatRelativeTime,
@@ -69,22 +70,8 @@ type TrendChartPoint = {
   humidity_avg: number | null;
 };
 
-type MetricAccumulator = {
-  sum: number;
-  count: number;
-};
-
-type TrendBucket = {
-  sample_count: number;
-  water_surface_distance: MetricAccumulator;
-  pressure: MetricAccumulator;
-  temperature_a: MetricAccumulator;
-  temperature_b: MetricAccumulator;
-  humidity_a: MetricAccumulator;
-  humidity_b: MetricAccumulator;
-};
-
-const TREND_HISTORY_LIMIT = 1000;
+const MAX_SLICE_SAMPLES = 1000;
+const DEFAULT_SLICE_SAMPLES = 300;
 
 const TREND_VIEW_OPTIONS = [
   { value: "water" as TrendView, label: "Water" },
@@ -141,86 +128,74 @@ function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function createMetricAccumulator(): MetricAccumulator {
-  return { sum: 0, count: 0 };
-}
-
-function createTrendBucket(): TrendBucket {
-  return {
-    sample_count: 0,
-    water_surface_distance: createMetricAccumulator(),
-    pressure: createMetricAccumulator(),
-    temperature_a: createMetricAccumulator(),
-    temperature_b: createMetricAccumulator(),
-    humidity_a: createMetricAccumulator(),
-    humidity_b: createMetricAccumulator(),
-  };
-}
-
-function addMetricValue(metric: MetricAccumulator, value: number | null | undefined) {
-  if (!isFiniteNumber(value)) return;
-  metric.sum += value;
-  metric.count += 1;
-}
-
-function metricAverage(metric: MetricAccumulator): number | null {
-  if (metric.count === 0) return null;
-  return metric.sum / metric.count;
-}
-
 function averageValues(values: Array<number | null>): number | null {
   const valid = values.filter(isFiniteNumber);
   if (valid.length === 0) return null;
   return valid.reduce((sum, value) => sum + value, 0) / valid.length;
 }
 
-function aggregateReadingsByTimeSlice(
-  readings: DeviceReading[] | undefined,
+function toDatetimeLocalValue(date: Date) {
+  const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function parseDatetimeLocal(value: string) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed;
+}
+
+function clampEndBySliceBoundary(
+  startLocal: string,
+  endLocal: string,
   sliceMinutes: number,
-): TrendChartPoint[] {
-  if (!readings || readings.length === 0) return [];
+  samples: number,
+) {
+  const startDate = parseDatetimeLocal(startLocal);
+  const endDate = parseDatetimeLocal(endLocal);
+  if (!startDate || !endDate) return endLocal;
 
   const sliceMs = Math.max(1, sliceMinutes) * 60 * 1000;
-  const buckets = new Map<number, TrendBucket>();
+  const clampedSamples = Math.max(1, Math.min(MAX_SLICE_SAMPLES, samples));
+  const maxEndTime = startDate.getTime() + sliceMs * clampedSamples;
+  const minEndTime = startDate.getTime() + sliceMs;
+  const boundedEnd = Math.min(Math.max(endDate.getTime(), minEndTime), maxEndTime);
 
-  for (const reading of readings) {
-    const timestampMs = Date.parse(reading.timestamp);
-    if (Number.isNaN(timestampMs)) continue;
+  return toDatetimeLocalValue(new Date(boundedEnd));
+}
 
-    const bucketTimestamp = Math.floor(timestampMs / sliceMs) * sliceMs;
-    const bucket = buckets.get(bucketTimestamp) ?? createTrendBucket();
+function normalizeTrendReadings(readings: DeviceReading[] | undefined): TrendChartPoint[] {
+  if (!readings || readings.length === 0) return [];
 
-    bucket.sample_count += 1;
-    addMetricValue(
-      bucket.water_surface_distance,
-      getWaterSurfaceDistance(reading),
-    );
-    addMetricValue(bucket.pressure, reading.pressure);
-    addMetricValue(bucket.temperature_a, reading.temperature_bme);
-    addMetricValue(bucket.temperature_b, reading.temperature_dht);
-    addMetricValue(bucket.humidity_a, reading.humidity_bme);
-    addMetricValue(bucket.humidity_b, reading.humidity_dht);
-
-    buckets.set(bucketTimestamp, bucket);
-  }
-
-  return Array.from(buckets.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([timestampMs, bucket]) => {
-      const temperatureA = metricAverage(bucket.temperature_a);
-      const temperatureB = metricAverage(bucket.temperature_b);
-      const humidityA = metricAverage(bucket.humidity_a);
-      const humidityB = metricAverage(bucket.humidity_b);
+  return readings
+    .slice()
+    .reverse()
+    .map((reading) => {
+      const temperatureA =
+        typeof reading.temperature_bme === "number"
+          ? reading.temperature_bme
+          : null;
+      const temperatureB =
+        typeof reading.temperature_dht === "number"
+          ? reading.temperature_dht
+          : null;
+      const humidityA =
+        typeof reading.humidity_bme === "number" ? reading.humidity_bme : null;
+      const humidityB =
+        typeof reading.humidity_dht === "number" ? reading.humidity_dht : null;
+      const waterSurfaceDistance = getWaterSurfaceDistance(reading);
 
       return {
-        timestamp: new Date(timestampMs).toISOString(),
-        time: new Date(timestampMs).toLocaleTimeString([], {
+        timestamp: reading.timestamp,
+        time: new Date(reading.timestamp).toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         }),
-        sample_count: bucket.sample_count,
-        water_surface_distance: metricAverage(bucket.water_surface_distance),
-        pressure: metricAverage(bucket.pressure),
+        sample_count: Math.max(1, reading.sample_count ?? 1),
+        water_surface_distance:
+          typeof waterSurfaceDistance === "number" ? waterSurfaceDistance : null,
+        pressure: typeof reading.pressure === "number" ? reading.pressure : null,
         temperature_a: temperatureA,
         temperature_b: temperatureB,
         humidity_a: humidityA,
@@ -292,6 +267,10 @@ function isWithinRadius(
 
 export default function HomePage() {
   const { user } = useAuth();
+  const initialEndLocal = toDatetimeLocalValue(new Date());
+  const initialStartLocal = toDatetimeLocalValue(
+    new Date(Date.now() - DEFAULT_SLICE_SAMPLES * 5 * 60 * 1000),
+  );
   const isSuperAdmin = user?.role === "admin";
   const isAdminAuthority = user?.role === "responder_admin";
   const isAuthority = hasRole(user, "responder");
@@ -300,6 +279,9 @@ export default function HomePage() {
   const [focusDeviceId, setFocusDeviceId] = useState("");
   const [trendView, setTrendView] = useState<TrendView>("water");
   const [timeSliceMinutes, setTimeSliceMinutes] = useState(5);
+  const [sliceSampleLimit, setSliceSampleLimit] = useState(DEFAULT_SLICE_SAMPLES);
+  const [rangeStartLocal, setRangeStartLocal] = useState(initialStartLocal);
+  const [rangeEndLocal, setRangeEndLocal] = useState(initialEndLocal);
   const prevWaterRef = useRef<Record<string, number>>({});
   const [waterDeltas, setWaterDeltas] = useState<Record<string, number>>({});
 
@@ -484,10 +466,47 @@ export default function HomePage() {
     }
   }, [focusDeviceId, focusOptions]);
 
+  const clampedEndLocal = useMemo(
+    () =>
+      clampEndBySliceBoundary(
+        rangeStartLocal,
+        rangeEndLocal,
+        timeSliceMinutes,
+        sliceSampleLimit,
+      ),
+    [rangeStartLocal, rangeEndLocal, timeSliceMinutes, sliceSampleLimit],
+  );
+
+  const rangeStartDate = useMemo(
+    () => parseDatetimeLocal(rangeStartLocal),
+    [rangeStartLocal],
+  );
+  const rangeEndDate = useMemo(
+    () => parseDatetimeLocal(clampedEndLocal),
+    [clampedEndLocal],
+  );
+  const isRangeValid =
+    rangeStartDate != null &&
+    rangeEndDate != null &&
+    rangeEndDate.getTime() > rangeStartDate.getTime();
+
   const { data: focusReadings, isLoading: focusLoading } = useQuery({
-    queryKey: ["device-readings", focusDeviceId, TREND_HISTORY_LIMIT],
-    queryFn: () => deviceService.getReadings(focusDeviceId, TREND_HISTORY_LIMIT),
-    enabled: !!focusDeviceId,
+    queryKey: [
+      "device-readings",
+      focusDeviceId,
+      rangeStartDate?.toISOString() ?? "",
+      rangeEndDate?.toISOString() ?? "",
+      timeSliceMinutes,
+      sliceSampleLimit,
+    ],
+    queryFn: () =>
+      deviceService.getReadings(focusDeviceId, {
+        startTime: rangeStartDate?.toISOString(),
+        endTime: rangeEndDate?.toISOString(),
+        sliceMinutes: timeSliceMinutes,
+        samples: sliceSampleLimit,
+      }),
+    enabled: !!focusDeviceId && isRangeValid,
   });
 
   const focusDevice = devicesWithReadings.find(
@@ -495,8 +514,8 @@ export default function HomePage() {
   );
 
   const trendChart = useMemo(
-    () => aggregateReadingsByTimeSlice(focusReadings, timeSliceMinutes),
-    [focusReadings, timeSliceMinutes],
+    () => normalizeTrendReadings(focusReadings),
+    [focusReadings],
   );
 
   const hasTrendData = useMemo(() => {
@@ -527,7 +546,10 @@ export default function HomePage() {
       timestamp_iso: point.timestamp,
       time_label: point.time,
       device_id: focusDeviceId,
+      range_start_iso: rangeStartDate?.toISOString() ?? null,
+      range_end_iso: rangeEndDate?.toISOString() ?? null,
       slice_minutes: timeSliceMinutes,
+      slice_limit: sliceSampleLimit,
       sample_count: point.sample_count,
       water_surface_distance_m:
         point.water_surface_distance != null
@@ -550,20 +572,69 @@ export default function HomePage() {
       humidity_average_pct:
         point.humidity_avg != null ? Number(point.humidity_avg.toFixed(4)) : null,
     }));
-  }, [focusDeviceId, timeSliceMinutes, trendChart]);
+  }, [
+    focusDeviceId,
+    rangeEndDate,
+    rangeStartDate,
+    sliceSampleLimit,
+    timeSliceMinutes,
+    trendChart,
+  ]);
 
   const trendSampleCount = useMemo(() => {
     return trendChart.reduce((sum, point) => sum + point.sample_count, 0);
   }, [trendChart]);
 
   const trendEmptyMessage = useMemo(() => {
+    if (!isRangeValid) {
+      return "Please choose a valid start and stop time";
+    }
     if (trendView === "water") return "No water surface distance history available";
     if (trendView === "temperature_humidity") {
       return "No temperature or humidity history available";
     }
     if (trendView === "pressure") return "No pressure history available";
     return "No combined sensor history available";
-  }, [trendView]);
+  }, [isRangeValid, trendView]);
+
+  const onRangeStartChange = (value: string) => {
+    setRangeStartLocal(value);
+    setRangeEndLocal((currentEnd) =>
+      clampEndBySliceBoundary(value, currentEnd, timeSliceMinutes, sliceSampleLimit),
+    );
+  };
+
+  const onRangeEndChange = (value: string) => {
+    setRangeEndLocal(
+      clampEndBySliceBoundary(
+        rangeStartLocal,
+        value,
+        timeSliceMinutes,
+        sliceSampleLimit,
+      ),
+    );
+  };
+
+  const onSliceMinutesChange = (value: string) => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+
+    setTimeSliceMinutes(parsed);
+    setRangeEndLocal((currentEnd) =>
+      clampEndBySliceBoundary(rangeStartLocal, currentEnd, parsed, sliceSampleLimit),
+    );
+  };
+
+  const onSliceSampleLimitChange = (value: string) => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return;
+
+    const bounded = Math.max(1, Math.min(MAX_SLICE_SAMPLES, Math.trunc(parsed)));
+    setSliceSampleLimit(bounded);
+    setRangeEndLocal((currentEnd) =>
+      clampEndBySliceBoundary(rangeStartLocal, currentEnd, timeSliceMinutes, bounded),
+    );
+  };
 
   const onExportCsv = () => {
     if (!focusDeviceId || exportRows.length === 0) return;
@@ -572,7 +643,10 @@ export default function HomePage() {
       "timestamp_iso",
       "time_label",
       "device_id",
+      "range_start_iso",
+      "range_end_iso",
       "slice_minutes",
+      "slice_limit",
       "sample_count",
       "water_surface_distance_m",
       "pressure_hpa",
@@ -966,7 +1040,7 @@ export default function HomePage() {
                   <Download className="h-3.5 w-3.5" /> Export CSV
                 </Button>
               </div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_120px]">
+              <div className="mt-2 grid gap-2 lg:grid-cols-2">
                 <Select
                   value={focusDeviceId}
                   onChange={(e) => setFocusDeviceId(e.target.value)}
@@ -983,23 +1057,49 @@ export default function HomePage() {
                     ))
                   )}
                 </Select>
-                <Select
-                  value={String(timeSliceMinutes)}
-                  onChange={(e) => {
-                    const parsed = Number(e.target.value);
-                    if (Number.isFinite(parsed) && parsed > 0) {
-                      setTimeSliceMinutes(parsed);
-                    }
-                  }}
+                <div className="grid gap-2 sm:grid-cols-[110px_1fr]">
+                  <Select
+                    value={String(timeSliceMinutes)}
+                    onChange={(e) => onSliceMinutesChange(e.target.value)}
+                    className="h-8 text-xs"
+                  >
+                    {TIME_SLICE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        Slice: {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={MAX_SLICE_SAMPLES}
+                    step={1}
+                    value={sliceSampleLimit}
+                    onChange={(e) => onSliceSampleLimitChange(e.target.value)}
+                    className="h-8 text-xs"
+                    aria-label="Slice sample limit"
+                  />
+                </div>
+                <Input
+                  type="datetime-local"
+                  value={rangeStartLocal}
+                  onChange={(e) => onRangeStartChange(e.target.value)}
                   className="h-8 text-xs"
-                >
-                  {TIME_SLICE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      Slice: {option.label}
-                    </option>
-                  ))}
-                </Select>
+                  aria-label="Range start"
+                />
+                <Input
+                  type="datetime-local"
+                  value={rangeEndLocal}
+                  onChange={(e) => onRangeEndChange(e.target.value)}
+                  max={clampedEndLocal}
+                  className="h-8 text-xs"
+                  aria-label="Range end"
+                />
               </div>
+              <p className="mt-2 text-[11px] text-gray-500 dark:text-zinc-400">
+                Max boundary: {sliceSampleLimit} slices x {timeSliceMinutes} min.
+                End time is auto-clamped to keep query size safe.
+              </p>
               <div className="mt-2 w-full overflow-x-auto scrollbar-none">
                 <SegmentedControl
                   options={TREND_VIEW_OPTIONS}
@@ -1259,6 +1359,10 @@ export default function HomePage() {
                   </span>
                   <span>
                     Slices: {trendChart.length} ({trendSampleCount} samples)
+                  </span>
+                  <span>
+                    Window: {rangeStartDate?.toLocaleString() ?? "--"} -{" "}
+                    {rangeEndDate?.toLocaleString() ?? "--"}
                   </span>
                 </div>
               )}

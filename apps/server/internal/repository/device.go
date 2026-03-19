@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/fms/fms-server/internal/model"
 	"github.com/fms/fms-server/internal/util"
@@ -12,6 +13,14 @@ import (
 
 type DeviceRepository struct {
 	db *pgxpool.Pool
+}
+
+type ReadingQueryOptions struct {
+	Limit        int
+	StartTime    *time.Time
+	EndTime      *time.Time
+	SliceMinutes int
+	Samples      int
 }
 
 func NewDeviceRepository(db *pgxpool.Pool) *DeviceRepository {
@@ -342,9 +351,111 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 	return nil
 }
 
-// GetReadings N readings for a device
-func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, limit int) ([]model.DeviceReading, error) {
+// GetReadings returns readings for a device using optional range and slicing.
+func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, options ReadingQueryOptions) ([]model.DeviceReading, error) {
 	log := util.GetLogger()
+	limit := options.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+
+	if options.SliceMinutes > 0 {
+		samples := options.Samples
+		if samples <= 0 {
+			samples = 1000
+		}
+
+		query := `
+			WITH sliced AS (
+				SELECT
+					to_timestamp(floor(extract(epoch FROM dr.timestamp) / ($2::double precision * 60)) * ($2::double precision * 60)) AS bucket_time,
+					AVG(dr.temperature_bme) AS temperature_bme,
+					AVG(dr.humidity_bme) AS humidity_bme,
+					AVG(dr.temperature_dht) AS temperature_dht,
+					AVG(dr.humidity_dht) AS humidity_dht,
+					AVG(dr.pressure) AS pressure,
+					AVG(dr.water_surface_distance) AS water_surface_distance,
+					BOOL_OR(dr.rain_detected) AS rain_detected,
+					COUNT(*)::bigint AS sample_count
+				FROM device_readings dr
+				JOIN devices d ON dr.device_id = d.id
+				WHERE d.device_id = $1
+					AND ($3::timestamptz IS NULL OR dr.timestamp >= $3)
+					AND ($4::timestamptz IS NULL OR dr.timestamp <= $4)
+				GROUP BY bucket_time
+				ORDER BY bucket_time ASC
+				LIMIT $5
+			)
+			SELECT
+				ROW_NUMBER() OVER (ORDER BY s.bucket_time DESC) AS id,
+				$1 AS device_id,
+				s.bucket_time,
+				COALESCE(s.temperature_bme, 0),
+				COALESCE(s.humidity_bme, 0),
+				COALESCE(s.temperature_dht, 0),
+				COALESCE(s.humidity_dht, 0),
+				NULL::text AS air_quality,
+				COALESCE(s.pressure, 0),
+				COALESCE(s.water_surface_distance, 0),
+				COALESCE(s.rain_detected, FALSE),
+				'{}'::jsonb AS raw_data,
+				NOW() AS created_at,
+				s.sample_count
+			FROM sliced s
+			ORDER BY s.bucket_time DESC
+		`
+
+		rows, err := r.db.Query(ctx, query, deviceID, options.SliceMinutes, options.StartTime, options.EndTime, samples)
+		if err != nil {
+			log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query sliced device readings")
+			return nil, fmt.Errorf("failed to query sliced device readings: %w", err)
+		}
+		defer rows.Close()
+
+		var readings []model.DeviceReading
+		for rows.Next() {
+			var reading model.DeviceReading
+			var rawDataJSON []byte
+			var airQuality *string
+
+			err := rows.Scan(
+				&reading.ID,
+				&reading.DeviceID,
+				&reading.Timestamp,
+				&reading.TemperatureBME,
+				&reading.HumidityBME,
+				&reading.TemperatureDHT,
+				&reading.HumidityDHT,
+				&airQuality,
+				&reading.Pressure,
+				&reading.WaterSurfaceDistance,
+				&reading.RainDetected,
+				&rawDataJSON,
+				&reading.CreatedAt,
+				&reading.SampleCount,
+			)
+			if err != nil {
+				log.Error().Err(err).Msg("Failed to scan sliced reading")
+				return nil, fmt.Errorf("failed to scan sliced reading: %w", err)
+			}
+
+			if len(rawDataJSON) > 0 {
+				if err := json.Unmarshal(rawDataJSON, &reading.RawData); err != nil {
+					log.Error().Err(err).Msg("Failed to unmarshal raw_data")
+					return nil, fmt.Errorf("failed to unmarshal raw_data: %w", err)
+				}
+			}
+
+			if airQuality != nil {
+				aq := model.AirQuality(*airQuality)
+				reading.AirQuality = &aq
+			}
+
+			readings = append(readings, reading)
+		}
+
+		return readings, nil
+	}
 
 	query := `
 		SELECT
@@ -360,15 +471,18 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			dr.water_surface_distance,
 			dr.rain_detected,
 			dr.raw_data,
-			dr.created_at
+			dr.created_at,
+			1::bigint AS sample_count
 		FROM device_readings dr
 		JOIN devices d ON dr.device_id = d.id
 		WHERE d.device_id = $1
+			AND ($2::timestamptz IS NULL OR dr.timestamp >= $2)
+			AND ($3::timestamptz IS NULL OR dr.timestamp <= $3)
 		ORDER BY dr.timestamp DESC
-		LIMIT $2
+		LIMIT $4
 	`
 
-	rows, err := r.db.Query(ctx, query, deviceID, limit)
+	rows, err := r.db.Query(ctx, query, deviceID, options.StartTime, options.EndTime, limit)
 	if err != nil {
 		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to query device readings")
 		return nil, fmt.Errorf("failed to query device readings: %w", err)
@@ -395,6 +509,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 			&reading.RainDetected,
 			&rawDataJSON,
 			&reading.CreatedAt,
+			&reading.SampleCount,
 		)
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to scan reading")
@@ -423,7 +538,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, lim
 func (r *DeviceRepository) GetLatestReading(ctx context.Context, deviceID string) (*model.DeviceReading, error) {
 	log := util.GetLogger()
 
-	readings, err := r.GetReadings(ctx, deviceID, 1)
+	readings, err := r.GetReadings(ctx, deviceID, ReadingQueryOptions{Limit: 1})
 	if err != nil {
 		return nil, err
 	}

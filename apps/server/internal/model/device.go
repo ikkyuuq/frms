@@ -104,5 +104,6 @@ type DeviceReading struct {
 	RainAccumulation     *float64       `json:"rain_accumulation,omitempty"`
 	RawData              map[string]any `json:"raw_data,omitempty"`
 	AlertSeverity        *AlertSeverity `json:"alert_severity,omitempty"`
+	SampleCount          int64          `json:"sample_count,omitempty"`
 	CreatedAt            time.Time      `json:"created_at"`
 }

@@ -32,6 +32,7 @@ export interface DeviceReading {
   id: number;
   device_id: string;
   timestamp: string;
+  sample_count?: number;
   temperature_bme?: number;
   humidity_bme?: number;
   temperature_dht?: number;

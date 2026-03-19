@@ -34,8 +34,8 @@ func (s *DeviceService) GetDeviceByID(ctx context.Context, deviceID string) (*mo
 	return device, nil
 }
 
-func (s *DeviceService) GetDeviceReadings(ctx context.Context, deviceID string, limit int) ([]model.DeviceReading, error) {
-	readings, err := s.deviceRepo.GetReadings(ctx, deviceID, limit)
+func (s *DeviceService) GetDeviceReadings(ctx context.Context, deviceID string, options repository.ReadingQueryOptions) ([]model.DeviceReading, error) {
+	readings, err := s.deviceRepo.GetReadings(ctx, deviceID, options)
 	if err != nil {
 		return nil, err
 	}

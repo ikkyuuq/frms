@@ -3,10 +3,18 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/fms/fms-server/internal/repository"
 	"github.com/fms/fms-server/internal/service"
 	"github.com/fms/fms-server/internal/util"
 	"github.com/go-chi/chi/v5"
+)
+
+const (
+	defaultReadingLimit = 50
+	maxReadingLimit     = 1000
+	maxSliceSamples     = 1000
 )
 
 type DeviceHandler struct {
@@ -73,18 +81,122 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 
 	// Parse limit parameter (default: 50, max: 1000)
 	limitStr := r.URL.Query().Get("limit")
-	limit := 50
+	limit := defaultReadingLimit
 	if limitStr != "" {
-		if parsedLimit, err := strconv.Atoi(limitStr); err == nil {
-			if parsedLimit > 0 && parsedLimit <= 1000 {
-				limit = parsedLimit
+		parsedLimit, err := strconv.Atoi(limitStr)
+		if err != nil {
+			respondBadRequest(w, "Invalid limit parameter")
+			return
+		}
+		if parsedLimit <= 0 || parsedLimit > maxReadingLimit {
+			respondBadRequest(w, "limit must be between 1 and 1000")
+			return
+		}
+		limit = parsedLimit
+	}
+
+	parseTimeParam := func(name string) (*time.Time, error) {
+		value := r.URL.Query().Get(name)
+		if value == "" {
+			return nil, nil
+		}
+
+		parsed, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			parsedNano, nanoErr := time.Parse(time.RFC3339Nano, value)
+			if nanoErr != nil {
+				return nil, err
 			}
+			parsed = parsedNano
+		}
+
+		return &parsed, nil
+	}
+
+	startTime, err := parseTimeParam("start_time")
+	if err != nil {
+		respondBadRequest(w, "start_time must be RFC3339 format")
+		return
+	}
+
+	endTime, err := parseTimeParam("end_time")
+	if err != nil {
+		respondBadRequest(w, "end_time must be RFC3339 format")
+		return
+	}
+
+	sliceMinutes := 0
+	sliceMinutesStr := r.URL.Query().Get("slice_minutes")
+	if sliceMinutesStr != "" {
+		parsedSlice, err := strconv.Atoi(sliceMinutesStr)
+		if err != nil {
+			respondBadRequest(w, "slice_minutes must be a positive integer")
+			return
+		}
+		if parsedSlice <= 0 {
+			respondBadRequest(w, "slice_minutes must be greater than zero")
+			return
+		}
+		sliceMinutes = parsedSlice
+	}
+
+	samples := maxSliceSamples
+	samplesStr := r.URL.Query().Get("samples")
+	if samplesStr != "" {
+		parsedSamples, err := strconv.Atoi(samplesStr)
+		if err != nil {
+			respondBadRequest(w, "samples must be a positive integer")
+			return
+		}
+		if parsedSamples <= 0 {
+			respondBadRequest(w, "samples must be greater than zero")
+			return
+		}
+		if parsedSamples > maxSliceSamples {
+			samples = maxSliceSamples
+		} else {
+			samples = parsedSamples
 		}
 	}
 
-	log.Debug().Str("device_id", deviceID).Int("limit", limit).Msg("Fetching device readings")
+	if startTime != nil && endTime != nil && endTime.Before(*startTime) {
+		respondBadRequest(w, "end_time must be after start_time")
+		return
+	}
 
-	readings, err := h.deviceService.GetDeviceReadings(r.Context(), deviceID, limit)
+	if sliceMinutes > 0 {
+		maxDuration := time.Duration(sliceMinutes*samples) * time.Minute
+
+		if startTime != nil && endTime != nil {
+			if endTime.Sub(*startTime) > maxDuration {
+				clampedEnd := startTime.Add(maxDuration)
+				endTime = &clampedEnd
+			}
+		} else if startTime != nil {
+			computedEnd := startTime.Add(maxDuration)
+			endTime = &computedEnd
+		} else if endTime != nil {
+			computedStart := endTime.Add(-maxDuration)
+			startTime = &computedStart
+		}
+	}
+
+	queryOptions := repository.ReadingQueryOptions{
+		Limit:        limit,
+		StartTime:    startTime,
+		EndTime:      endTime,
+		SliceMinutes: sliceMinutes,
+		Samples:      samples,
+	}
+
+	log.Debug().
+		Str("device_id", deviceID).
+		Int("limit", limit).
+		Int("slice_minutes", sliceMinutes).
+		Int("samples", samples).
+		Msg("Fetching device readings")
+
+	readings, err := h.deviceService.GetDeviceReadings(r.Context(), deviceID, queryOptions)
 	if err != nil {
 		log.Error().Err(err).Str("device_id", deviceID).Msg("Failed to fetch device readings")
 		respondInternalError(w, "Failed to fetch device readings")

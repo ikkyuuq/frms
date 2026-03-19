@@ -2,6 +2,9 @@ package model
 
 import "time"
 
+// User represents a system user, which may be a civilian, field responder,
+// authority admin, or super admin. The Role field governs access control,
+// and notification preferences control how and when the user receives alerts.
 type User struct {
 	ID           string   `json:"id"`
 	FirebaseUID  string   `json:"firebase_uid,omitempty"`
@@ -33,12 +36,14 @@ type User struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
-// HasRole checks if the user has the given role or higher in the hierarchy.
+// HasRole reports whether the user's role is at or above the required level
+// in the RBAC hierarchy.
 func (u *User) HasRole(required UserRole) bool {
 	return RoleLevel(u.Role) >= RoleLevel(required)
 }
 
-// HasAnyRole checks if the user has any of the given roles.
+// HasAnyRole reports whether the user holds any one of the specified roles
+// exactly (no hierarchy comparison).
 func (u *User) HasAnyRole(roles ...UserRole) bool {
 	for _, r := range roles {
 		if u.Role == r {
@@ -48,21 +53,29 @@ func (u *User) HasAnyRole(roles ...UserRole) bool {
 	return false
 }
 
-// IsAuthority returns true if user is responder or above.
+// IsAuthority returns true if the user has responder-level access or above,
+// meaning they participate in emergency coordination.
 func (u *User) IsAuthority() bool {
 	return u.HasRole(UserRoleResponder)
 }
 
+// UserRole represents the user's role within the RBAC hierarchy.
+// Higher levels inherit the permissions of lower levels.
 type UserRole string
 
 const (
-	UserRoleUser           UserRole = "user"
-	UserRoleResponder      UserRole = "responder"
+	// UserRoleUser is a civilian who can report emergencies and receive alerts.
+	UserRoleUser UserRole = "user"
+	// UserRoleResponder is a field responder who can accept team assignments.
+	UserRoleResponder UserRole = "responder"
+	// UserRoleResponderAdmin manages an authority, accepts emergencies, and assigns teams.
 	UserRoleResponderAdmin UserRole = "responder_admin"
-	UserRoleAdmin          UserRole = "admin"
+	// UserRoleAdmin is a super administrator with full system access.
+	UserRoleAdmin UserRole = "admin"
 )
 
 // RoleLevel returns the numeric level for hierarchy comparison.
+// Higher numbers indicate greater privilege. Unknown roles return 0.
 func RoleLevel(r UserRole) int {
 	switch r {
 	case UserRoleAdmin:
@@ -78,7 +91,7 @@ func RoleLevel(r UserRole) int {
 	}
 }
 
-// ValidRoles are the roles that can be assigned.
+// ValidRoles are the roles that can be assigned to users.
 var ValidRoles = map[UserRole]bool{
 	UserRoleUser:           true,
 	UserRoleResponder:      true,
@@ -92,7 +105,8 @@ type NotificationsChannels struct {
 	PushEnabled  bool `json:"push_enabled"`
 }
 
-// NotificationPreference is the response for user preference queries.
+// NotificationPreference is the response DTO for user notification preference
+// queries, combining identity, delivery channels, and alert routing preferences.
 type NotificationPreference struct {
 	UserID        string                `json:"user_id,omitempty"`
 	DisplayName   string                `json:"display_name"`

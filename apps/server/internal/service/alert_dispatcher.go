@@ -9,23 +9,33 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
-// GetAlertRadius extracts radius from alert metadata with default fallback.
-func GetAlertRadius(alert *model.Alert) float64 {
-	return util.GetFloat64(alert.Metadata, "notify_radius", 10.0)
-}
-
-// AlertDispatcher handles alert notifications - decouples AlertService from NotificationService.
+// AlertDispatcher sends alert notifications through the NotificationService.
+// It acts as a bridge between AlertService (and EmergencyService) and the
+// notification subsystem, routing alerts based on their event type:
+// emergency alerts go to both authorities and nearby users, while flood/rain
+// alerts go only to geo-targeted nearby users.
 type AlertDispatcher struct {
 	notificationService *NotificationService
 }
 
+// GetAlertRadius extracts the notification radius from alert metadata,
+// defaulting to 10 km if not set.
+func GetAlertRadius(alert *model.Alert) float64 {
+	return util.GetFloat64(alert.Metadata, "notify_radius", 10.0)
+}
+
+// NewAlertDispatcher creates a new AlertDispatcher that delegates to the given
+// NotificationService for actual delivery.
 func NewAlertDispatcher(notificationService *NotificationService) *AlertDispatcher {
 	return &AlertDispatcher{
 		notificationService: notificationService,
 	}
 }
 
-// DispatchAlert sends notifications for a created alert based on its type.
+// DispatchAlert routes the alert to the appropriate notification targets based
+// on its event type. Emergency alerts are broadcast to both authorities and
+// nearby users; flood and rain alerts are sent only to users within the alert's
+// geographic radius.
 func (d *AlertDispatcher) DispatchAlert(ctx context.Context, alert *model.Alert) error {
 	log := util.GetLogger()
 

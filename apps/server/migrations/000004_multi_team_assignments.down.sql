@@ -1,5 +1,17 @@
--- Rollback multi-team assignments back to single-team columns
+-- =============================================================================
 -- Migration: 000004_multi_team_assignments
+-- Direction: DOWN
+-- Description: Reverts multi-team assignments back to single-team columns on emergencies.
+--
+-- Actions:
+--   - Restores 'on_scene' in the status CHECK constraint
+--   - Re-adds single-team columns to emergencies table
+--   - Migrates data back from junction table (takes first assignment per emergency)
+--   - Recreates original indexes
+--   - Drops emergency_team_assignments table
+-- =============================================================================
+
+-- Rollback multi-team assignments back to single-team columns
 
 -- 1. Re-add on_scene to status constraint
 ALTER TABLE emergencies DROP CONSTRAINT IF EXISTS emergencies_status_check;

@@ -9,12 +9,16 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// AuthorityService manages emergency-response authorities (e.g., fire
+// departments, rescue organisations). Each authority may have an assigned
+// admin user (responder_admin role) and one or more response teams.
 type AuthorityService struct {
 	authorityRepo *repository.AuthorityRepository
 	userRepo      *repository.UserRepository
 	teamRepo      *repository.TeamRepository
 }
 
+// NewAuthorityService creates a new AuthorityService with the given repositories.
 func NewAuthorityService(
 	authorityRepo *repository.AuthorityRepository,
 	userRepo *repository.UserRepository,
@@ -27,6 +31,9 @@ func NewAuthorityService(
 	}
 }
 
+// CreateAuthority creates a new authority. Only admin users may create
+// authorities. If an admin user ID is provided, the target user must already
+// hold the responder_admin role.
 func (s *AuthorityService) CreateAuthority(ctx context.Context, creatorUserID string, authority *model.Authority) error {
 	log := util.GetLogger()
 
@@ -62,22 +69,28 @@ func (s *AuthorityService) CreateAuthority(ctx context.Context, creatorUserID st
 	return nil
 }
 
+// GetAuthority returns an authority by its ID.
 func (s *AuthorityService) GetAuthority(ctx context.Context, id string) (*model.Authority, error) {
 	return s.authorityRepo.FindByID(ctx, id)
 }
 
+// GetAuthorityByAdmin returns the primary authority managed by the given user.
 func (s *AuthorityService) GetAuthorityByAdmin(ctx context.Context, adminUserID string) (*model.Authority, error) {
 	return s.authorityRepo.FindByAdminUser(ctx, adminUserID)
 }
 
+// GetAuthoritiesByAdmin returns all authorities managed by the given user.
 func (s *AuthorityService) GetAuthoritiesByAdmin(ctx context.Context, adminUserID string) ([]model.Authority, error) {
 	return s.authorityRepo.FindAllByAdminUser(ctx, adminUserID)
 }
 
+// ListAuthorities returns all authorities, optionally filtered to active only.
 func (s *AuthorityService) ListAuthorities(ctx context.Context, activeOnly bool) ([]model.Authority, error) {
 	return s.authorityRepo.FindAll(ctx, activeOnly)
 }
 
+// UpdateAuthority persists changes to an authority. If the admin user is being
+// reassigned, the new admin must hold the responder_admin role.
 func (s *AuthorityService) UpdateAuthority(ctx context.Context, authority *model.Authority) error {
 	log := util.GetLogger()
 
@@ -101,6 +114,7 @@ func (s *AuthorityService) UpdateAuthority(ctx context.Context, authority *model
 	return nil
 }
 
+// DeleteAuthority removes an authority by ID.
 func (s *AuthorityService) DeleteAuthority(ctx context.Context, id string) error {
 	log := util.GetLogger()
 
@@ -113,8 +127,8 @@ func (s *AuthorityService) DeleteAuthority(ctx context.Context, id string) error
 	return nil
 }
 
-// AssignAdmin assigns a user to manage an authority.
-// If the user doesn't have responder_admin role, they will be auto-promoted.
+// AssignAdmin assigns a user as the manager of an authority. If the user does
+// not already hold the responder_admin role, they are automatically promoted.
 func (s *AuthorityService) AssignAdmin(ctx context.Context, authorityID, adminUserID string) error {
 	log := util.GetLogger()
 
@@ -153,8 +167,9 @@ func (s *AuthorityService) AssignAdmin(ctx context.Context, authorityID, adminUs
 	return nil
 }
 
-// RemoveAdmin removes a user from managing an authority and demotes them to 'user' role
-// if they are not admin of any other authority.
+// RemoveAdmin removes the admin from an authority. If the removed user is not
+// an admin of any other authority and holds only the responder_admin role,
+// they are automatically demoted to the user role.
 func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) error {
 	log := util.GetLogger()
 

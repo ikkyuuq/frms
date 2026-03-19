@@ -12,6 +12,13 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// EmergencyService manages the full lifecycle of emergency incidents from
+// creation through resolution. It coordinates alert dispatch, team
+// assignments, authority acceptance, and real-time synchronisation with
+// Firebase Realtime Database for mobile clients.
+//
+// The service also runs a background expiry worker that automatically marks
+// pending emergencies as expired after a configurable timeout.
 type EmergencyService struct {
 	dbClient            *client.DatabaseClient
 	emergencyRepo       *repository.EmergencyRepository
@@ -21,6 +28,7 @@ type EmergencyService struct {
 	notificationService *NotificationService
 }
 
+// NewEmergencyService creates a new EmergencyService with all required dependencies.
 func NewEmergencyService(
 	dbClient *client.DatabaseClient,
 	emergencyRepo *repository.EmergencyRepository,
@@ -39,8 +47,12 @@ func NewEmergencyService(
 	}
 }
 
+// EmergencyExpiryMinutes is the maximum age a pending emergency may reach
+// before the background expiry worker marks it as expired.
 const EmergencyExpiryMinutes = 30
 
+// CreateEmergency persists a new emergency record and logs the creation event.
+// Returns the source identifier used for alert correlation.
 func (s *EmergencyService) CreateEmergency(ctx context.Context, emergency *model.Emergency) (string, error) {
 	log := util.GetLogger()
 
@@ -55,7 +67,11 @@ func (s *EmergencyService) CreateEmergency(ctx context.Context, emergency *model
 	return source, nil
 }
 
-// TriggerEmergency creates an emergency, creates an alert, and dispatches notifications.
+// TriggerEmergency is the end-to-end emergency creation flow: it creates the
+// emergency record, builds a critical-severity alert, dispatches notifications
+// to nearby users and authorities, and syncs the state to Firebase RTDB.
+// The operation includes rollback logic that cleans up created resources if a
+// downstream step fails.
 func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, requesterUserID, message string, emergencyType model.EmergencyType, numberOfPeople int, location model.Location) error {
 	log := util.GetLogger()
 	if err := ctx.Err(); err != nil {
@@ -136,6 +152,8 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 	return nil
 }
 
+// CancelEmergency permanently deletes a pending emergency created by the
+// given user, removing it from both the database and Firebase RTDB.
 func (s *EmergencyService) CancelEmergency(ctx context.Context, firebaseUID string) error {
 	log := util.GetLogger()
 
@@ -166,6 +184,8 @@ func (s *EmergencyService) CancelEmergency(ctx context.Context, firebaseUID stri
 	return nil
 }
 
+// AcceptEmergency transitions an emergency from pending to accepted status.
+// The requester cannot accept their own emergency.
 func (s *EmergencyService) AcceptEmergency(ctx context.Context, emergencyID, userID string, teamID *string) error {
 	log := util.GetLogger()
 
@@ -197,6 +217,8 @@ func (s *EmergencyService) AcceptEmergency(ctx context.Context, emergencyID, use
 	return nil
 }
 
+// AcceptEmergencyForAuthority accepts an emergency on behalf of an authority.
+// The caller must be the assigned admin of the specified authority.
 func (s *EmergencyService) AcceptEmergencyForAuthority(ctx context.Context, emergencyID, userID, authorityID string) error {
 	log := util.GetLogger()
 
@@ -242,6 +264,9 @@ func (s *EmergencyService) AcceptEmergencyForAuthority(ctx context.Context, emer
 	return nil
 }
 
+// CancelAuthorityAcceptance reverts an authority-level acceptance, returning
+// the emergency to pending status. Only the responder admin who originally
+// accepted may cancel.
 func (s *EmergencyService) CancelAuthorityAcceptance(ctx context.Context, emergencyID, userID string) error {
 	log := util.GetLogger()
 
@@ -291,8 +316,10 @@ func (s *EmergencyService) CancelAuthorityAcceptance(ctx context.Context, emerge
 	return nil
 }
 
-// AssignEmergencyToTeam assigns a team to an emergency. Can be called multiple times for different teams.
-// First assignment transitions accepted -> assigned. Additional teams are added to existing assignments.
+// AssignEmergencyToTeam assigns a response team to an emergency. It may be
+// called multiple times to assign additional teams. The first assignment
+// transitions the emergency from accepted to assigned. Each invocation notifies
+// the team leads via a dedicated alert.
 func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyID, teamID, assignerID string) error {
 	log := util.GetLogger()
 
@@ -400,6 +427,8 @@ func (s *EmergencyService) AssignEmergencyToTeam(ctx context.Context, emergencyI
 	return nil
 }
 
+// UpdateStatus transitions an emergency to a new lifecycle status, validating
+// that the transition is permitted by the state machine.
 func (s *EmergencyService) UpdateStatus(ctx context.Context, emergencyID, actorID string, newStatus model.EmergencyStatus) error {
 	log := util.GetLogger()
 
@@ -429,6 +458,8 @@ func (s *EmergencyService) UpdateStatus(ctx context.Context, emergencyID, actorI
 	return nil
 }
 
+// ResolveEmergency marks an emergency as resolved with the provided notes and
+// removes it from Firebase RTDB.
 func (s *EmergencyService) ResolveEmergency(ctx context.Context, emergencyID, actorID, notes string) error {
 	log := util.GetLogger()
 
@@ -460,8 +491,9 @@ func (s *EmergencyService) ResolveEmergency(ctx context.Context, emergencyID, ac
 	return nil
 }
 
-// AcceptByTeam allows a team lead to accept their team's assignment.
-// The first accepted team transitions the emergency from assigned -> dispatched.
+// AcceptByTeam allows a team lead to accept their team's assignment to an
+// emergency. The first accepted team transitions the status from assigned to
+// dispatched.
 func (s *EmergencyService) AcceptByTeam(ctx context.Context, emergencyID, teamID, userID string) error {
 	log := util.GetLogger()
 
@@ -507,7 +539,8 @@ func (s *EmergencyService) AcceptByTeam(ctx context.Context, emergencyID, teamID
 	return nil
 }
 
-// RejectByTeam allows a team lead to reject their team's assignment.
+// RejectByTeam allows a team lead to reject their team's assignment with a
+// reason string that is recorded in the event log.
 func (s *EmergencyService) RejectByTeam(ctx context.Context, emergencyID, teamID, userID, reason string) error {
 	log := util.GetLogger()
 
@@ -544,10 +577,13 @@ func (s *EmergencyService) RejectByTeam(ctx context.Context, emergencyID, teamID
 	return nil
 }
 
+// AddNote appends a free-text note to the emergency event log.
 func (s *EmergencyService) AddNote(ctx context.Context, emergencyID, actorID, note string) error {
 	return s.logEvent(ctx, emergencyID, &actorID, "note_added", nil, nil, map[string]any{"note": note})
 }
 
+// FindByID returns an emergency by ID, including its event log and team
+// assignments.
 func (s *EmergencyService) FindByID(ctx context.Context, id string) (*model.Emergency, error) {
 	e, err := s.emergencyRepo.FindByID(ctx, id)
 	if err != nil {
@@ -564,6 +600,8 @@ func (s *EmergencyService) FindByID(ctx context.Context, id string) (*model.Emer
 	return e, nil
 }
 
+// FindByIDWithNames returns an emergency with joined display names for related
+// entities (requester, authority, team).
 func (s *EmergencyService) FindByIDWithNames(ctx context.Context, id string) (*model.Emergency, error) {
 	e, err := s.emergencyRepo.FindByIDWithNames(ctx, id)
 	if err != nil {
@@ -577,10 +615,14 @@ func (s *EmergencyService) FindByIDWithNames(ctx context.Context, id string) (*m
 	return e, nil
 }
 
+// FindNearby returns all emergencies within the system's configured geofence.
 func (s *EmergencyService) FindNearby(ctx context.Context) ([]model.Emergency, error) {
 	return s.emergencyRepo.FindNearby(ctx)
 }
 
+// FindForUser returns emergencies visible to the given user based on their role:
+// admins see all nearby, responder_admins see pending + their authority's,
+// responders see their teams', and regular users see all nearby.
 func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -646,7 +688,9 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 	return s.emergencyRepo.FindNearby(ctx)
 }
 
-// CanUserViewEmergency checks if a user can view a specific emergency.
+// CanUserViewEmergency checks whether the user has read access to the given
+// emergency. Responder admins always have access; responders only see emergencies
+// assigned to teams they belong to.
 func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
 	if user.HasRole(model.UserRoleResponderAdmin) {
 		return true
@@ -671,7 +715,9 @@ func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model
 	return true
 }
 
-// CanUserActOnEmergency checks if a user can take actions on an emergency.
+// CanUserActOnEmergency checks whether the user can perform write operations
+// (accept, reject, resolve, etc.) on the given emergency. Only team leads of
+// assigned teams and responder_admins may act.
 func (s *EmergencyService) CanUserActOnEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
 	if user.HasRole(model.UserRoleResponderAdmin) {
 		return true
@@ -691,6 +737,8 @@ func (s *EmergencyService) CanUserActOnEmergency(ctx context.Context, user *mode
 	return false
 }
 
+// FindRecentByUser returns the most recent emergency for a Firebase user within
+// the given minute window. Automatically expires stale pending emergencies.
 func (s *EmergencyService) FindRecentByUser(ctx context.Context, firebaseUID string, minute int) (*model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -715,14 +763,19 @@ func (s *EmergencyService) FindRecentByUser(ctx context.Context, firebaseUID str
 	return emergency, nil
 }
 
+// GetDashboardStats returns aggregated emergency statistics for the dashboard.
 func (s *EmergencyService) GetDashboardStats(ctx context.Context) (*repository.EmergencyStats, error) {
 	return s.emergencyRepo.GetDashboardStats(ctx)
 }
 
+// GetEventLog returns the full audit trail of events for an emergency.
 func (s *EmergencyService) GetEventLog(ctx context.Context, emergencyID string) ([]model.EmergencyEvent, error) {
 	return s.emergencyRepo.FindEventsByEmergencyID(ctx, emergencyID)
 }
 
+// StartExpiryWorker launches a background goroutine that periodically checks
+// for pending emergencies older than EmergencyExpiryMinutes and marks them as
+// expired. The worker respects context cancellation for graceful shutdown.
 func (s *EmergencyService) StartExpiryWorker(ctx context.Context) {
 	log := util.GetLogger()
 	log.Info().Msg("Starting emergency expiry background worker - only expires PENDING emergencies")
@@ -743,6 +796,8 @@ func (s *EmergencyService) StartExpiryWorker(ctx context.Context) {
 	}()
 }
 
+// expirePendingEmergencies finds and expires all pending emergencies that have
+// exceeded the configured timeout.
 func (s *EmergencyService) expirePendingEmergencies(ctx context.Context) {
 	log := util.GetLogger()
 
@@ -774,6 +829,8 @@ func (s *EmergencyService) expirePendingEmergencies(ctx context.Context) {
 	}
 }
 
+// syncEmergencyStrict writes the emergency to Firebase RTDB and returns an error
+// on failure (used during the critical creation path).
 func (s *EmergencyService) syncEmergencyStrict(ctx context.Context, emergency *model.Emergency) error {
 	if s.dbClient == nil {
 		return nil
@@ -787,6 +844,8 @@ func (s *EmergencyService) syncEmergencyStrict(ctx context.Context, emergency *m
 	return nil
 }
 
+// rollbackFailedTrigger cleans up resources created during a failed
+// TriggerEmergency call, deleting the alert, emergency, and RTDB entry.
 func (s *EmergencyService) rollbackFailedTrigger(emergencyID, alertID string) {
 	log := util.GetLogger()
 
@@ -815,6 +874,8 @@ func (s *EmergencyService) rollbackFailedTrigger(emergencyID, alertID string) {
 
 // --- Helpers ---
 
+// syncToFirebase writes ("set") or removes ("delete") the emergency data in
+// Firebase RTDB based on the specified action.
 func (s *EmergencyService) syncToFirebase(ctx context.Context, emergency *model.Emergency, action string) {
 	if s.dbClient == nil {
 		return
@@ -834,6 +895,7 @@ func (s *EmergencyService) syncToFirebase(ctx context.Context, emergency *model.
 	}
 }
 
+// logEvent appends a structured event entry to the emergency's audit trail.
 func (s *EmergencyService) logEvent(ctx context.Context, emergencyID string, actorID *string, eventType string, oldStatus, newStatus *string, metadata map[string]any) error {
 	event := &model.EmergencyEvent{
 		EmergencyID: emergencyID,
@@ -851,6 +913,7 @@ func (s *EmergencyService) logEvent(ctx context.Context, emergencyID string, act
 	return nil
 }
 
+// strPtr is a helper that returns a pointer to the given string literal.
 func strPtr(s string) *string {
 	return &s
 }

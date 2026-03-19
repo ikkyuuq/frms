@@ -1,5 +1,12 @@
+/**
+ * @fileoverview 404 Not Found page displayed when no route matches the current URL.
+ *
+ * Shows a centered error message with a link back to the home page.
+ */
+
 import { Link } from "react-router";
 
+/** Renders a simple 404 page with a "Go home" link. */
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">

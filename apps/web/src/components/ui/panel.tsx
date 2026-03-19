@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Side panel / detail drawer component with mobile bottom-sheet layout.
+ *
+ * Provides a floating side panel (left or right aligned) that renders as a
+ * bottom sheet on mobile. Includes optional header with title, subtitle, close
+ * button, and action buttons. Also exports `PanelSection`, `PanelStat`, and
+ * `PanelAlert` sub-components for structured content inside the panel.
+ */
+
 import {
   forwardRef,
   useEffect,
@@ -7,14 +16,26 @@ import {
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 
+/** Props for the {@link Panel} component. */
 interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
+  /** Side of the screen the panel appears on (desktop only). Defaults to `"right"`. */
   position?: "left" | "right";
+  /** Panel width preset. Defaults to `"md"` (320px). */
   width?: "sm" | "md" | "lg" | "xl";
+  /** Callback fired when the close button is pressed. Hides the close button when omitted. */
   onClose?: () => void;
+  /** Panel header title text or element. */
   title?: ReactNode;
+  /** Secondary subtitle displayed below the title. */
   subtitle?: ReactNode;
+  /** Additional action buttons rendered next to the close button in the header. */
   headerActions?: ReactNode;
+  /** When `true`, shows a centered spinner instead of children. */
   loading?: boolean;
+  /**
+   * When `true` (default), the panel floats absolutely over the content.
+   * When `false`, the panel fills its parent container.
+   */
   floating?: boolean;
 }
 
@@ -128,13 +149,18 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
 );
 Panel.displayName = "Panel";
 
+/** Props for the {@link PanelSection} sub-component. */
 interface PanelSectionProps extends Omit<
   HTMLAttributes<HTMLDivElement>,
   "title"
 > {
+  /** Section header title (rendered as uppercase tracking-wider text). */
   title?: ReactNode;
+  /** Optional icon rendered before the title. */
   icon?: ReactNode;
+  /** Reserved for future collapsible behavior. */
   collapsible?: boolean;
+  /** Reserved for future collapsible behavior. */
   defaultOpen?: boolean;
 }
 
@@ -164,11 +190,17 @@ const PanelSection = forwardRef<HTMLDivElement, PanelSectionProps>(
 );
 PanelSection.displayName = "PanelSection";
 
+/** Props for the {@link PanelStat} sub-component. */
 interface PanelStatProps {
+  /** Label describing the statistic. */
   label: string;
+  /** The primary value to display (string or element). */
   value: ReactNode;
+  /** Optional icon rendered in a rounded container next to the value. */
   icon?: ReactNode;
+  /** Trend direction indicator. */
   trend?: "up" | "down" | "neutral";
+  /** Textual description of the trend (e.g. "+5%"). */
   trendValue?: string;
 }
 
@@ -208,10 +240,15 @@ function PanelStat({ label, value, icon, trend, trendValue }: PanelStatProps) {
   );
 }
 
+/** Props for the {@link PanelAlert} sub-component. */
 interface PanelAlertProps {
+  /** Visual severity of the alert. Defaults to `"info"`. */
   variant?: "info" | "warning" | "success" | "error";
+  /** Optional bold title rendered above the children. */
   title?: string;
+  /** Alert body content. */
   children: ReactNode;
+  /** Optional icon rendered to the left of the content. */
   icon?: ReactNode;
 }
 

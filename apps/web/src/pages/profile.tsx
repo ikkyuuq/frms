@@ -1,3 +1,12 @@
+/**
+ * @fileoverview User profile and settings page.
+ *
+ * Displays user identity (avatar, name, role, verification status), contact
+ * information, notification preferences (push and email toggles), FCM token
+ * management, notification radius slider, and a sign-out button. Settings are
+ * persisted via the user service API.
+ */
+
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
@@ -19,6 +28,7 @@ import {
 } from "lucide-react";
 import { useFCM } from "@/hooks/use-fcm";
 
+/** User profile and notification settings page. */
 export default function ProfilePage() {
   const { user, firebaseUser, signOut } = useAuth();
   const qc = useQueryClient();

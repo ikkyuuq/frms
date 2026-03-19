@@ -1,3 +1,7 @@
+// Package client provides wrappers around external service SDKs.
+//
+// This file contains the OpenWeatherMap API client for fetching weather data
+// and precipitation map tiles from the OneCall 3.0 and tile map endpoints.
 package client
 
 import (
@@ -13,12 +17,16 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// OpenWeatherMapClient holds the API key, cache TTL, and HTTP client for
+// communicating with the OpenWeatherMap API.
 type OpenWeatherMapClient struct {
 	apiKey string
 	Cache  time.Duration
 	client http.Client
 }
 
+// NewOpenWeatherMapClient creates a new OpenWeatherMap client from the weather
+// configuration. The HTTP client has a 30-second timeout.
 func NewOpenWeatherMapClient(cfg *config.WeatherConfig) *OpenWeatherMapClient {
 	return &OpenWeatherMapClient{
 		apiKey: cfg.APIKey,
@@ -27,7 +35,9 @@ func NewOpenWeatherMapClient(cfg *config.WeatherConfig) *OpenWeatherMapClient {
 	}
 }
 
-// GetWeather fetches all weather data (current, hourly, daily) in a single API call
+// GetWeather fetches current, hourly, and daily weather forecasts in a single
+// call to the OpenWeatherMap OneCall 3.0 API. Minutely and alerts data are
+// excluded to reduce payload size.
 func (c *OpenWeatherMapClient) GetWeather(lat, lon float64) (*model.WeatherResponse, error) {
 	log := util.GetLogger()
 	endpoint := "https://api.openweathermap.org/data/3.0/onecall"
@@ -59,7 +69,9 @@ func (c *OpenWeatherMapClient) GetWeather(lat, lon float64) (*model.WeatherRespo
 	return &weatherResponse, nil
 }
 
-// GetRainPrecipitationLayer fetches precipitation tile from OpenWeatherMap and returns raw PNG bytes
+// GetRainPrecipitationLayer fetches a single precipitation map tile (PNG) from
+// the OpenWeatherMap tile API at the given slippy map coordinates (zoom/x/y).
+// Returns raw PNG bytes that can be streamed directly to the client.
 func (c *OpenWeatherMapClient) GetRainPrecipitationLayer(z, x, y int) ([]byte, error) {
 	log := util.GetLogger()
 	endpoint := fmt.Sprintf("https://maps.openweathermap.org/maps/2.0/weather/PR0/%d/%d/%d", z, x, y)

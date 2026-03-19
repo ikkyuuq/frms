@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -8,16 +10,18 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// NotificationHandler handles user notification retrieval, read status, and unread counts.
 type NotificationHandler struct {
 	notificationService *service.NotificationService
 }
 
+// NewNotificationHandler creates a new NotificationHandler backed by the given NotificationService.
 func NewNotificationHandler(notificationService *service.NotificationService) *NotificationHandler {
 	return &NotificationHandler{notificationService}
 }
 
-// GetNotificationsByID retrieves a single notification.
-// Security: verifies the notification belongs to the authenticated user.
+// GetNotificationsByID retrieves a single notification by ID.
+// Verifies ownership: the notification must belong to the authenticated user.
 func (h *NotificationHandler) GetNotificationsByID(w http.ResponseWriter, r *http.Request) {
 	notificationID := chi.URLParam(r, "id")
 	if notificationID == "" {
@@ -46,8 +50,8 @@ func (h *NotificationHandler) GetNotificationsByID(w http.ResponseWriter, r *htt
 	respondSuccess(w, "Notification retrieved successfully", notification)
 }
 
-// GetUserNotifications returns notifications for the authenticated user.
-// Security: always uses authenticated user from context.
+// GetUserNotifications returns all notifications for the authenticated user,
+// including associated alert details.
 func (h *NotificationHandler) GetUserNotifications(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -65,7 +69,7 @@ func (h *NotificationHandler) GetUserNotifications(w http.ResponseWriter, r *htt
 }
 
 // MarkAsRead marks a single notification as read.
-// Security: verifies the notification belongs to the authenticated user.
+// Verifies ownership before marking.
 func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {
 	notificationID := chi.URLParam(r, "id")
 	if notificationID == "" {
@@ -99,7 +103,6 @@ func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request)
 }
 
 // MarkAllAsRead marks all notifications as read for the authenticated user.
-// Security: always uses authenticated user from context.
 func (h *NotificationHandler) MarkAllAsRead(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -115,8 +118,7 @@ func (h *NotificationHandler) MarkAllAsRead(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "All notifications marked as read", nil)
 }
 
-// GetUnreadCount returns unread notification count for the authenticated user.
-// Security: always uses authenticated user from context.
+// GetUnreadCount returns the number of unread notifications for the authenticated user.
 func (h *NotificationHandler) GetUnreadCount(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {

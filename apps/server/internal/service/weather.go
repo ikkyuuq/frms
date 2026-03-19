@@ -10,17 +10,28 @@ import (
 	gocache "github.com/patrickmn/go-cache"
 )
 
+// WeatherService fetches weather data from the OpenWeatherMap One Call API and
+// serves it through an in-memory cache with per-component TTLs:
+//
+//   - current:   5 minutes
+//   - hourly:    1 hour
+//   - daily:     12 hours
+//   - tile:      5 minutes
+//
+// A single API call populates all three caches simultaneously, so individual
+// endpoint requests only trigger a network round-trip when their specific cache
+// segment misses.
+type WeatherService struct {
+	client *c.OpenWeatherMapClient
+	cache  *gocache.Cache
+}
+
 const (
 	currentCacheTTL = 5 * time.Minute
 	hourlyCacheTTL  = 1 * time.Hour
 	dailyCacheTTL   = 12 * time.Hour
 	tileCacheTTL    = 5 * time.Minute
 )
-
-type WeatherService struct {
-	client *c.OpenWeatherMapClient
-	cache  *gocache.Cache
-}
 
 func NewWeatherService(client *c.OpenWeatherMapClient) *WeatherService {
 	return &WeatherService{

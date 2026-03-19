@@ -1,3 +1,14 @@
+-- =============================================================================
+-- Migration: 000011_device_distance_thresholds
+-- Direction: DOWN
+-- Description: Reverts distance-based thresholds and restores original column names.
+--
+-- Actions:
+--   - Renames water_surface_distance back to water_level
+--   - Restores water_level_threshold into devices.metadata from threshold.safe
+--   - Drops the threshold column from devices
+-- =============================================================================
+
 -- Revert fixed threshold structure and restore water_level column
 
 DO $$

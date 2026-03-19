@@ -9,14 +9,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// NotificationRepository manages user-facing notification records in PostgreSQL.
+// Each notification is linked to an alert and a user, and supports read/unread tracking
+// and delivery status across push, email, and SMS channels.
 type NotificationRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewNotificationRepository returns a NotificationRepository backed by the given connection pool.
 func NewNotificationRepository(db *pgxpool.Pool) *NotificationRepository {
 	return &NotificationRepository{db: db}
 }
 
+// CreateNotification inserts a new notification and populates its generated ID.
 func (r *NotificationRepository) CreateNotification(ctx context.Context, notification *model.Notification) error {
 	log := util.GetLogger()
 
@@ -31,6 +36,7 @@ func (r *NotificationRepository) CreateNotification(ctx context.Context, notific
 	return nil
 }
 
+// UpdateNotificationStatus sets the delivery status of the given notification.
 func (r *NotificationRepository) UpdateNotificationStatus(ctx context.Context, notificationID string, notificationStatus model.NotificationStatus) error {
 	log := util.GetLogger()
 
@@ -43,6 +49,7 @@ func (r *NotificationRepository) UpdateNotificationStatus(ctx context.Context, n
 	return nil
 }
 
+// FindNotificationByID returns the notification matching the given ID.
 func (r *NotificationRepository) FindNotificationByID(ctx context.Context, notificationID string) (*model.Notification, error) {
 	log := util.GetLogger()
 
@@ -60,6 +67,7 @@ func (r *NotificationRepository) FindNotificationByID(ctx context.Context, notif
 	return &notification, nil
 }
 
+// FindNotificationsRecent returns the most recent notifications up to the given limit.
 func (r *NotificationRepository) FindNotificationsRecent(ctx context.Context, limit int) ([]model.Notification, error) {
 	log := util.GetLogger()
 
@@ -102,6 +110,7 @@ func (r *NotificationRepository) FindNotificationsRecent(ctx context.Context, li
 	return notifications, nil
 }
 
+// HasNotification reports whether a notification already exists for the given alert-user pair.
 func (r *NotificationRepository) HasNotification(ctx context.Context, alertID, userID string) (bool, error) {
 	var count int
 	query := `SELECT COUNT(*) FROM notifications WHERE alert_id = $1 AND user_id = $2`
@@ -112,6 +121,7 @@ func (r *NotificationRepository) HasNotification(ctx context.Context, alertID, u
 	return count > 0, nil
 }
 
+// FindNotificationByUserID returns all notifications for the given user ID, newest first.
 func (r *NotificationRepository) FindNotificationByUserID(ctx context.Context, userID string) ([]model.Notification, error) {
 	log := util.GetLogger()
 
@@ -154,7 +164,7 @@ func (r *NotificationRepository) FindNotificationByUserID(ctx context.Context, u
 	return notifications, nil
 }
 
-// FindNotificationsWithAlertByUserID returns notifications with their associated alert details
+// FindNotificationsWithAlertByUserID returns notifications joined with their associated alert details.
 func (r *NotificationRepository) FindNotificationsWithAlertByUserID(ctx context.Context, userID string) ([]model.NotificationWithAlert, error) {
 	log := util.GetLogger()
 
@@ -206,7 +216,7 @@ func (r *NotificationRepository) FindNotificationsWithAlertByUserID(ctx context.
 	return results, nil
 }
 
-// MarkAsRead marks a single notification as read
+// MarkAsRead marks a single notification as read.
 func (r *NotificationRepository) MarkAsRead(ctx context.Context, notificationID string) error {
 	log := util.GetLogger()
 
@@ -219,7 +229,7 @@ func (r *NotificationRepository) MarkAsRead(ctx context.Context, notificationID 
 	return nil
 }
 
-// MarkAllAsReadByUserID marks all notifications for a user as read
+// MarkAllAsReadByUserID marks every unread notification for the given user as read.
 func (r *NotificationRepository) MarkAllAsReadByUserID(ctx context.Context, userID string) error {
 	log := util.GetLogger()
 
@@ -232,7 +242,7 @@ func (r *NotificationRepository) MarkAllAsReadByUserID(ctx context.Context, user
 	return nil
 }
 
-// CountUnreadByUserID returns count of unread notifications for a user
+// CountUnreadByUserID returns the number of unread notifications for the given user ID.
 func (r *NotificationRepository) CountUnreadByUserID(ctx context.Context, userID string) (int, error) {
 	var count int
 	query := `SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND is_read = FALSE`
@@ -247,7 +257,8 @@ func (r *NotificationRepository) CountUnreadByUserID(ctx context.Context, userID
 // Firebase UID-based methods (resolve firebase_uid -> user_id internally)
 // ============================================================================
 
-// FindNotificationsWithAlertByFirebaseUID returns notifications with alert details using firebase_uid
+// FindNotificationsWithAlertByFirebaseUID returns notifications with alert details,
+// resolving the user via their Firebase UID by joining the users table.
 func (r *NotificationRepository) FindNotificationsWithAlertByFirebaseUID(ctx context.Context, firebaseUID string) ([]model.NotificationWithAlert, error) {
 	log := util.GetLogger()
 
@@ -300,7 +311,8 @@ func (r *NotificationRepository) FindNotificationsWithAlertByFirebaseUID(ctx con
 	return results, nil
 }
 
-// MarkAllAsReadByFirebaseUID marks all notifications for a user as read using firebase_uid
+// MarkAllAsReadByFirebaseUID marks all unread notifications as read for the user
+// identified by Firebase UID.
 func (r *NotificationRepository) MarkAllAsReadByFirebaseUID(ctx context.Context, firebaseUID string) error {
 	log := util.GetLogger()
 
@@ -317,7 +329,8 @@ func (r *NotificationRepository) MarkAllAsReadByFirebaseUID(ctx context.Context,
 	return nil
 }
 
-// CountUnreadByFirebaseUID returns count of unread notifications using firebase_uid
+// CountUnreadByFirebaseUID returns the number of unread notifications for the user
+// identified by Firebase UID.
 func (r *NotificationRepository) CountUnreadByFirebaseUID(ctx context.Context, firebaseUID string) (int, error) {
 	var count int
 	query := `

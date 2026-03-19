@@ -22,18 +22,23 @@ const (
 	StaleAlertThreshold = 30 * time.Minute
 )
 
-// AlertEngine processes pending alerts that failed initial dispatch.
-// It runs as a background goroutine, periodically checking for pending
-// alerts and retrying dispatch up to MaxRetryAttempts times.
+// AlertEngine is a background worker that periodically retries dispatch for
+// alerts that remain in pending status after their initial delivery attempt.
+// It prevents a single failed dispatch from permanently silencing a valid alert
+// by re-attempting up to MaxRetryAttempts times. Alerts that remain pending
+// beyond StaleAlertThreshold are dismissed to prevent infinite retry loops.
 type AlertEngine struct {
 	alertRepo    *repository.AlertRepository
 	alertService *AlertService
 }
 
+// NewAlertEngine creates a new AlertEngine with the given repository and service.
 func NewAlertEngine(alertRepo *repository.AlertRepository, alertService *AlertService) *AlertEngine {
 	return &AlertEngine{alertRepo, alertService}
 }
 
+// Start runs the alert engine loop until the context is cancelled. It ticks
+// every AlertEngineInterval, processing all pending alerts in each cycle.
 func (e *AlertEngine) Start(ctx context.Context) {
 	ticker := time.NewTicker(AlertEngineInterval)
 	defer ticker.Stop()
@@ -48,6 +53,9 @@ func (e *AlertEngine) Start(ctx context.Context) {
 	}
 }
 
+// processPending fetches all pending alerts, dismisses stale ones, and retries
+// dispatch for the rest. Alerts that fail retry are reverted to pending for the
+// next cycle.
 func (e *AlertEngine) processPending(ctx context.Context) {
 	log := util.GetLogger()
 

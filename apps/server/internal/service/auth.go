@@ -1,3 +1,6 @@
+// Package service contains the core business logic for the Flood Risk Monitoring
+// and Emergency Response System (FRMS). Services coordinate between repositories,
+// external clients, and other services to implement domain operations.
 package service
 
 import (
@@ -11,16 +14,18 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
-// AuthService handles Firebase-based authentication
-// All auth is done via Firebase - this service syncs user data to the backend
+// AuthService handles Firebase-based authentication.
+// It verifies ID tokens issued by Firebase Auth, syncs user profiles to the
+// backend database on login, manages role assignments, and registers/revokes
+// FCM device tokens for push notifications.
 type AuthService struct {
 	userRepo     *repository.UserRepository
 	endpointRepo *repository.NotificationEndpointRepository
 	authClient   *client.AuthClient
 }
 
-// NewAuthService creates a new auth service
-// Note: jwtConfig is kept for backward compatibility but not used with Firebase-only auth
+// NewAuthService creates a new AuthService wired with the given repositories
+// and Firebase auth client.
 func NewAuthService(
 	userRepo *repository.UserRepository,
 	endpointRepo *repository.NotificationEndpointRepository,
@@ -33,8 +38,9 @@ func NewAuthService(
 	}
 }
 
-// FirebaseAuth validates a Firebase ID token and syncs/creates user in backend
-// This is the main authentication method - used for all auth types (email, phone, social)
+// FirebaseAuth validates a Firebase ID token, extracts identity claims, and
+// either creates a new user record or updates an existing one. It is the
+// primary sign-in entry point, supporting email, phone, and social providers.
 func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.User, error) {
 	log := util.GetLogger()
 
@@ -157,8 +163,9 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 	return user, nil
 }
 
-// VerifyIDToken validates a Firebase ID token and returns the claims
-// Used by middleware to authenticate requests
+// VerifyIDToken validates a Firebase ID token and returns a claims map enriched
+// with the user's role from the backend database. Used by auth middleware to
+// authenticate incoming HTTP requests.
 func (s *AuthService) VerifyIDToken(ctx context.Context, idToken string) (map[string]interface{}, error) {
 	log := util.GetLogger()
 
@@ -193,12 +200,13 @@ func (s *AuthService) VerifyIDToken(ctx context.Context, idToken string) (map[st
 	}, nil
 }
 
-// GetUserByFirebaseUID retrieves a user by their Firebase UID
+// GetUserByFirebaseUID retrieves a user by their Firebase UID.
 func (s *AuthService) GetUserByFirebaseUID(ctx context.Context, uid string) (*model.User, error) {
 	return s.userRepo.FindByFirebaseUID(ctx, uid)
 }
 
-// AssignRole assigns a role to a user (admin function)
+// AssignRole assigns the given role to a user. This is an administrative
+// operation typically restricted to admin users via RBAC middleware.
 func (s *AuthService) AssignRole(ctx context.Context, userID, role string) error {
 	log := util.GetLogger()
 
@@ -222,7 +230,9 @@ func (s *AuthService) AssignRole(ctx context.Context, userID, role string) error
 	return nil
 }
 
-// RegisterDeviceToken registers an FCM device token for a specific installation.
+// RegisterDeviceToken registers (or upserts) an FCM device token associated
+// with the given installation ID and platform. The token is stored as an active
+// notification endpoint for subsequent push delivery.
 func (s *AuthService) RegisterDeviceToken(
 	ctx context.Context,
 	userID,
@@ -255,7 +265,8 @@ func (s *AuthService) RegisterDeviceToken(
 	return nil
 }
 
-// RegisterDeviceTokenByFirebaseUID registers endpoint using Firebase UID.
+// RegisterDeviceTokenByFirebaseUID registers a device token by first resolving
+// the internal user ID from a Firebase UID, then delegating to RegisterDeviceToken.
 func (s *AuthService) RegisterDeviceTokenByFirebaseUID(
 	ctx context.Context,
 	firebaseUID,
@@ -292,7 +303,8 @@ func (s *AuthService) RegisterDeviceTokenByFirebaseUID(
 	return nil
 }
 
-// DeleteDeviceToken revokes notification endpoint for current installation.
+// DeleteDeviceToken revokes the notification endpoint for the specified
+// installation and platform, preventing further push delivery to that device.
 func (s *AuthService) DeleteDeviceToken(
 	ctx context.Context,
 	userID,
@@ -323,6 +335,9 @@ func (s *AuthService) DeleteDeviceToken(
 	return nil
 }
 
+// isIdentityVerified determines whether a user's identity should be considered
+// verified based on their email verification status, phone presence, or the
+// trustworthiness of their OAuth provider (Google, Facebook, Apple).
 func isIdentityVerified(email string, emailVerified bool, phone string, provider string) bool {
 	if emailVerified || strings.TrimSpace(phone) != "" {
 		return true

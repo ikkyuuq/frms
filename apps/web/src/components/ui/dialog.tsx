@@ -1,14 +1,32 @@
+/**
+ * @fileoverview Modal dialog component with mobile bottom-sheet and desktop centered styles.
+ *
+ * Renders a modal overlay that closes on Escape key or backdrop click. On mobile
+ * the dialog slides up from the bottom with a drag indicator; on desktop it
+ * centers with a max-width constraint. Body scroll is locked while open.
+ */
+
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 
+/** Props for the {@link Dialog} component. */
 interface DialogProps {
+  /** Controls whether the dialog is visible. */
   open: boolean;
+  /** Callback fired when the dialog should close (backdrop click, Escape, close button). */
   onClose: () => void;
+  /** Dialog body content. */
   children: ReactNode;
+  /** Additional CSS classes applied to the dialog panel. */
   className?: string;
 }
 
+/**
+ * Modal dialog with responsive bottom-sheet (mobile) / centered card (desktop) layout.
+ *
+ * @param props - {@link DialogProps}
+ */
 export function Dialog({ open, onClose, children, className }: DialogProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
@@ -66,6 +84,7 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
   );
 }
 
+/** Section header rendered inside a {@link Dialog}, with right-padding for the close button. */
 export function DialogHeader({
   children,
   className,
@@ -76,6 +95,7 @@ export function DialogHeader({
   return <div className={cn("mb-4 pr-8", className)}>{children}</div>;
 }
 
+/** Title element within a {@link DialogHeader}. */
 export function DialogTitle({
   children,
   className,

@@ -9,21 +9,27 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
-// Cooldown durations per severity level.
-// After a notification is sent, the same severity won't re-trigger until the cooldown expires.
-// Higher severity always triggers immediately regardless of lower-severity cooldowns.
-var alertCooldowns = map[model.AlertSeverity]time.Duration{
-	model.AlertSeverityInfo:     2 * time.Hour,
-	model.AlertSeverityDanger:   20 * time.Minute,
-	model.AlertSeverityCritical: 10 * time.Minute,
-}
-
+// AlertService is responsible for monitoring device sensor readings, deciding
+// when to create or auto-resolve alerts, and dispatching notifications through
+// the AlertDispatcher. It enforces per-severity cooldown periods and handles
+// severity escalation (e.g., info -> danger -> critical).
 type AlertService struct {
 	deviceRepo      *repository.DeviceRepository
 	alertRepo       *repository.AlertRepository
 	alertDispatcher *AlertDispatcher
 }
 
+// alertCooldowns defines per-severity cooldown durations. After a notification
+// is dispatched for a given severity, the same severity will not re-trigger
+// until the cooldown expires. Higher-severity readings always bypass
+// lower-severity cooldowns (escalation).
+var alertCooldowns = map[model.AlertSeverity]time.Duration{
+	model.AlertSeverityInfo:     2 * time.Hour,
+	model.AlertSeverityDanger:   20 * time.Minute,
+	model.AlertSeverityCritical: 10 * time.Minute,
+}
+
+// NewAlertService creates a new AlertService with the given repositories and dispatcher.
 func NewAlertService(deviceRepo *repository.DeviceRepository, alertRepo *repository.AlertRepository, alertDispatcher *AlertDispatcher) *AlertService {
 	return &AlertService{deviceRepo, alertRepo, alertDispatcher}
 }

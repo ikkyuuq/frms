@@ -1,12 +1,29 @@
+/**
+ * @fileoverview Toggle switch component for boolean on/off controls.
+ *
+ * Renders an accessible button with `role="switch"` and `aria-checked` attribute.
+ * Displays an animated knob that slides between the off and on positions.
+ */
+
 import { cn } from "@/lib/utils";
 
+/** Props for the {@link Switch} component. */
 interface SwitchProps {
+  /** Whether the switch is in the on position. */
   checked: boolean;
+  /** Callback fired with the new checked state when toggled. */
   onChange: (checked: boolean) => void;
+  /** When `true`, the switch is non-interactive and visually muted. */
   disabled?: boolean;
+  /** Additional CSS classes applied to the switch track. */
   className?: string;
 }
 
+/**
+ * Accessible toggle switch with animated knob.
+ *
+ * @param props - {@link SwitchProps}
+ */
 export function Switch({ checked, onChange, disabled, className }: SwitchProps) {
   return (
     <button

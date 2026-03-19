@@ -1,3 +1,18 @@
+/**
+ * @file Firebase Cloud Messaging (FCM) hook and provider for push notifications.
+ *
+ * Handles the full push-notification lifecycle:
+ * - Service worker registration and activation wait
+ * - FCM token acquisition with retry logic
+ * - Backend token registration via the REST API
+ * - Foreground message listening with browser Notification display
+ * - Token re-registration and cleanup
+ *
+ * Exports:
+ * - {@link FCMProvider} — context provider (wraps the app)
+ * - {@link useFCM} — hook to read FCM state and trigger permission / re-registration
+ */
+
 import {
   createElement,
   createContext,
@@ -14,32 +29,52 @@ import { useAuth } from "./use-auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { getPushInstallationId } from "@/lib/push-installation";
 
+/** VAPID public key for requesting FCM tokens. */
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || "";
+
+/** Retry delays (ms) for token registration attempts. */
 const TOKEN_REGISTRATION_RETRY_DELAYS_MS = [0, 1200, 3000] as const;
 
+/** Result of a single `registerFCMToken` call. */
 interface RegisterTokenResult {
+  /** Whether the token was successfully obtained and registered on the backend. */
   success: boolean;
+  /** The FCM token string, or null on failure. */
   token: string | null;
+  /** When true, the caller should clear stored state and retry after re-login. */
   shouldClear?: boolean;
+  /** The error that caused the failure, if any. */
   error?: unknown;
 }
 
+/** Public API exposed by the FCM context. */
 interface FCMContextValue {
+  /** Current browser notification permission state. */
   permissionState: NotificationPermission;
+  /** Prompt the user for notification permission and register the FCM token. */
   requestPermission: () => Promise<boolean>;
+  /** Delete the current token and obtain a fresh one. */
   reRegister: () => Promise<boolean>;
+  /** Whether a token has been successfully registered with the backend. */
   isRegistered: boolean;
+  /** Whether FCM is supported in this browser environment. */
   isSupported: boolean;
+  /** Truncated preview of the current FCM token (for debugging). */
   currentToken: string | null;
 }
 
 const FCMContext = createContext<FCMContextValue | null>(null);
 
+/** Safely read the current `Notification.permission`, returning `"denied"` when unsupported. */
 function getPermissionState(): NotificationPermission {
   if (typeof Notification === "undefined") return "denied";
   return Notification.permission;
 }
 
+/**
+ * Determine whether a token registration error is transient and worth retrying.
+ * Matches against common network / service-worker failure messages.
+ */
 function isRetryableRegistrationError(error: unknown): boolean {
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
 
@@ -52,12 +87,19 @@ function isRetryableRegistrationError(error: unknown): boolean {
   );
 }
 
+/** Resolve after `ms` milliseconds using `setTimeout`. */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
   });
 }
 
+/**
+ * Wait until a service worker registration has an `active` worker.
+ *
+ * If the worker is still installing, listens for `statechange` events until
+ * it reaches the `activated` state or becomes `redundant`.
+ */
 async function waitForActiveServiceWorker(sw: ServiceWorkerRegistration): Promise<void> {
   if (sw.active) {
     return;
@@ -88,6 +130,11 @@ async function waitForActiveServiceWorker(sw: ServiceWorkerRegistration): Promis
   await navigator.serviceWorker.ready;
 }
 
+/**
+ * Build the URL for the Firebase messaging service worker, appending the
+ * Firebase config as query parameters so the worker can initialise the SDK
+ * without importing shared modules.
+ */
 function buildMessagingServiceWorkerURL() {
   const url = new URL("/firebase-messaging-sw.js", window.location.origin);
   const config = {
@@ -108,6 +155,17 @@ function buildMessagingServiceWorkerURL() {
   return url.toString();
 }
 
+/**
+ * Register the FCM push token with the backend, retrying on transient errors.
+ *
+ * Steps:
+ * 1. Register the Firebase messaging service worker
+ * 2. Obtain an FCM token using the VAPID key
+ * 3. PUT the token to `/auth/device-token` on the backend
+ *
+ * @param maxAttempts - Maximum number of registration attempts (default: 3).
+ * @returns A {@link RegisterTokenResult} indicating success, the token, and any error.
+ */
 async function registerFCMToken(maxAttempts = TOKEN_REGISTRATION_RETRY_DELAYS_MS.length): Promise<RegisterTokenResult> {
   if (!messaging) return { success: false, token: null };
   if (!("serviceWorker" in navigator)) return { success: false, token: null };
@@ -178,6 +236,13 @@ async function registerFCMToken(maxAttempts = TOKEN_REGISTRATION_RETRY_DELAYS_MS
   return { success: false, token: null, error: lastError };
 }
 
+/**
+ * Core controller hook for FCM state management.
+ *
+ * Manages permission synchronisation, token registration lifecycle,
+ * foreground message listening (with browser notification display),
+ * and React Query cache invalidation on incoming notifications.
+ */
 function useFCMController(): FCMContextValue {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -331,11 +396,22 @@ function useFCMController(): FCMContextValue {
   );
 }
 
+/**
+ * Context provider that initialises FCM state and exposes it to descendants.
+ *
+ * @param props.children - Application subtree that needs access to FCM context.
+ */
 export function FCMProvider({ children }: { children: ReactNode }) {
   const value = useFCMController();
   return createElement(FCMContext.Provider, { value }, children);
 }
 
+/**
+ * Hook to consume the FCM context.
+ *
+ * @returns The current {@link FCMContextValue}.
+ * @throws If called outside of an {@link FCMProvider}.
+ */
 export function useFCM(): FCMContextValue {
   const ctx = useContext(FCMContext);
   if (!ctx) {

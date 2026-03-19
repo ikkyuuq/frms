@@ -1,3 +1,11 @@
+/**
+ * @file Root application component for the FRMS web dashboard.
+ *
+ * Sets up the global provider hierarchy (auth, React Query, routing, FCM, error boundary)
+ * and defines the route tree. Authenticated routes are wrapped in {@link AuthGuard} and
+ * {@link AppLayout}; role-based sub-guards protect responder and admin sections.
+ */
+
 import { BrowserRouter, Routes, Route } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthContext, useAuthProvider } from "@/hooks/use-auth";
@@ -21,6 +29,7 @@ import AdminAuthoritiesPage from "@/pages/admin/authorities";
 import AdminAuthorityDetailPage from "@/pages/admin/authority-detail";
 import NotFoundPage from "@/pages/not-found";
 
+/** Shared React Query client — 30 s stale time, 30 min GC, no refetch on focus. */
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -35,6 +44,7 @@ const queryClient = new QueryClient({
   },
 });
 
+/** Route tree — public login page, authenticated layout routes, and a 404 catch-all. */
 function AppRoutes() {
   return (
     <Routes>
@@ -113,6 +123,7 @@ function AppRoutes() {
   );
 }
 
+/** Root component — wires up Auth, QueryClient, Router, FCM, and ErrorBoundary providers. */
 export default function App() {
   const authValue = useAuthProvider();
 

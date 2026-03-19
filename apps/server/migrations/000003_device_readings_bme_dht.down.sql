@@ -1,5 +1,15 @@
--- Rollback BME/DHT split back to single temperature/humidity columns
+-- =============================================================================
 -- Migration: 000003_device_readings_bme_dht
+-- Direction: DOWN
+-- Description: Reverts BME/DHT sensor split back to single temperature/humidity columns.
+--
+-- Actions:
+--   - Re-adds temperature and humidity columns
+--   - Restores data from BME columns (temperature_bme -> temperature, etc.)
+--   - Drops all four BME/DHT columns
+-- =============================================================================
+
+-- Rollback BME/DHT split back to single temperature/humidity columns
 
 -- 1. Re-add original columns
 ALTER TABLE device_readings ADD COLUMN IF NOT EXISTS temperature DOUBLE PRECISION;

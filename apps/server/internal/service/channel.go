@@ -6,8 +6,10 @@ import (
 	"github.com/fms/fms-server/internal/model"
 )
 
-// NotificationChannel defines the interface for sending notifications.
-// Implement this interface to add new notification channels (e.g., SMS, Webhook, Slack).
+// NotificationChannel is the contract that all notification delivery backends
+// must satisfy. Implement this interface to add a new channel (e.g., SMS,
+// Slack, webhook). Register implementations with ChannelRegistry during
+// application startup.
 type NotificationChannel interface {
 	// Type returns the channel identifier (e.g., "fcm", "email", "sms").
 	Type() model.NotificationChannel
@@ -26,14 +28,14 @@ type NotificationChannel interface {
 	IsAvailableFor(user *model.User) bool
 }
 
-// ChannelRegistry holds registered notification channels keyed by type.
-// Adding a new channel is as simple as implementing NotificationChannel
-// and calling Register().
+// ChannelRegistry is a simple service-locator for NotificationChannel
+// implementations. Channels are keyed by their type identifier. The registry
+// is populated at startup and queried at notification-delivery time.
 type ChannelRegistry struct {
 	channels map[model.NotificationChannel]NotificationChannel
 }
 
-// NewChannelRegistry creates an empty registry.
+// NewChannelRegistry creates an empty channel registry.
 func NewChannelRegistry() *ChannelRegistry {
 	return &ChannelRegistry{
 		channels: make(map[model.NotificationChannel]NotificationChannel),

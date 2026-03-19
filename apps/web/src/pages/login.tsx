@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Login and registration page with multiple Firebase auth methods.
+ *
+ * Supports email/password sign-in and registration, Google and Facebook OAuth,
+ * and phone number authentication with OTP verification. Includes an email
+ * verification gate that blocks access until the user confirms their email.
+ * Redirects authenticated (and verified) users to the home page.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuth } from "@/hooks/use-auth";
@@ -15,6 +24,14 @@ import { requiresEmailVerification } from "@/lib/email-verification";
 
 const COUNTRY_CODES = ["+1", "+44", "+91", "+86", "+81", "+66", "+60"];
 
+/**
+ * Login / registration page with social and credential-based auth.
+ *
+ * Renders a split layout with marketing content on the left and an auth card on
+ * the right. The card supports toggling between sign-in and registration modes,
+ * and between email and phone authentication methods. Shows an email verification
+ * prompt when the user has registered but not yet verified their email.
+ */
 export default function LoginPage() {
   const {
     user,

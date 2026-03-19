@@ -1,5 +1,18 @@
--- Split single temperature/humidity columns into BME (indoor) and DHT (outdoor) sensor readings
+-- =============================================================================
 -- Migration: 000003_device_readings_bme_dht
+-- Direction: UP
+-- Description: Splits device_readings telemetry into separate BME and DHT sensor columns.
+--
+-- Affects: device_readings
+--   - Adds: temperature_bme, humidity_bme, temperature_dht, humidity_dht
+--   - Migrates existing temperature/humidity data into BME columns
+--   - Drops: temperature, humidity (original single-value columns)
+--
+-- Rationale: Devices report both indoor (BME280) and outdoor (DHT22) readings
+--   simultaneously. Separate columns allow storing both sensor types per reading.
+-- =============================================================================
+
+-- Split single temperature/humidity columns into BME (indoor) and DHT (outdoor) sensor readings
 
 -- 1. Add new BME/DHT columns
 ALTER TABLE device_readings ADD COLUMN IF NOT EXISTS temperature_bme DOUBLE PRECISION;

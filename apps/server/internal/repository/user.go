@@ -1,3 +1,4 @@
+// Package repository provides PostgreSQL-backed data access for the FRMS server.
 package repository
 
 import (
@@ -10,14 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// UserRepository manages user records in PostgreSQL, including profile data,
+// geographic location (PostGIS), notification preferences, and role management.
 type UserRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewUserRepository returns a UserRepository backed by the given connection pool.
 func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
 
+// userSelectCols is the canonical column list for user queries.
+// Location is extracted via PostGIS ST_Y/ST_X from the geography column.
 const userSelectCols = `
 	id,
 	firebase_uid,
@@ -43,6 +49,7 @@ const userSelectCols = `
 	updated_at
 `
 
+// scanUserRow scans a single database row into a model.User, handling nullable columns.
 func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, error) {
 	user := &model.User{}
 	var firebaseUID, phoneNumber, countryCode, provider, photoURL *string
@@ -83,6 +90,7 @@ func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, err
 	return user, nil
 }
 
+// Create inserts a new user record and populates the returned ID, CreatedAt, and IsActive fields.
 func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	log := util.GetLogger()
 
@@ -104,6 +112,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	return nil
 }
 
+// Update modifies an existing user's profile fields and refreshes updated_at.
 func (r *UserRepository) Update(ctx context.Context, user *model.User) error {
 	log := util.GetLogger()
 
@@ -127,6 +136,7 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) error {
 	return nil
 }
 
+// FindByID returns the user matching the given internal database ID.
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*model.User, error) {
 	log := util.GetLogger()
 	query := `SELECT ` + userSelectCols + ` FROM users WHERE id = $1`
@@ -138,6 +148,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id string) (*model.User, 
 	return user, nil
 }
 
+// FindByEmail returns the user matching the given email address.
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*model.User, error) {
 	log := util.GetLogger()
 	query := `SELECT ` + userSelectCols + ` FROM users WHERE email = $1`
@@ -149,6 +160,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*model.
 	return user, nil
 }
 
+// FindByFirebaseUID returns the user matching the given Firebase UID.
 func (r *UserRepository) FindByFirebaseUID(ctx context.Context, uid string) (*model.User, error) {
 	log := util.GetLogger()
 	query := `SELECT ` + userSelectCols + ` FROM users WHERE firebase_uid = $1`
@@ -160,6 +172,10 @@ func (r *UserRepository) FindByFirebaseUID(ctx context.Context, uid string) (*mo
 	return user, nil
 }
 
+// FindInRadius returns active users within the given geographic radius of location.
+// The Haversine formula computes great-circle distance in kilometres.
+// The effective radius is the minimum of the caller-supplied radius and each user's notify_radius_km.
+// Users with a NULL location are always included (assumed to accept all notifications).
 func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Location, radius float64) ([]*model.User, error) {
 	log := util.GetLogger()
 
@@ -223,6 +239,8 @@ func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Locat
 	return users, rows.Err()
 }
 
+// FindPreferencesByFirebaseUID returns the notification preferences for the user
+// identified by the given Firebase UID.
 func (r *UserRepository) FindPreferencesByFirebaseUID(ctx context.Context, firebaseUID string) (*model.NotificationPreference, error) {
 	log := util.GetLogger()
 
@@ -243,6 +261,7 @@ func (r *UserRepository) FindPreferencesByFirebaseUID(ctx context.Context, fireb
 	return pref, nil
 }
 
+// UpsertLocation updates the user's geographic location using PostGIS (SRID 4326 / WGS-84).
 func (r *UserRepository) UpsertLocation(ctx context.Context, userID string, latitude, longitude float64) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -255,6 +274,8 @@ func (r *UserRepository) UpsertLocation(ctx context.Context, userID string, lati
 	return err
 }
 
+// UpsertNotificationChannelPreferences updates push and email notification toggles for the user.
+// SMS is explicitly disabled.
 func (r *UserRepository) UpsertNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled, emailEnabled bool) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -267,6 +288,7 @@ func (r *UserRepository) UpsertNotificationChannelPreferences(ctx context.Contex
 	return err
 }
 
+// UpsertNotifyRadiusPreferences updates the user's preferred alert notification radius in kilometres.
 func (r *UserRepository) UpsertNotifyRadiusPreferences(ctx context.Context, userID string, radius float64) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -279,6 +301,8 @@ func (r *UserRepository) UpsertNotifyRadiusPreferences(ctx context.Context, user
 	return err
 }
 
+// UpsertNotificationPreferences updates all notification-related preferences in a single call:
+// radius, minimum alert severity, email toggle, and push toggle. SMS is disabled.
 func (r *UserRepository) UpsertNotificationPreferences(ctx context.Context, userID string, radius float64, severity string, email, push bool) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -291,6 +315,7 @@ func (r *UserRepository) UpsertNotificationPreferences(ctx context.Context, user
 	return err
 }
 
+// FindByRole returns all active users that have the specified role.
 func (r *UserRepository) FindByRole(ctx context.Context, role string) ([]*model.User, error) {
 	log := util.GetLogger()
 	query := `

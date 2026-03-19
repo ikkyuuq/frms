@@ -10,6 +10,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// TeamService manages response teams within authorities. It handles CRUD
+// operations, member management, and automatic role promotion/demotion:
+// adding a user-role member to a team promotes them to responder, and removing
+// their last team membership demotes them back to user.
 type TeamService struct {
 	teamRepo      *repository.TeamRepository
 	userRepo      *repository.UserRepository
@@ -17,6 +21,8 @@ type TeamService struct {
 	db            *pgxpool.Pool
 }
 
+// NewTeamService creates a new TeamService. The pgxpool.Pool is required for
+// transactional member+role updates.
 func NewTeamService(teamRepo *repository.TeamRepository, userRepo *repository.UserRepository, authorityRepo *repository.AuthorityRepository, db *pgxpool.Pool) *TeamService {
 	return &TeamService{
 		teamRepo:      teamRepo,
@@ -26,6 +32,9 @@ func NewTeamService(teamRepo *repository.TeamRepository, userRepo *repository.Us
 	}
 }
 
+// CreateTeam creates a new team under the specified authority. The creator
+// must be a responder_admin (or admin) and must be the admin of the target
+// authority unless they hold the global admin role.
 func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team *model.Team) error {
 	log := util.GetLogger()
 
@@ -69,22 +78,29 @@ func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team
 	return nil
 }
 
+// GetTeam returns a team by ID.
 func (s *TeamService) GetTeam(ctx context.Context, id string) (*model.Team, error) {
 	return s.teamRepo.FindByID(ctx, id)
 }
 
+// ListTeams returns all teams, optionally filtered to active only.
 func (s *TeamService) ListTeams(ctx context.Context, activeOnly bool) ([]model.Team, error) {
 	return s.teamRepo.FindAll(ctx, activeOnly)
 }
 
+// UpdateTeam persists changes to a team record.
 func (s *TeamService) UpdateTeam(ctx context.Context, team *model.Team) error {
 	return s.teamRepo.Update(ctx, team)
 }
 
+// DeleteTeam removes a team by ID.
 func (s *TeamService) DeleteTeam(ctx context.Context, id string) error {
 	return s.teamRepo.Delete(ctx, id)
 }
 
+// AddMember adds a user to a team. If the user currently holds the "user" role,
+// the operation runs inside a database transaction that atomically promotes them
+// to "responder" and adds the membership record.
 func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) error {
 	log := util.GetLogger()
 
@@ -139,6 +155,9 @@ func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) e
 	return nil
 }
 
+// RemoveMember removes a user from a team. If the user has no remaining team
+// memberships and is not an authority admin, they are demoted from "responder"
+// back to the "user" role.
 func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) error {
 	log := util.GetLogger()
 
@@ -190,32 +209,37 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 	return nil
 }
 
+// UpdateMemberRole changes a member's role within a team (e.g., member to lead).
 func (s *TeamService) UpdateMemberRole(ctx context.Context, teamID, userID string, role model.TeamMemberRole) error {
 	return s.teamRepo.UpdateMemberRole(ctx, teamID, userID, role)
 }
 
+// GetMembers returns all members of a team.
 func (s *TeamService) GetMembers(ctx context.Context, teamID string) ([]model.TeamMember, error) {
 	return s.teamRepo.FindMembers(ctx, teamID)
 }
 
+// GetTeamsByUser returns all teams a user belongs to.
 func (s *TeamService) GetTeamsByUser(ctx context.Context, userID string) ([]model.Team, error) {
 	return s.teamRepo.FindTeamsByUser(ctx, userID)
 }
 
-// GetAuthorityByAdminUser returns the authority managed by the given admin user
+// GetAuthorityByAdminUser returns the primary authority managed by the given admin user.
 func (s *TeamService) GetAuthorityByAdminUser(ctx context.Context, adminUserID string) (*model.Authority, error) {
 	return s.authorityRepo.FindByAdminUser(ctx, adminUserID)
 }
 
+// GetAuthoritiesByAdminUser returns all authorities managed by the given admin user.
 func (s *TeamService) GetAuthoritiesByAdminUser(ctx context.Context, adminUserID string) ([]model.Authority, error) {
 	return s.authorityRepo.FindAllByAdminUser(ctx, adminUserID)
 }
 
-// GetTeamsByAuthority returns all teams belonging to a specific authority
+// GetTeamsByAuthority returns all teams belonging to the specified authority.
 func (s *TeamService) GetTeamsByAuthority(ctx context.Context, authorityID string) ([]model.Team, error) {
 	return s.teamRepo.FindByAuthority(ctx, authorityID)
 }
 
+// GetTeamsByAdminUser returns all teams under authorities managed by the given admin.
 func (s *TeamService) GetTeamsByAdminUser(ctx context.Context, adminUserID string) ([]model.Team, error) {
 	return s.teamRepo.FindByAdminUser(ctx, adminUserID)
 }

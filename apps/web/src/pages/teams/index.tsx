@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Teams list page for managing response teams.
+ *
+ * Displays all teams accessible to the current user with member counts and
+ * active/inactive status badges. Admin users (responder_admin, admin) can create
+ * new teams via a dialog form that includes authority selection, team name,
+ * description, and contact email. Teams are linked to their detail pages.
+ */
+
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { teamService } from "@/services/team";
@@ -22,6 +31,12 @@ import {
 import type { CreateTeamPayload } from "@/types/team";
 import { useState } from "react";
 
+/**
+ * Team list page with optional team creation dialog.
+ *
+ * Filters authorities based on user role (super admin sees all, responder_admin
+ * sees only their managed authorities). Renders teams in a responsive card grid.
+ */
 export default function TeamListPage() {
   const { user } = useAuth();
   const qc = useQueryClient();

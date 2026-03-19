@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Main application layout shell that composes the sidebar, header,
+ * mobile bottom navigation, and page content area.
+ *
+ * Provides a responsive layout with a collapsible desktop sidebar that doubles as
+ * a slide-over overlay on mobile. Automatically requests the browser geolocation
+ * permission and resets the mobile sidebar on route changes.
+ */
+
 import { useState, useEffect } from "react";
 import { Outlet, useLocation } from "react-router";
 import { Sidebar } from "./sidebar";
@@ -6,6 +15,21 @@ import { MobileNav } from "./mobile-nav";
 import { cn } from "@/lib/utils";
 import { useLocationPermission } from "@/hooks/use-location-permission";
 
+/**
+ * Root layout component rendered inside the authenticated route tree.
+ *
+ * Layout structure (desktop):
+ * ```
+ * ┌──────────┬────────────────────────────┐
+ * │  Sidebar │  Header                    │
+ * │          ├────────────────────────────┤
+ * │          │  <Outlet /> (main content) │
+ * └──────────┴────────────────────────────┘
+ * ```
+ *
+ * On mobile the sidebar becomes a full-screen overlay toggled by the header
+ * hamburger button, and a fixed bottom navigation bar replaces it.
+ */
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

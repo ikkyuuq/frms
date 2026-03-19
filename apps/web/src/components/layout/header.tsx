@@ -1,13 +1,31 @@
+/**
+ * @fileoverview Top header bar displayed across all authenticated pages.
+ *
+ * Contains the mobile hamburger menu trigger, push notification prompt,
+ * dark/light theme toggle, notification bell with unread badge, user
+ * avatar with display name and role, and a sign-out button.
+ */
+
 import { useAuth } from "@/hooks/use-auth";
 import { useFCM } from "@/hooks/use-fcm";
 import { NotificationBell } from "@/components/notification/notification-bell";
 import { LogOut, Moon, Sun, BellRing, Menu } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 
+/** Props for the {@link Header} component. */
 interface HeaderProps {
+  /**
+   * Callback fired when the mobile hamburger button is pressed.
+   * When omitted the hamburger button is not rendered (desktop sidebar layout).
+   */
   onMenuClick?: () => void;
 }
 
+/**
+ * Sticky top header bar with user controls and navigation triggers.
+ *
+ * @param props - {@link HeaderProps}
+ */
 export function Header({ onMenuClick }: HeaderProps) {
   const { user, signOut } = useAuth();
   const { dark, toggle } = useTheme();

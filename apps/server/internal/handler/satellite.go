@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -9,19 +11,21 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// SatelliteHandler handles satellite imagery requests for map overlays.
 type SatelliteHandler struct {
 	satelliteService *service.SatelliteService
 }
 
+// NewSatelliteHandler creates a new SatelliteHandler backed by the given SatelliteService.
 func NewSatelliteHandler(satelliteService *service.SatelliteService) *SatelliteHandler {
 	return &SatelliteHandler{
 		satelliteService: satelliteService,
 	}
 }
 
-// GetSatelliteThumbnail handles requests for satellite imagery
-// Route: GET /api/v1/map/satellite/{lat}/{lng}
-// Optional query params: zoom (default 18), size (default 350)
+// GetSatelliteThumbnail returns a satellite image thumbnail as PNG for the given
+// coordinates. Optional query params: zoom (0-22, default 18), size (50-1280, default 350).
+// Response is cached client-side for 30 days.
 func (h *SatelliteHandler) GetSatelliteThumbnail(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 

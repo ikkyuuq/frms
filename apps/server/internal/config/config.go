@@ -1,3 +1,16 @@
+// Package config provides application configuration loading and validation.
+//
+// Configuration values are sourced from environment variables, with an optional
+// .env file loaded via godotenv for local development. Each sub-config struct
+// groups related settings (server, database, Firebase, etc.) with sensible defaults.
+//
+// Usage:
+//
+//	cfg, err := config.Load()
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
+//	// cfg.Server.Port, cfg.Database.URL, etc.
 package config
 
 import (
@@ -8,6 +21,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// Config is the top-level application configuration aggregating all sub-configs.
 type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
@@ -19,6 +33,7 @@ type Config struct {
 	App      AppConfig
 }
 
+// ServerConfig holds the HTTP server listen address and timeout settings.
 type ServerConfig struct {
 	Host            string
 	Port            string
@@ -28,6 +43,7 @@ type ServerConfig struct {
 	ShutdownTimeout time.Duration
 }
 
+// DatabaseConfig holds the PostgreSQL connection pool parameters.
 type DatabaseConfig struct {
 	URL             string
 	MaxConns        int32
@@ -36,28 +52,33 @@ type DatabaseConfig struct {
 	MaxConnIdleTime time.Duration
 }
 
+// WeatherConfig holds the OpenWeatherMap API credentials and cache settings.
 type WeatherConfig struct {
 	APIKey   string
 	BaseURL  string
 	CacheTTL time.Duration
 }
 
+// MapboxConfig holds the Mapbox access token for satellite imagery.
 type MapboxConfig struct {
 	AccessToken string
 }
 
+// FirebaseConfig holds the Firebase project credentials and database URL.
 type FirebaseConfig struct {
 	Credentials string
 	ProjectID   string
 	DatabaseURL string
 }
 
+// SendGridConfig holds the SendGrid API credentials and sender identity.
 type SendGridConfig struct {
 	APIKey      string
 	FromAddress string
 	FromName    string
 }
 
+// MQTTConfig holds the broker connection details for IoT device telemetry.
 type MQTTConfig struct {
 	Protocol  string
 	BrokerURL string
@@ -68,11 +89,14 @@ type MQTTConfig struct {
 	CA        string
 }
 
+// AppConfig holds application-level metadata (environment name, version).
 type AppConfig struct {
 	Env     string
 	Version string
 }
 
+// Load reads all configuration from environment variables (and .env if present),
+// then validates that all required fields are populated.
 func Load() (*Config, error) {
 	// Load .env file if exists (development)
 	_ = godotenv.Load()
@@ -132,6 +156,8 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
+// Validate ensures all required configuration fields are present, returning an
+// error for the first missing field.
 func (c *Config) Validate() error {
 	if c.Database.URL == "" {
 		return fmt.Errorf("DATABASE_URL is required")

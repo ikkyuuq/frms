@@ -6,7 +6,9 @@ import (
 	"time"
 )
 
-// Emergency represents an emergency with full lifecycle tracking.
+// Emergency represents an emergency request with full lifecycle tracking.
+// It progresses through a status state machine (pending → accepted → assigned
+// → dispatched → resolved) and supports multi-team response assignments.
 type Emergency struct {
 	ID             string            `json:"id"`
 	RequesterID    string            `json:"requester_id"`
@@ -51,6 +53,8 @@ type Emergency struct {
 }
 
 // TeamAssignment represents a single team assigned to an emergency.
+// A team can accept or reject the assignment, and a rejection records
+// the reason for audit purposes.
 type TeamAssignment struct {
 	ID              string     `json:"id"`
 	EmergencyID     string     `json:"emergency_id"`
@@ -65,7 +69,9 @@ type TeamAssignment struct {
 	RejectionReason *string    `json:"rejection_reason,omitempty"`
 }
 
-// EmergencyEvent is an immutable audit log entry for an emergency.
+// EmergencyEvent is an immutable audit log entry recording a state change
+// or action on an emergency. Events are append-only and provide a full
+// history for post-incident review.
 type EmergencyEvent struct {
 	ID          string         `json:"id"`
 	EmergencyID string         `json:"emergency_id"`
@@ -77,21 +83,28 @@ type EmergencyEvent struct {
 	CreatedAt   time.Time      `json:"created_at"`
 }
 
-// --- Status ---
-
+// EmergencyStatus represents the current lifecycle state of an emergency.
 type EmergencyStatus string
 
 const (
-	EmergencyStatusPending    EmergencyStatus = "pending"
-	EmergencyStatusAccepted   EmergencyStatus = "accepted"
-	EmergencyStatusAssigned   EmergencyStatus = "assigned"
+	// EmergencyStatusPending indicates the request has been submitted but not yet reviewed.
+	EmergencyStatusPending EmergencyStatus = "pending"
+	// EmergencyStatusAccepted indicates a responder admin has acknowledged the request.
+	EmergencyStatusAccepted EmergencyStatus = "accepted"
+	// EmergencyStatusAssigned indicates one or more teams have been assigned.
+	EmergencyStatusAssigned EmergencyStatus = "assigned"
+	// EmergencyStatusDispatched indicates assigned teams are en route.
 	EmergencyStatusDispatched EmergencyStatus = "dispatched"
-	EmergencyStatusResolved   EmergencyStatus = "resolved"
-	EmergencyStatusExpired    EmergencyStatus = "expired"
-	EmergencyStatusCancelled  EmergencyStatus = "cancelled"
+	// EmergencyStatusResolved indicates the emergency has been fully addressed.
+	EmergencyStatusResolved EmergencyStatus = "resolved"
+	// EmergencyStatusExpired indicates the request was not accepted before the deadline.
+	EmergencyStatusExpired EmergencyStatus = "expired"
+	// EmergencyStatusCancelled indicates the request was withdrawn by the requester or an admin.
+	EmergencyStatusCancelled EmergencyStatus = "cancelled"
 )
 
-// IsTerminal returns true if the status is a final state.
+// IsTerminal returns true if the status is a final state from which no further
+// transitions are possible.
 func (s EmergencyStatus) IsTerminal() bool {
 	return s == EmergencyStatusResolved || s == EmergencyStatusExpired || s == EmergencyStatusCancelled
 }
@@ -112,27 +125,35 @@ func (s EmergencyStatus) IsValid() bool {
 	return validStatuses[s]
 }
 
-// --- Priority ---
-
+// EmergencyPriority indicates the urgency of an emergency, influencing
+// notification escalation and resource allocation.
 type EmergencyPriority string
 
 const (
-	EmergencyPriorityLow      EmergencyPriority = "low"
-	EmergencyPriorityMedium   EmergencyPriority = "medium"
-	EmergencyPriorityHigh     EmergencyPriority = "high"
+	// EmergencyPriorityLow is for non-urgent situations.
+	EmergencyPriorityLow EmergencyPriority = "low"
+	// EmergencyPriorityMedium is for situations requiring timely attention.
+	EmergencyPriorityMedium EmergencyPriority = "medium"
+	// EmergencyPriorityHigh is for urgent situations needing prompt response.
+	EmergencyPriorityHigh EmergencyPriority = "high"
+	// EmergencyPriorityCritical is for life-threatening situations requiring immediate response.
 	EmergencyPriorityCritical EmergencyPriority = "critical"
 )
 
-// --- Type ---
-
+// EmergencyType categorizes the nature of an emergency request.
 type EmergencyType string
 
 const (
+	// EmergencyTypeActiveFlood is for ongoing flood events requiring rescue or evacuation.
 	EmergencyTypeActiveFlood EmergencyType = "active_flood"
-	EmergencyTypeTrapped     EmergencyType = "normal_trapped"
-	EmergencyTypeMedical     EmergencyType = "medical_support"
-	EmergencyTypeEvacuation  EmergencyType = "evacuation"
-	EmergencyTypeOthers      EmergencyType = "others"
+	// EmergencyTypeTrapped is for people trapped and unable to evacuate on their own.
+	EmergencyTypeTrapped EmergencyType = "normal_trapped"
+	// EmergencyTypeMedical is for medical emergencies during a flood event.
+	EmergencyTypeMedical EmergencyType = "medical_support"
+	// EmergencyTypeEvacuation is for planned evacuation assistance.
+	EmergencyTypeEvacuation EmergencyType = "evacuation"
+	// EmergencyTypeOthers is a catch-all for emergencies not covered by other types.
+	EmergencyTypeOthers EmergencyType = "others"
 )
 
 var validEmergencyTypes = map[EmergencyType]bool{
@@ -143,6 +164,7 @@ var validEmergencyTypes = map[EmergencyType]bool{
 	EmergencyTypeOthers:      true,
 }
 
+// UnmarshalJSON implements json.Unmarshaler, rejecting unknown emergency types.
 func (st *EmergencyType) UnmarshalJSON(data []byte) error {
 	var s string
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -157,10 +179,12 @@ func (st *EmergencyType) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON implements json.Marshaler, emitting the type as a plain string.
 func (st EmergencyType) MarshalJSON() ([]byte, error) {
 	return json.Marshal(st.String())
 }
 
+// String returns the string representation of the emergency type.
 func (st EmergencyType) String() string {
 	return string(st)
 }
@@ -174,7 +198,9 @@ var validTransitions = map[EmergencyStatus][]EmergencyStatus{
 	EmergencyStatusDispatched: {EmergencyStatusResolved, EmergencyStatusCancelled},
 }
 
-// CanTransitionTo checks if a status transition is valid.
+// CanTransitionTo reports whether transitioning from status s to target is
+// permitted by the defined state machine. Terminal statuses (resolved, expired,
+// cancelled) have no outgoing transitions and will always return false.
 func (s EmergencyStatus) CanTransitionTo(target EmergencyStatus) bool {
 	for _, valid := range validTransitions[s] {
 		if valid == target {

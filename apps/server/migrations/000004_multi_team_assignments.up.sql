@@ -1,5 +1,21 @@
--- Multi-team emergency assignments: one emergency can have multiple teams
+-- =============================================================================
 -- Migration: 000004_multi_team_assignments
+-- Direction: UP
+-- Description: Introduces multi-team emergency assignment support.
+--
+-- Creates: emergency_team_assignments (junction table)
+--   - Links emergencies to multiple teams with per-team accept/reject tracking
+--   - Columns: emergency_id, team_id, status, assigned_by, accepted_by, timestamps
+--   - Unique constraint on (emergency_id, team_id)
+--
+-- Migrates existing single-team data from emergencies table into the junction table.
+-- Drops legacy single-team columns: assigned_to_team, team_accepted_by,
+--   team_accepted_at, team_rejected_at, team_rejection_reason, and related indexes.
+--
+-- Also removes 'on_scene' from the status constraint (merged into 'dispatched').
+-- =============================================================================
+
+-- Multi-team emergency assignments: one emergency can have multiple teams
 
 -- 1. Create junction table for emergency <-> team assignments
 CREATE TABLE emergency_team_assignments (

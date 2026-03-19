@@ -1,8 +1,20 @@
+/**
+ * @fileoverview Notification bell icon with unread count badge.
+ *
+ * Polls the notification service every 30 seconds for the current unread count
+ * and renders a badge when there are unread notifications. Links to the full
+ * notifications page.
+ */
+
 import { useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { Link } from "react-router";
 import { notificationService } from "@/services/notification";
 
+/**
+ * Renders a bell icon linking to `/notifications` with a red badge showing the
+ * current unread notification count (capped at "99+").
+ */
 export function NotificationBell() {
   const { data } = useQuery({
     queryKey: ["notifications", "unread-count"],

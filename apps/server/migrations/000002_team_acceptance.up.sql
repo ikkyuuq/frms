@@ -1,5 +1,19 @@
--- Refactor team acceptance and assignment status support
+-- =============================================================================
 -- Migration: 000002_team_acceptance
+-- Direction: UP
+-- Description: Adds team acceptance workflow to the emergency lifecycle.
+--
+-- Changes to emergencies table:
+--   - Updates status CHECK constraint (removes 'en_route', keeps 'on_scene')
+--   - Renames accepted_by_team -> assigned_to_team (admin assigns a team)
+--   - Renames assigned_to_user -> team_accepted_by (team lead accepts assignment)
+--   - Adds team_accepted_at, team_rejected_at, team_rejection_reason columns
+--   - Adds partial index on team_accepted_at
+--
+-- New status flow: pending -> accepted -> assigned -> dispatched -> on_scene -> resolved
+-- =============================================================================
+
+-- Refactor team acceptance and assignment status support
 
 -- Update status constraint to match the new workflow:
 -- requested(pending) -> accepted -> assigned -> dispatched -> on_scene -> resolved

@@ -1,3 +1,22 @@
+-- =============================================================================
+-- Migration: 000011_device_distance_thresholds
+-- Direction: UP
+-- Description: Introduces distance-based water level thresholds and renames columns.
+--
+-- Affects: devices, device_readings, users
+--
+-- devices:
+--   - Adds threshold (JSONB) with danger/info/safe levels
+--   - Backfills from legacy metadata.water_level_threshold (40%/70%/100% split)
+--   - Removes legacy water_level_threshold from metadata JSON
+--
+-- device_readings:
+--   - Renames water_level -> water_surface_distance
+--
+-- users:
+--   - Normalizes min_alert_severity: 'warning' -> 'danger' (3-level model: info/danger/safe)
+-- =============================================================================
+
 -- Introduce fixed threshold structure and distance-based reading column
 
 DO $$

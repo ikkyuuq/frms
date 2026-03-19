@@ -1,3 +1,27 @@
+-- =============================================================================
+-- Migration: 000001_init
+-- Direction: UP
+-- Description: Initial schema creation for the Flood Risk Monitoring System.
+--
+-- Creates the complete core data model:
+--   - users              : Application users with RBAC roles, notification prefs, PostGIS location
+--   - authorities         : Command centers with geographic response radius
+--   - teams               : Response units assigned to authorities
+--   - team_members        : User-team membership with lead/member roles
+--   - devices             : IoT sensors with PostGIS location and status
+--   - device_readings     : Time-series telemetry (temperature, humidity, pressure, water level, rain)
+--   - alerts              : Geospatial alerts with severity and source tracking
+--   - notifications       : Per-user notification delivery log (FCM, email, SMS, web)
+--   - emergencies         : Full emergency lifecycle (pending -> accepted -> assigned -> dispatched -> resolved)
+--   - emergency_authority_assignments : Tracks authority assignment per emergency
+--   - emergency_events    : Immutable audit log for emergency state transitions
+--   - permissions         : RBAC reference table defining role/resource/action grants
+--
+-- Extensions enabled: pgcrypto, uuid-ossp, postgis
+-- Indexes: GIST on all geometry columns, partial indexes on status/role/active flags
+-- Seeded data: Default RBAC permissions for user, responder, responder_admin, admin roles
+-- =============================================================================
+
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "postgis";

@@ -1,3 +1,5 @@
+// Package middleware provides HTTP middleware for the FRMS server.
+// This includes authentication, rate limiting, and role-based access control.
 package middleware
 
 import (
@@ -6,7 +8,7 @@ import (
 	"time"
 )
 
-// RateLimiter provides a simple in-memory rate limiter per IP address.
+// RateLimiter provides an in-memory, per-IP token-bucket style rate limiter.
 type RateLimiter struct {
 	mu       sync.Mutex
 	visitors map[string]*visitor
@@ -14,12 +16,14 @@ type RateLimiter struct {
 	window   time.Duration
 }
 
+// visitor tracks request count and last activity time for a single IP address.
 type visitor struct {
 	count    int
 	lastSeen time.Time
 }
 
-// NewRateLimiter creates a rate limiter that allows `limit` requests per `window`.
+// NewRateLimiter creates a rate limiter that allows limit requests per window duration.
+// Expired visitor entries are cleaned up periodically in the background.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	rl := &RateLimiter{
 		visitors: make(map[string]*visitor),
@@ -30,6 +34,8 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	return rl
 }
 
+// cleanup periodically removes stale visitor entries whose last seen time
+// exceeds twice the rate limit window.
 func (rl *RateLimiter) cleanup() {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -44,7 +50,9 @@ func (rl *RateLimiter) cleanup() {
 	}
 }
 
-// Middleware returns an http.Handler middleware that enforces rate limiting.
+// Middleware returns an http.Handler that enforces per-IP rate limiting.
+// Uses X-Forwarded-For when present, falling back to RemoteAddr.
+// Returns 429 Too Many Requests with a Retry-After header when the limit is exceeded.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr

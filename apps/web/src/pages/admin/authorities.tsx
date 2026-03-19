@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Super admin page for managing flood response authorities.
+ *
+ * Lists all authorities with their status, location, radius, and team count.
+ * Provides an inline creation form with a map-based location picker for setting
+ * the authority's center coordinates and response radius. Supports deleting
+ * authorities and navigating to individual authority detail pages.
+ */
+
 import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authorityService } from "@/services/authority";
@@ -15,6 +24,12 @@ import { MAPBOX_TOKEN, DEFAULT_CENTER } from "@/config/constants";
 import type { Authority } from "@/types/authority";
 import "mapbox-gl/dist/mapbox-gl.css";
 
+/**
+ * Admin authority management page.
+ *
+ * Displays a list of all authorities and a creation form with fields for name,
+ * description, response radius, center location (map picker), and contact info.
+ */
 export default function AdminAuthoritiesPage() {
   const qc = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);

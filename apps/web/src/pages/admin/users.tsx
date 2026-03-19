@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Super admin page for managing user roles.
+ *
+ * Provides a form to assign a specific role to a user by their UUID. Displays
+ * the role hierarchy (user, responder, responder_admin, admin) with descriptions
+ * of each level's permissions.
+ */
+
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { userService } from "@/services/user";
@@ -9,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { ShieldCheck, Loader2, CheckCircle } from "lucide-react";
 import type { UserRole } from "@/types/user";
 
+/** Admin user role management page. */
 export default function AdminUsersPage() {
   const [userId, setUserId] = useState("");
   const [role, setRole] = useState<UserRole>("responder");

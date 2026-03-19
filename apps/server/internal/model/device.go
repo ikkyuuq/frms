@@ -6,23 +6,33 @@ import (
 	"time"
 )
 
+// DeviceStatus represents the operational state of an IoT sensor device.
 type DeviceStatus string
 
+// AirQuality categorizes ambient air quality readings from onboard sensors.
 type AirQuality string
 
 const (
-	DeviceStatusActive      DeviceStatus = "active"
-	DeviceStatusInactive    DeviceStatus = "inactive"
+	// DeviceStatusActive indicates the device is online and reporting telemetry.
+	DeviceStatusActive DeviceStatus = "active"
+	// DeviceStatusInactive indicates the device is offline or has not reported within the expected interval.
+	DeviceStatusInactive DeviceStatus = "inactive"
+	// DeviceStatusMaintenance indicates the device is temporarily taken out of service.
 	DeviceStatusMaintenance DeviceStatus = "maintenance"
 )
 
 const (
-	AirQualityNormal        AirQuality = "normal"
-	AirQualityModerate      AirQuality = "moderate"
-	AirQualityUnhealthy     AirQuality = "unhealthy"
+	// AirQualityNormal indicates air quality is within acceptable limits.
+	AirQualityNormal AirQuality = "normal"
+	// AirQualityModerate indicates a mild degradation in air quality.
+	AirQualityModerate AirQuality = "moderate"
+	// AirQualityUnhealthy indicates air quality poses health risks for sensitive groups.
+	AirQualityUnhealthy AirQuality = "unhealthy"
+	// AirQualityVeryUnhealthy indicates air quality poses health risks for the general population.
 	AirQualityVeryUnhealthy AirQuality = "very unhealthy"
 )
 
+// IsValid reports whether aq is a recognized AirQuality value.
 func (aq AirQuality) IsValid() bool {
 	switch aq {
 	case AirQualityNormal, AirQualityModerate, AirQualityUnhealthy, AirQualityVeryUnhealthy:
@@ -38,6 +48,7 @@ var validStatus = map[DeviceStatus]bool{
 	DeviceStatusMaintenance: true,
 }
 
+// UnmarshalJSON implements json.Unmarshaler, rejecting unknown device statuses.
 func (ds *DeviceStatus) UnmarshalJSON(data []byte) error {
 	var s string
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -52,29 +63,41 @@ func (ds *DeviceStatus) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON implements json.Marshaler, emitting the status as a plain string.
 func (ds DeviceStatus) MarshalJSON() ([]byte, error) {
 	return json.Marshal(ds.String()) // or direct string(ds)
 }
 
+// String returns the string representation of the device status.
 func (ds DeviceStatus) String() string {
 	return string(ds)
 }
 
+// Threshold defines the alert-level boundaries for water-related sensor readings.
+// Danger, Info, and Safe represent ascending depth thresholds where the danger
+// threshold is the closest (most critical) to the water surface.
 type Threshold struct {
 	Danger float64 `json:"danger"`
 	Info   float64 `json:"info"`
 	Safe   float64 `json:"safe"`
 }
 
+// IsConfigured returns true when all three thresholds are set and ordered
+// correctly: danger < info < safe. An unconfigured threshold (all zeros)
+// causes the system to skip per-device alert evaluation.
 func (t Threshold) IsConfigured() bool {
 	return t.Danger > 0 && t.Info > 0 && t.Safe > 0 && t.Danger < t.Info && t.Info < t.Safe
 }
 
+// Metadata holds per-device configuration for notification behavior and
+// optional sensor features.
 type Metadata struct {
 	RainDetectionEnabled bool    `json:"rain_detection_enabled"`
 	NotifyRadius         float64 `json:"notify_radius"`
 }
 
+// Device represents a deployed IoT sensor station with its location,
+// operational status, and alert thresholds.
 type Device struct {
 	ID         string       `json:"id"`
 	DeviceID   string       `json:"device_id"`
@@ -87,6 +110,10 @@ type Device struct {
 	LastSeenAt *time.Time   `json:"last_seen_at,omitempty"`
 }
 
+// DeviceReading stores a single telemetry snapshot from a device, including
+// dual-sensor temperature/humidity (BME and DHT), atmospheric pressure,
+// water surface distance, optional air quality and rain metrics, and the
+// derived alert severity at the time of ingestion.
 type DeviceReading struct {
 	ID                   int64          `json:"id"`
 	DeviceID             string         `json:"device_id"`

@@ -10,18 +10,27 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// ErrEmailNotificationsRequireVerifiedEmail is returned when a user attempts to
+// enable email notifications without a verified email address on file.
 var ErrEmailNotificationsRequireVerifiedEmail = errors.New("email notifications require a verified email address")
 
+// UserService manages user profiles, geographic location, and notification
+// preferences. It backs the user-facing HTTP API as well as internal lookups
+// performed by the alert and notification subsystems.
 type UserService struct {
 	userRepo *repository.UserRepository
 }
 
+// NewUserService creates a new UserService backed by the given repository.
 func NewUserService(userRepo *repository.UserRepository) *UserService {
 	return &UserService{
 		userRepo: userRepo,
 	}
 }
 
+// GetUserInRadius returns all users whose last reported location falls within
+// the given radius (in kilometres) of the specified point. Used by the alert
+// dispatcher to geo-target flood and rain notifications.
 func (s *UserService) GetUserInRadius(ctx context.Context, location *model.Location, radius float64) ([]*model.User, error) {
 	log := util.GetLogger()
 
@@ -43,6 +52,9 @@ func (s *UserService) FindByRole(ctx context.Context, role string) ([]*model.Use
 	return s.userRepo.FindByRole(ctx, role)
 }
 
+// GetUserPreferences returns the notification preferences for the user identified
+// by Firebase UID. If the user lacks a verified email, email notifications are
+// silently disabled in the returned preference.
 func (s *UserService) GetUserPreferences(ctx context.Context, firebaseUID string) (*model.NotificationPreference, error) {
 	pref, err := s.userRepo.FindPreferencesByFirebaseUID(ctx, firebaseUID)
 	if err != nil {
@@ -56,6 +68,7 @@ func (s *UserService) GetUserPreferences(ctx context.Context, firebaseUID string
 	return pref, nil
 }
 
+// UpdateLocation persists the user's most recent GPS coordinates.
 func (s *UserService) UpdateLocation(ctx context.Context, userID string, latitude, longitude float64) error {
 	log := util.GetLogger()
 	if err := s.userRepo.UpsertLocation(ctx, userID, latitude, longitude); err != nil {
@@ -65,6 +78,9 @@ func (s *UserService) UpdateLocation(ctx context.Context, userID string, latitud
 	return nil
 }
 
+// UpdateNotificationChannelPreferences updates push and email channel toggles
+// for the given user, validating that email can only be enabled with a verified
+// email address.
 func (s *UserService) UpdateNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled bool, emailEnabled bool) error {
 	if err := s.validateEmailNotificationPreference(ctx, userID, emailEnabled); err != nil {
 		return err
@@ -73,7 +89,8 @@ func (s *UserService) UpdateNotificationChannelPreferences(ctx context.Context, 
 	return s.userRepo.UpsertNotificationChannelPreferences(ctx, userID, pushEnabled, emailEnabled)
 }
 
-// UpdateLocationByFirebaseUID updates user location using Firebase UID
+// UpdateLocationByFirebaseUID resolves the internal user from a Firebase UID
+// and updates their GPS coordinates.
 func (s *UserService) UpdateLocationByFirebaseUID(ctx context.Context, firebaseUID string, latitude, longitude float64) error {
 	log := util.GetLogger()
 
@@ -91,6 +108,8 @@ func (s *UserService) UpdateLocationByFirebaseUID(ctx context.Context, firebaseU
 	return nil
 }
 
+// UpdateNotifyRadiusPreferences updates the user's preferred notification radius
+// (in kilometres) used to determine which alerts they receive.
 func (s *UserService) UpdateNotifyRadiusPreferences(ctx context.Context, userID string, radius float64) error {
 	log := util.GetLogger()
 
@@ -101,6 +120,9 @@ func (s *UserService) UpdateNotifyRadiusPreferences(ctx context.Context, userID 
 	return nil
 }
 
+// UpdatePreferences is a convenience method that updates the user's notification
+// radius, minimum severity threshold, and enabled channel list in one call.
+// Channel names are mapped from the "email" / "push" / "fcm" string tokens.
 func (s *UserService) UpdatePreferences(ctx context.Context, userID string, radius float64, severity string, channels []string) error {
 	log := util.GetLogger()
 
@@ -127,6 +149,8 @@ func (s *UserService) UpdatePreferences(ctx context.Context, userID string, radi
 	return nil
 }
 
+// validateEmailNotificationPreference returns an error if the user is trying to
+// enable email notifications without a verified email address.
 func (s *UserService) validateEmailNotificationPreference(ctx context.Context, userID string, emailEnabled bool) error {
 	if !emailEnabled {
 		return nil
@@ -144,6 +168,7 @@ func (s *UserService) validateEmailNotificationPreference(ctx context.Context, u
 	return nil
 }
 
+// canUseEmailNotifications reports whether the given email is non-empty and verified.
 func canUseEmailNotifications(email string, verified bool) bool {
 	return strings.TrimSpace(email) != "" && verified
 }

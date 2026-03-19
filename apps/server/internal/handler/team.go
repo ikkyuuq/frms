@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -11,16 +13,19 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// TeamHandler handles CRUD operations for response teams and team member management.
 type TeamHandler struct {
 	teamService *service.TeamService
 }
 
+// NewTeamHandler creates a new TeamHandler backed by the given TeamService.
 func NewTeamHandler(teamService *service.TeamService) *TeamHandler {
 	return &TeamHandler{teamService: teamService}
 }
 
-// --- Team CRUD ---
-
+// CreateTeam creates a new response team under the given authority.
+// Requires responder_admin or admin role. Responder admins are restricted to
+// authorities they manage.
 func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -97,6 +102,8 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, APIResponse{Success: true, Message: "Team created", Data: team})
 }
 
+// ListTeams returns teams visible to the authenticated user.
+// Admin sees all teams, responder_admin sees their managed teams, others see membership teams.
 func (h *TeamHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -125,6 +132,7 @@ func (h *TeamHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Teams retrieved", teams)
 }
 
+// GetTeam returns a specific team by its ID.
 func (h *TeamHandler) GetTeam(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	if teamID == "" {
@@ -141,6 +149,7 @@ func (h *TeamHandler) GetTeam(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Team retrieved", team)
 }
 
+// UpdateTeam updates a team's details. Accepts partial updates via pointer fields.
 func (h *TeamHandler) UpdateTeam(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	if teamID == "" {
@@ -190,6 +199,7 @@ func (h *TeamHandler) UpdateTeam(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Team updated", existing)
 }
 
+// DeleteTeam deletes a team by its ID.
 func (h *TeamHandler) DeleteTeam(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	if teamID == "" {
@@ -205,8 +215,8 @@ func (h *TeamHandler) DeleteTeam(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Team deleted", nil)
 }
 
-// --- Team Members ---
-
+// AddMember adds a user to a team with the specified role.
+// Defaults to "member" role if none is provided.
 func (h *TeamHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	if teamID == "" {
@@ -240,6 +250,7 @@ func (h *TeamHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusCreated, APIResponse{Success: true, Message: "Member added", Data: member})
 }
 
+// UpdateMember updates a team member's role.
 func (h *TeamHandler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	userID := chi.URLParam(r, "user_id")
@@ -264,6 +275,7 @@ func (h *TeamHandler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Member role updated", nil)
 }
 
+// RemoveMember removes a user from a team.
 func (h *TeamHandler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	userID := chi.URLParam(r, "user_id")
@@ -280,6 +292,7 @@ func (h *TeamHandler) RemoveMember(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Member removed", nil)
 }
 
+// GetMembers returns all members of a team.
 func (h *TeamHandler) GetMembers(w http.ResponseWriter, r *http.Request) {
 	teamID := chi.URLParam(r, "id")
 	if teamID == "" {
@@ -296,7 +309,7 @@ func (h *TeamHandler) GetMembers(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Members retrieved", members)
 }
 
-// GetMyTeams returns teams the authenticated user belongs to.
+// GetMyTeams returns teams the authenticated user is a member of.
 func (h *TeamHandler) GetMyTeams(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {

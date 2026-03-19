@@ -1,15 +1,37 @@
+/**
+ * @fileoverview React error boundary for catching unhandled render errors.
+ *
+ * Prevents the entire application from crashing by catching errors thrown during
+ * child component rendering. Displays either a custom `fallback` or a default
+ * error UI with a "Try again" button that resets the error state.
+ */
+
 import { Component, type ReactNode } from "react";
 
+/** Props for the {@link ErrorBoundary} component. */
 interface Props {
+  /** Content wrapped by the error boundary. */
   children: ReactNode;
+  /** Optional custom fallback UI shown when an error is caught. */
   fallback?: ReactNode;
 }
 
+/** Internal state tracking whether an error has been captured. */
 interface State {
   hasError: boolean;
   error: Error | null;
 }
 
+/**
+ * Class-based error boundary that catches rendering errors in its child tree.
+ *
+ * @example
+ * ```tsx
+ * <ErrorBoundary fallback={<p>Something broke</p>}>
+ *   <UnstableComponent />
+ * </ErrorBoundary>
+ * ```
+ */
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);

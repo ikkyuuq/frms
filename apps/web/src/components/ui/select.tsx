@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Select dropdown component with consistent styling.
+ *
+ * A forward-ref wrapper around the native `<select>` element with pre-configured
+ * border, focus ring, and disabled styles. Accepts all standard select HTML
+ * attributes.
+ */
+
 import { forwardRef, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 

@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -9,15 +11,18 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// WeatherHandler handles weather data lookups and precipitation tile requests.
 type WeatherHandler struct {
 	weatherService *service.WeatherService
 }
 
+// NewWeatherHandler creates a new WeatherHandler backed by the given WeatherService.
 func NewWeatherHandler(weatherService *service.WeatherService) *WeatherHandler {
 	return &WeatherHandler{weatherService: weatherService}
 }
 
-// parseLatLon extracts and validates lat/lon from URL params.
+// parseLatLon extracts latitude and longitude from URL path parameters.
+// Returns (0, 0, false) if either parameter is missing or invalid.
 func parseLatLon(r *http.Request) (float64, float64, bool) {
 	lat := chi.URLParam(r, "lat")
 	lon := chi.URLParam(r, "lon")
@@ -35,6 +40,7 @@ func parseLatLon(r *http.Request) (float64, float64, bool) {
 	return latF, lonF, true
 }
 
+// GetWeather returns full weather data for the given coordinates.
 func (h *WeatherHandler) GetWeather(w http.ResponseWriter, r *http.Request) {
 	latF, lonF, ok := parseLatLon(r)
 	if !ok {
@@ -51,6 +57,7 @@ func (h *WeatherHandler) GetWeather(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Weather data retrieved successfully", result)
 }
 
+// GetCurrentWeather returns current conditions for the given coordinates.
 func (h *WeatherHandler) GetCurrentWeather(w http.ResponseWriter, r *http.Request) {
 	latF, lonF, ok := parseLatLon(r)
 	if !ok {
@@ -67,6 +74,7 @@ func (h *WeatherHandler) GetCurrentWeather(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Current weather retrieved successfully", result)
 }
 
+// GetHourlyWeather returns hourly forecast for the given coordinates.
 func (h *WeatherHandler) GetHourlyWeather(w http.ResponseWriter, r *http.Request) {
 	latF, lonF, ok := parseLatLon(r)
 	if !ok {
@@ -83,6 +91,7 @@ func (h *WeatherHandler) GetHourlyWeather(w http.ResponseWriter, r *http.Request
 	respondSuccess(w, "Hourly weather retrieved successfully", result)
 }
 
+// GetDailyWeather returns daily forecast for the given coordinates.
 func (h *WeatherHandler) GetDailyWeather(w http.ResponseWriter, r *http.Request) {
 	latF, lonF, ok := parseLatLon(r)
 	if !ok {
@@ -99,6 +108,8 @@ func (h *WeatherHandler) GetDailyWeather(w http.ResponseWriter, r *http.Request)
 	respondSuccess(w, "Daily weather retrieved successfully", result)
 }
 
+// GetPrecipitationTile returns a rain precipitation map tile as a PNG image.
+// Accepts z/x/y tile coordinates in the URL path.
 func (h *WeatherHandler) GetPrecipitationTile(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 

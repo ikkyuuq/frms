@@ -1,3 +1,10 @@
+/**
+ * @fileoverview Mobile bottom navigation bar shown on screens below the `md` breakpoint.
+ *
+ * Displays up to {@link MAX_ITEMS} navigation links filtered by the current user's role.
+ * Includes iOS safe-area inset padding for devices with a bottom notch/gesture bar.
+ */
+
 import { NavLink } from "react-router";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -13,10 +20,15 @@ import {
 } from "lucide-react";
 import type { UserRole } from "@/types/user";
 
+/** Definition of a single item in the mobile bottom navigation. */
 interface NavItem {
+  /** Route path the item links to. */
   to: string;
+  /** Lucide icon component rendered above the label. */
   icon: typeof Home;
+  /** Short text label displayed below the icon. */
   label: string;
+  /** Minimum role required to show this item, or `null` for public items. */
   minRole: UserRole | null;
 }
 

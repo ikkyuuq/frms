@@ -1,3 +1,15 @@
+-- =============================================================================
+-- Migration: 000009_rename_rbac_roles_final
+-- Direction: UP
+-- Description: Final RBAC role rename to production naming.
+--
+-- Affects: users, permissions
+--   - Renames authority_admin -> responder_admin
+--   - Renames super_admin -> admin
+--   - Final role set: user, responder, responder_admin, admin
+--   - Updates users.role CHECK constraint and partial index
+-- =============================================================================
+
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 
 UPDATE users

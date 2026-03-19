@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Emergencies list page showing all reported flood emergencies.
+ *
+ * Displays summary statistics (pending, active, resolved, total) and a filterable
+ * list of emergency cards. Supports filtering by status via a segmented control.
+ * Emergencies auto-refresh every 10 seconds. Cards show type, priority badge,
+ * people affected, elapsed time, and authority assignment tags.
+ */
+
 import { useQuery } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
 import { Link } from "react-router";
@@ -43,6 +52,9 @@ const STATUS_FILTERS: {
   { value: "resolved", label: "Resolved", color: "success" },
 ];
 
+/**
+ * Emergency list page with stats, status filters, and a responsive card grid.
+ */
 export default function EmergencyListPage() {
   const { user } = useAuth();
   const isSuperAdmin = hasRole(user, "admin");
@@ -250,6 +262,7 @@ export default function EmergencyListPage() {
   );
 }
 
+/** Single emergency card in the list with status badge, priority indicator, and authority tags. */
 function EmergencyListItem({
   emergency,
   isMyAuthority,

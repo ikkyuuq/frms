@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Notifications list page showing all alerts and system messages.
+ *
+ * Fetches the user's notification feed and renders each notification as a card
+ * with severity icon, message body, timestamp, and read/unread indicator.
+ * Supports marking individual notifications as read (on click) and a
+ * "Mark all read" bulk action. Unread notifications have a left border accent.
+ */
+
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { notificationService } from "@/services/notification";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +23,7 @@ import {
 } from "lucide-react";
 import { formatRelativeTime, getSeverityColor } from "@/lib/utils";
 
+/** Page listing all user notifications with read/unread management. */
 export default function NotificationsPage() {
   const qc = useQueryClient();
   const { data: notifications, isLoading } = useQuery({

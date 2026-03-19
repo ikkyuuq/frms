@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Authority detail page for super admin.
+ *
+ * Displays and allows editing of a single authority's properties (name, description,
+ * radius, center location, contact info). Includes a section for assigning or
+ * removing the responder admin user responsible for the authority.
+ */
+
 import { useState, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link } from "react-router";
@@ -21,6 +29,12 @@ import {
 import type { Authority } from "@/types/authority";
 import "mapbox-gl/dist/mapbox-gl.css";
 
+/**
+ * Single authority detail and management page.
+ *
+ * Allows super admins to view/edit authority fields (with map location picker)
+ * and manage the responder admin assignment (assign, reassign, or remove).
+ */
 export default function AdminAuthorityDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();

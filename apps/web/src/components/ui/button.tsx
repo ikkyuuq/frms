@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Button component with multiple visual variants and sizes.
+ *
+ * Built on `class-variance-authority` for type-safe variant styling.
+ * Supports `default`, `destructive`, `outline`, `secondary`, `ghost`, and
+ * `link` variants in `default`, `sm`, `lg`, and `icon` sizes. Forwards refs
+ * for use with tooltip/popover trigger patterns.
+ */
+
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";

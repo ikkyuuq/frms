@@ -1,3 +1,5 @@
+// Package middleware provides HTTP middleware for the FRMS server.
+// This includes authentication, rate limiting, and role-based access control.
 package middleware
 
 import (
@@ -11,28 +13,34 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// contextKey is an unexported type used for context keys to avoid collisions.
 type contextKey struct{ name string }
 
+// userObjectKey is the context key for the authenticated *model.User.
 var userObjectKey = contextKey{"user"}
 
+// respondUnauthorized writes a 401 Unauthorized JSON response.
 func respondUnauthorized(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
 	json.NewEncoder(w).Encode(map[string]any{"success": false, "message": message})
 }
 
-// UserFromContext extracts the authenticated *model.User from request context.
+// UserFromContext extracts the authenticated *model.User from the request context.
+// Returns nil if no user is present (i.e., unauthenticated request).
 func UserFromContext(ctx context.Context) *model.User {
 	user, _ := ctx.Value(userObjectKey).(*model.User)
 	return user
 }
 
-// ContextWithUser injects the *model.User into the request context.
+// ContextWithUser injects a *model.User into the given context.
 func ContextWithUser(ctx context.Context, user *model.User) context.Context {
 	return context.WithValue(ctx, userObjectKey, user)
 }
 
-// AuthMiddleware validates Firebase ID tokens and loads the full User into context.
+// AuthMiddleware returns HTTP middleware that validates Firebase ID tokens from
+// the Authorization header and loads the corresponding database user into context.
+// Requests without a valid "Bearer <token>" header receive a 401 response.
 func AuthMiddleware(authService *service.AuthService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

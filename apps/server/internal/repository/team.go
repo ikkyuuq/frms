@@ -10,20 +10,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// TeamRepository manages response teams and their members in PostgreSQL.
+// Teams belong to authorities and are used for emergency dispatch and notification routing.
 type TeamRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewTeamRepository returns a TeamRepository backed by the given connection pool.
 func NewTeamRepository(db *pgxpool.Pool) *TeamRepository {
 	return &TeamRepository{db: db}
 }
 
+// teamSelectCols is the canonical column list for team queries.
 const teamSelectCols = `
 	t.id, t.authority_id, t.name, t.description,
 	t.contact_email, t.contact_phone, t.is_active, t.created_at, t.updated_at
 `
 
-// scanTeam scans a row into a Team. Assumes column order matches teamSelectCols + member_count.
+// scanTeamWithCount scans a team row including the computed member_count column.
 func scanTeamWithCount(scanner interface{ Scan(dest ...any) error }) (*model.Team, error) {
 	t := &model.Team{}
 	var authorityID, description, contactEmail, contactPhone *string
@@ -50,6 +54,7 @@ func scanTeamWithCount(scanner interface{ Scan(dest ...any) error }) (*model.Tea
 	return t, nil
 }
 
+// scanTeam scans a base team row without member count.
 func scanTeam(scanner interface{ Scan(dest ...any) error }) (*model.Team, error) {
 	t := &model.Team{}
 	var authorityID, description, contactEmail, contactPhone *string
@@ -75,8 +80,7 @@ func scanTeam(scanner interface{ Scan(dest ...any) error }) (*model.Team, error)
 	return t, nil
 }
 
-// scanTeamWithRole scans a row into a Team including the user's role.
-// Assumes column order matches teamSelectCols + member_count + role.
+// scanTeamWithRole scans a team row including member_count and the current user's role on the team.
 func scanTeamWithRole(scanner interface{ Scan(dest ...any) error }) (*model.Team, error) {
 	t := &model.Team{}
 	var authorityID, description, contactEmail, contactPhone *string
@@ -108,6 +112,7 @@ func scanTeamWithRole(scanner interface{ Scan(dest ...any) error }) (*model.Team
 	return t, nil
 }
 
+// Create inserts a new team and populates the returned ID, CreatedAt, and UpdatedAt.
 func (r *TeamRepository) Create(ctx context.Context, team *model.Team) error {
 	log := util.GetLogger()
 
@@ -127,6 +132,7 @@ func (r *TeamRepository) Create(ctx context.Context, team *model.Team) error {
 	return nil
 }
 
+// FindByID returns the team matching the given ID, including its active member count.
 func (r *TeamRepository) FindByID(ctx context.Context, id string) (*model.Team, error) {
 	log := util.GetLogger()
 
@@ -144,6 +150,7 @@ func (r *TeamRepository) FindByID(ctx context.Context, id string) (*model.Team, 
 	return t, nil
 }
 
+// FindAll returns all teams ordered by name. When activeOnly is true, only active teams are returned.
 func (r *TeamRepository) FindAll(ctx context.Context, activeOnly bool) ([]model.Team, error) {
 	log := util.GetLogger()
 
@@ -176,6 +183,7 @@ func (r *TeamRepository) FindAll(ctx context.Context, activeOnly bool) ([]model.
 	return teams, rows.Err()
 }
 
+// Update modifies an existing team's fields and refreshes updated_at.
 func (r *TeamRepository) Update(ctx context.Context, team *model.Team) error {
 	log := util.GetLogger()
 
@@ -197,6 +205,7 @@ func (r *TeamRepository) Update(ctx context.Context, team *model.Team) error {
 	return nil
 }
 
+// Delete soft-deactivates the team by setting is_active to FALSE.
 func (r *TeamRepository) Delete(ctx context.Context, id string) error {
 	log := util.GetLogger()
 
@@ -207,10 +216,8 @@ func (r *TeamRepository) Delete(ctx context.Context, id string) error {
 	return err
 }
 
-// FindTeamsInRange returns active teams whose authority covers the given emergency point.
-// This is used for emergency notification routing:
-// "which teams under authorities cover this emergency location?"
-// Teams don't have their own location - the authority decides assignments.
+// FindTeamsInRange returns active teams whose parent authority's coverage area
+// (center + response_radius_km) contains the given coordinates. Uses PostGIS ST_DistanceSphere.
 func (r *TeamRepository) FindTeamsInRange(ctx context.Context, lat, lon float64) ([]model.Team, error) {
 	log := util.GetLogger()
 
@@ -251,6 +258,8 @@ func (r *TeamRepository) FindTeamsInRange(ctx context.Context, lat, lon float64)
 
 // --- Team Members ---
 
+// AddMember adds or reactivates a user in the team with the given role.
+// If the user is already a member, their role is updated.
 func (r *TeamRepository) AddMember(ctx context.Context, member *model.TeamMember) error {
 	log := util.GetLogger()
 
@@ -269,7 +278,7 @@ func (r *TeamRepository) AddMember(ctx context.Context, member *model.TeamMember
 	return err
 }
 
-// AddMemberTx adds a member within a transaction.
+// AddMemberTx adds or reactivates a team member within the given transaction.
 func (r *TeamRepository) AddMemberTx(ctx context.Context, tx pgx.Tx, member *model.TeamMember) error {
 	log := util.GetLogger()
 
@@ -286,6 +295,7 @@ func (r *TeamRepository) AddMemberTx(ctx context.Context, tx pgx.Tx, member *mod
 	return err
 }
 
+// RemoveMember soft-removes a user from the team by setting is_active to FALSE.
 func (r *TeamRepository) RemoveMember(ctx context.Context, teamID, userID string) error {
 	log := util.GetLogger()
 
@@ -299,6 +309,7 @@ func (r *TeamRepository) RemoveMember(ctx context.Context, teamID, userID string
 	return err
 }
 
+// UpdateMemberRole changes the role of an active team member.
 func (r *TeamRepository) UpdateMemberRole(ctx context.Context, teamID, userID string, role model.TeamMemberRole) error {
 	log := util.GetLogger()
 
@@ -312,6 +323,7 @@ func (r *TeamRepository) UpdateMemberRole(ctx context.Context, teamID, userID st
 	return err
 }
 
+// FindMembers returns all active members of the given team, ordered by role descending then join date.
 func (r *TeamRepository) FindMembers(ctx context.Context, teamID string) ([]model.TeamMember, error) {
 	log := util.GetLogger()
 
@@ -348,7 +360,7 @@ func (r *TeamRepository) FindMembers(ctx context.Context, teamID string) ([]mode
 	return members, rows.Err()
 }
 
-// FindTeamsByUser returns all active teams a user belongs to, including the user's role.
+// FindTeamsByUser returns all active teams the user belongs to, with the user's role populated.
 func (r *TeamRepository) FindTeamsByUser(ctx context.Context, userID string) ([]model.Team, error) {
 	log := util.GetLogger()
 
@@ -395,8 +407,8 @@ func (r *TeamRepository) FindTeamsByUser(ctx context.Context, userID string) ([]
 	return teams, rows.Err()
 }
 
-// FindAdminsByTeam returns lead members of the given team.
-// Used for emergency notification routing — notify the team leads.
+// FindAdminsByTeam returns active users with the "lead" role on the given team.
+// Used for emergency notification routing to team leadership.
 func (r *TeamRepository) FindAdminsByTeam(ctx context.Context, teamID string) ([]*model.User, error) {
 	log := util.GetLogger()
 
@@ -432,7 +444,7 @@ func (r *TeamRepository) FindAdminsByTeam(ctx context.Context, teamID string) ([
 	return users, rows.Err()
 }
 
-// FindByAuthority returns all teams belonging to a specific authority.
+// FindByAuthority returns all active teams under the given authority.
 func (r *TeamRepository) FindByAuthority(ctx context.Context, authorityID string) ([]model.Team, error) {
 	log := util.GetLogger()
 
@@ -462,7 +474,7 @@ func (r *TeamRepository) FindByAuthority(ctx context.Context, authorityID string
 	return teams, rows.Err()
 }
 
-// FindByAdminUser returns all active teams under authorities managed by the admin user.
+// FindByAdminUser returns all active teams under authorities managed by the given admin user.
 func (r *TeamRepository) FindByAdminUser(ctx context.Context, adminUserID string) ([]model.Team, error) {
 	log := util.GetLogger()
 
@@ -501,7 +513,7 @@ func (r *TeamRepository) FindByAdminUser(ctx context.Context, adminUserID string
 	return teams, nil
 }
 
-// IsUserTeamLead checks if a user is a lead or admin of a specific team.
+// IsUserTeamLead reports whether the user has the "lead" or "admin" role on the given team.
 func (r *TeamRepository) IsUserTeamLead(ctx context.Context, teamID, userID string) (bool, error) {
 	log := util.GetLogger()
 
@@ -520,7 +532,8 @@ func (r *TeamRepository) IsUserTeamLead(ctx context.Context, teamID, userID stri
 	return isLead, nil
 }
 
-// GetTeamMemberRole returns the role of a user in a specific team.
+// GetTeamMemberRole returns the user's role on the given team.
+// Returns an empty string without error if the user is not a member.
 func (r *TeamRepository) GetTeamMemberRole(ctx context.Context, teamID, userID string) (model.TeamMemberRole, error) {
 	log := util.GetLogger()
 

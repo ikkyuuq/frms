@@ -17,7 +17,25 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
-// decodeCACert attempts to decode base64, returns original if not base64 or on error
+// MQTTService connects to an MQTT broker (EMQX) and subscribes to device
+// topics. It processes two message types:
+//
+//   - telemetry: sensor readings that are persisted, evaluated for alerts,
+//     and synced to Firebase Realtime Database.
+//   - configure: device registration/configuration updates that create or
+//     update device records and sync config to RTDB.
+//
+// The service handles TLS, auto-reconnection, and graceful shutdown.
+type MQTTService struct {
+	client       mqtt.Client
+	deviceRepo   *repository.DeviceRepository
+	alertService *AlertService
+	config       *config.MQTTConfig
+	dbClient     *client.DatabaseClient
+}
+
+// decodeCACert attempts to decode a base64-encoded CA certificate. Returns the
+// original byte slice unchanged if it already looks like PEM or decoding fails.
 func decodeCACert(ca string) []byte {
 	if ca == "" {
 		return nil
@@ -32,14 +50,8 @@ func decodeCACert(ca string) []byte {
 	return []byte(ca)
 }
 
-type MQTTService struct {
-	client       mqtt.Client
-	deviceRepo   *repository.DeviceRepository
-	alertService *AlertService
-	config       *config.MQTTConfig
-	dbClient     *client.DatabaseClient
-}
-
+// NewMQTTService creates a new MQTTService wired with the given repositories,
+// alert service, and MQTT configuration.
 func NewMQTTService(deviceRepo *repository.DeviceRepository, alertService *AlertService, cfg *config.MQTTConfig, dbClient *client.DatabaseClient) *MQTTService {
 	return &MQTTService{
 		deviceRepo:   deviceRepo,
@@ -49,7 +61,9 @@ func NewMQTTService(deviceRepo *repository.DeviceRepository, alertService *Alert
 	}
 }
 
-// Start connects to the MQTT broker and subscribes to sensor topics
+// Start connects to the configured MQTT broker, subscribes to the device topic
+// pattern, and begins processing messages. A background goroutine listens for
+// context cancellation to trigger graceful shutdown.
 func (s *MQTTService) Start(ctx context.Context) error {
 	log := util.GetLogger()
 	connectAddress := fmt.Sprintf("%s://%s:%s", s.config.Protocol, s.config.BrokerURL, s.config.Port)
@@ -134,7 +148,8 @@ func (s *MQTTService) Start(ctx context.Context) error {
 	return nil
 }
 
-// messageHandler is the callback for incoming MQTT messages
+// messageHandler is the paho callback invoked for every incoming MQTT message.
+// It routes messages to ProcessTelemetry or ProcessConfigure based on topic suffix.
 func (s *MQTTService) messageHandler(client mqtt.Client, msg mqtt.Message) {
 	log := util.GetLogger()
 
@@ -164,7 +179,8 @@ func (s *MQTTService) messageHandler(client mqtt.Client, msg mqtt.Message) {
 	}
 }
 
-// ProcessTelemetry handles incoming telemetry data
+// ProcessTelemetry parses a telemetry payload, persists it as a device reading,
+// triggers alert monitoring, and syncs the latest data to Firebase RTDB.
 func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 	log := util.GetLogger()
 
@@ -273,7 +289,9 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 	return nil
 }
 
-// ProcessConfigure handles device registration and configuration updates
+// ProcessConfigure handles device registration and configuration updates. New
+// devices are created with defaults; existing devices have their status, location,
+// metadata, and threshold merged. Changes are synced to Firebase RTDB.
 func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 	log := util.GetLogger()
 
@@ -382,7 +400,7 @@ func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 	return nil
 }
 
-// Stop gracefully disconnects from the MQTT broker
+// Stop gracefully disconnects from the MQTT broker with a 2-second timeout.
 func (s *MQTTService) Stop() error {
 	log := util.GetLogger()
 
@@ -393,7 +411,8 @@ func (s *MQTTService) Stop() error {
 	return nil
 }
 
-// Publish sends a message to a topic (useful for testing)
+// Publish sends a QoS-1 message to the given topic. Primarily useful for
+// testing or injecting synthetic device responses.
 func (s *MQTTService) Publish(topic string, payload []byte) error {
 	log := util.GetLogger()
 
@@ -417,7 +436,7 @@ func (s *MQTTService) Publish(topic string, payload []byte) error {
 	return nil
 }
 
-// IsConnected returns the connection status
+// IsConnected reports whether the MQTT client is currently connected to the broker.
 func (s *MQTTService) IsConnected() bool {
 	return s.client != nil && s.client.IsConnected()
 }

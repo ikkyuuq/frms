@@ -11,10 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// DeviceRepository manages IoT device records and their sensor readings in PostgreSQL.
+// Sensor locations are stored as PostGIS geography points (SRID 4326).
 type DeviceRepository struct {
 	db *pgxpool.Pool
 }
 
+// ReadingQueryOptions controls how device readings are fetched and optionally aggregated.
+// When SliceMinutes > 0, readings are bucket-averaged over the specified interval.
+// Samples limits the number of returned buckets (default 1000).
 type ReadingQueryOptions struct {
 	Limit        int
 	StartTime    *time.Time
@@ -23,11 +28,13 @@ type ReadingQueryOptions struct {
 	Samples      int
 }
 
+// NewDeviceRepository returns a DeviceRepository backed by the given connection pool.
 func NewDeviceRepository(db *pgxpool.Pool) *DeviceRepository {
 	return &DeviceRepository{db: db}
 }
 
-// Create a new device
+// Create inserts a new device record with its geographic location (PostGIS SRID 4326),
+// threshold configuration, and metadata. Populates the returned ID, CreatedAt, and UpdatedAt.
 func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) error {
 	log := util.GetLogger()
 
@@ -68,7 +75,7 @@ func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) err
 	return nil
 }
 
-// FindAll finds all devices
+// FindAll returns every device ordered by creation date descending.
 func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) {
 	log := util.GetLogger()
 
@@ -138,7 +145,7 @@ func (r *DeviceRepository) FindAll(ctx context.Context) ([]model.Device, error) 
 	return devices, nil
 }
 
-// FindByID finds a device by its UUID
+// FindByID returns the device matching the given internal database ID.
 func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Device, error) {
 	log := util.GetLogger()
 
@@ -197,7 +204,8 @@ func (r *DeviceRepository) FindByID(ctx context.Context, id string) (*model.Devi
 	return &device, nil
 }
 
-// FindByDeviceID find a device by its device_id (e.g., LORA-NODE-001)
+// FindByDeviceID returns the device matching the given external device identifier
+// (e.g., "LORA-NODE-001"). Returns nil error on not found.
 func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) (*model.Device, error) {
 	log := util.GetLogger()
 
@@ -256,6 +264,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 	return &device, nil
 }
 
+// UpdateDevice updates the device's status, location, metadata, and threshold configuration.
 func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload *model.ConfigurePayload) error {
 	log := util.GetLogger()
 
@@ -291,7 +300,8 @@ func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload 
 	return nil
 }
 
-// NewReading inserts a new reading values
+// NewReading inserts a new sensor reading for the device identified by reading.DeviceID.
+// The device_id foreign key is resolved via a subquery on the devices table.
 func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.DeviceReading) error {
 	log := util.GetLogger()
 
@@ -351,7 +361,9 @@ func (r *DeviceRepository) NewReading(ctx context.Context, reading *model.Device
 	return nil
 }
 
-// GetReadings returns readings for a device using optional range and slicing.
+// GetReadings returns sensor readings for the given device, ordered newest-first.
+// When options.SliceMinutes > 0, readings are aggregated into time buckets using AVG
+// for numeric fields and BOOL_OR for rain_detected. Otherwise, raw readings are returned.
 func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, options ReadingQueryOptions) ([]model.DeviceReading, error) {
 	log := util.GetLogger()
 	limit := options.Limit
@@ -534,7 +546,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, opt
 	return readings, nil
 }
 
-// GetLatestReading the most recent reading for a device
+// GetLatestReading returns the most recent reading for a device, or an error if none exist.
 func (r *DeviceRepository) GetLatestReading(ctx context.Context, deviceID string) (*model.DeviceReading, error) {
 	log := util.GetLogger()
 
@@ -551,8 +563,8 @@ func (r *DeviceRepository) GetLatestReading(ctx context.Context, deviceID string
 	return &readings[0], nil
 }
 
-// GetRecentSurfaceDistances returns recent water surface distance readings for trend analysis
-// Returns readings ordered from newest to oldest
+// GetRecentSurfaceDistances returns recent water surface distance readings for trend analysis.
+// Results are ordered newest-first, limited to the given count.
 func (r *DeviceRepository) GetRecentSurfaceDistances(ctx context.Context, deviceID string, limit int) ([]float64, error) {
 	log := util.GetLogger()
 
@@ -585,7 +597,7 @@ func (r *DeviceRepository) GetRecentSurfaceDistances(ctx context.Context, device
 	return levels, nil
 }
 
-// GetRecentWaterLevels is kept as a compatibility alias.
+// GetRecentWaterLevels is a compatibility alias for GetRecentSurfaceDistances.
 func (r *DeviceRepository) GetRecentWaterLevels(ctx context.Context, deviceID string, limit int) ([]float64, error) {
 	return r.GetRecentSurfaceDistances(ctx, deviceID, limit)
 }

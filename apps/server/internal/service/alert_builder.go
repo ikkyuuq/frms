@@ -4,12 +4,15 @@ import (
 	"github.com/fms/fms-server/internal/model"
 )
 
-// AlertBuilder provides a fluent interface for creating alerts
+// AlertBuilder provides a fluent builder for constructing model.Alert instances
+// step by step. It initialises sensible defaults (status=Pending, empty metadata)
+// and can be chained with With* methods before calling Build().
 type AlertBuilder struct {
 	alert *model.Alert
 }
 
-// NewAlertBuilder creates a new alert builder
+// NewAlertBuilder returns an AlertBuilder with default Pending status and an
+// initialised metadata map.
 func NewAlertBuilder() *AlertBuilder {
 	return &AlertBuilder{
 		alert: &model.Alert{
@@ -19,13 +22,13 @@ func NewAlertBuilder() *AlertBuilder {
 	}
 }
 
-// WithEvent sets the alert event type
+// WithEvent sets the alert event type (flood, rain, emergency).
 func (b *AlertBuilder) WithEvent(event model.AlertEvent) *AlertBuilder {
 	b.alert.Event = event
 	return b
 }
 
-// WithSeverity sets the alert severity
+// WithSeverity sets the alert severity level.
 func (b *AlertBuilder) WithSeverity(severity model.AlertSeverity) *AlertBuilder {
 	b.alert.Severity = severity
 	return b
@@ -59,24 +62,25 @@ func (b *AlertBuilder) WithLocation(lat, lon float64) *AlertBuilder {
 	return b
 }
 
-// WithRadius sets the notification radius in metadata
+// WithRadius sets the notification radius (km) stored in metadata.
 func (b *AlertBuilder) WithRadius(radiusKm float64) *AlertBuilder {
 	b.alert.Metadata["notify_radius"] = radiusKm
 	return b
 }
 
-// WithMetadata adds custom metadata
+// WithMetadata adds an arbitrary key-value pair to the alert metadata.
 func (b *AlertBuilder) WithMetadata(key string, value any) *AlertBuilder {
 	b.alert.Metadata[key] = value
 	return b
 }
 
+// WithExcludedIDs sets user IDs that should be excluded from notification delivery.
 func (b *AlertBuilder) WithExcludedIDs(ids []string) *AlertBuilder {
 	b.alert.ExcludeUserIDs = ids
 	return b
 }
 
-// Build returns the constructed alert
+// Build finalises and returns the constructed alert.
 func (b *AlertBuilder) Build() *model.Alert {
 	return b.alert
 }

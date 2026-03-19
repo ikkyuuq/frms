@@ -1,5 +1,17 @@
--- Rollback team acceptance and assignment status support
+-- =============================================================================
 -- Migration: 000002_team_acceptance
+-- Direction: DOWN
+-- Description: Reverts the team acceptance workflow changes.
+--
+-- Actions:
+--   - Removes column comments on assigned_to_team, team_accepted_by, etc.
+--   - Drops team_accepted_at/rejected_at/rejection_reason columns and index
+--   - Renames team_accepted_by back to assigned_to_user
+--   - Renames assigned_to_team back to accepted_by_team
+--   - Restores original status CHECK constraint (with 'en_route')
+-- =============================================================================
+
+-- Rollback team acceptance and assignment status support
 
 -- Remove comments
 COMMENT ON COLUMN emergencies.assigned_to_team IS NULL;

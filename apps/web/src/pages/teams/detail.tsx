@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Team detail page showing team info and member management.
+ *
+ * Displays team metadata (name, description, contact info, member count) and a
+ * member list with role management. Admin users can add members by UUID, change
+ * member roles (member/lead), and remove members. All mutations are optimistic
+ * with query invalidation on success.
+ */
+
 import { useState } from "react";
 import { useParams, Link } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +30,14 @@ import {
   Shield,
 } from "lucide-react";
 
+/**
+ * Team detail page with member management.
+ *
+ * Shows team info card and a member list where admins can:
+ * - Add new members by user UUID with role selection
+ * - Change existing member roles (member <-> lead)
+ * - Remove members from the team
+ */
 export default function TeamDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();

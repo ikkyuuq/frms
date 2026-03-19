@@ -1,17 +1,36 @@
+/**
+ * @fileoverview Segmented control and filter chip components for tab-like switching.
+ *
+ * `SegmentedControl` renders a horizontal pill-bar of mutually exclusive options
+ * with an active indicator. `FilterChip` renders a single toggleable chip with
+ * optional count badge, useful for inline filter rows.
+ */
+
 import { cn } from "@/lib/utils";
 
+/** A single option within a {@link SegmentedControl}. */
 interface SegmentedControlOption<T extends string> {
+  /** The value this option represents. */
   value: T;
+  /** Display label for the option. */
   label: string;
+  /** Optional leading icon. */
   icon?: React.ReactNode;
+  /** Optional numeric badge displayed after the label. */
   badge?: number;
 }
 
+/** Props for the {@link SegmentedControl} component. */
 interface SegmentedControlProps<T extends string> {
+  /** Array of options to render as segments. */
   options: SegmentedControlOption<T>[];
+  /** Currently selected value. */
   value: T;
+  /** Callback fired when a different option is selected. */
   onChange: (value: T) => void;
+  /** Size preset. Defaults to `"md"`. */
   size?: "sm" | "md";
+  /** Additional CSS classes applied to the outer container. */
   className?: string;
 }
 
@@ -75,12 +94,19 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+/** Props for the {@link FilterChip} component. */
 interface FilterChipProps {
+  /** Chip display label. */
   label: string;
+  /** Whether the chip is in an active (selected) state. */
   active?: boolean;
+  /** Click handler for toggling the chip. */
   onClick?: () => void;
+  /** Optional count badge. */
   count?: number;
+  /** Optional leading icon. */
   icon?: React.ReactNode;
+  /** Color theme for active state styling. */
   color?: "default" | "primary" | "warning" | "alert" | "success" | "info";
 }
 

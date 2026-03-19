@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -11,15 +13,19 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// AuthorityHandler handles CRUD operations for emergency response authorities
+// and admin assignment within each authority.
 type AuthorityHandler struct {
 	authorityService *service.AuthorityService
 }
 
+// NewAuthorityHandler creates a new AuthorityHandler backed by the given AuthorityService.
 func NewAuthorityHandler(authorityService *service.AuthorityService) *AuthorityHandler {
 	return &AuthorityHandler{authorityService}
 }
 
-// CreateAuthority creates a new authority. Requires admin.
+// CreateAuthority creates a new emergency response authority.
+// Requires admin role. Accepts name, description, location, radius, and contact info.
 func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -75,7 +81,7 @@ func (h *AuthorityHandler) CreateAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority created", authority)
 }
 
-// ListAuthorities returns all authorities. Available to admin.
+// ListAuthorities returns all active authorities. Requires admin role.
 func (h *AuthorityHandler) ListAuthorities(w http.ResponseWriter, r *http.Request) {
 	authorities, err := h.authorityService.ListAuthorities(r.Context(), false)
 	if err != nil {
@@ -85,7 +91,8 @@ func (h *AuthorityHandler) ListAuthorities(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authorities retrieved", authorities)
 }
 
-// GetAuthority returns a specific authority. Available to admin or the authority's admin.
+// GetAuthority returns a specific authority by ID.
+// Visible to admin or the authority's assigned responder_admin.
 func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -116,7 +123,8 @@ func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Authority retrieved", authority)
 }
 
-// UpdateAuthority updates an authority. Available to admin or the authority's admin.
+// UpdateAuthority updates an authority's details.
+// Requires admin or the authority's assigned responder_admin.
 func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -181,7 +189,7 @@ func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority updated", authority)
 }
 
-// DeleteAuthority deletes an authority. Only admin can delete.
+// DeleteAuthority deletes an authority by ID. Requires admin role.
 func (h *AuthorityHandler) DeleteAuthority(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -210,7 +218,8 @@ func (h *AuthorityHandler) DeleteAuthority(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Authority deleted", nil)
 }
 
-// AssignAdmin assigns an admin to an authority. Only admin.
+// AssignAdmin assigns a responder_admin to manage an authority.
+// Requires admin role.
 func (h *AuthorityHandler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -247,7 +256,8 @@ func (h *AuthorityHandler) AssignAdmin(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Admin assigned to authority", nil)
 }
 
-// RemoveAdmin removes the admin from an authority. Only admin.
+// RemoveAdmin removes the assigned admin from an authority.
+// Requires admin role.
 func (h *AuthorityHandler) RemoveAdmin(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -276,7 +286,7 @@ func (h *AuthorityHandler) RemoveAdmin(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Admin removed from authority", nil)
 }
 
-// GetMyAuthority returns the authority managed by the authenticated admin.
+// GetMyAuthority returns the authority managed by the authenticated responder_admin.
 func (h *AuthorityHandler) GetMyAuthority(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -303,7 +313,7 @@ func (h *AuthorityHandler) GetMyAuthority(w http.ResponseWriter, r *http.Request
 	respondSuccess(w, "Authority retrieved", authority)
 }
 
-// GetMyAuthorities returns all authorities managed by the authenticated admin.
+// GetMyAuthorities returns all authorities managed by the authenticated responder_admin.
 func (h *AuthorityHandler) GetMyAuthorities(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {

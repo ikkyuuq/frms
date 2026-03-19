@@ -1,3 +1,17 @@
+// Package main is the entry point for the FRMS HTTP server.
+//
+// The server orchestrates the Flood Risk Monitoring and Emergency Response System,
+// wiring together all infrastructure clients (Firebase, MQTT, SendGrid, OpenWeatherMap),
+// data access layers (repositories), business logic (services), and HTTP routing.
+//
+// Responsibilities:
+//   - Load configuration and initialize structured logging
+//   - Establish a PostgreSQL connection pool
+//   - Initialize Firebase services (Auth, FCM push notifications, Realtime Database)
+//   - Connect to the MQTT broker for IoT device telemetry ingestion
+//   - Start background workers (alert engine retry loop, emergency expiry monitor)
+//   - Register HTTP routes with role-based access control (RBAC) middleware
+//   - Run the HTTP server and perform graceful shutdown on SIGINT/SIGTERM
 package main
 
 import (
@@ -23,6 +37,8 @@ import (
 	"github.com/go-chi/cors"
 )
 
+// main initializes all server dependencies, registers routes, starts background
+// services, and blocks until an OS signal triggers a graceful shutdown.
 func main() {
 	cfg, err := config.Load()
 	if err != nil {

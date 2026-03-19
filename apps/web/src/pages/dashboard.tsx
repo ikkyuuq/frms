@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Weather dashboard page showing current conditions, flood risk assessment,
+ * hourly rain forecast chart, and 7-day forecast.
+ *
+ * Fetches full weather data from OpenWeatherMap via the backend weather service for the
+ * configured default center coordinates. Computes a heuristic flood risk level based on
+ * the next 6 hours of rainfall data (total accumulation and peak hourly rate).
+ */
+
 import { useQuery } from "@tanstack/react-query";
 import { weatherService } from "@/services/weather";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +39,7 @@ import {
 } from "recharts";
 import type { HourlyWeather } from "@/types/weather";
 
+/** Maps OpenWeatherMap icon codes to weather icon components. */
 function getWeatherIcon(icon: string) {
   const map: Record<string, React.ReactNode> = {
     "01d": <Sun className="h-5 w-5 text-warning-500" />,
@@ -54,6 +64,15 @@ function getWeatherIcon(icon: string) {
   return map[icon] ?? <Cloud className="h-5 w-5 text-gray-400" />;
 }
 
+/**
+ * Calculates a heuristic flood risk level from the next 6 hours of hourly forecast data.
+ *
+ * Risk thresholds:
+ * - **High**: total rain >= 50mm or peak rate >= 15mm/h
+ * - **Moderate**: total rain >= 30mm or peak rate >= 7.5mm/h
+ * - **Low**: total rain >= 10mm or peak rate >= 2.5mm/h
+ * - **None**: below all thresholds
+ */
 function calcFloodRisk(hourly: HourlyWeather[]) {
   const next6 = hourly.slice(0, 6);
   const totalRain = next6.reduce((s, h) => s + (h.rain?.["1h"] ?? 0), 0);
@@ -87,6 +106,15 @@ function calcFloodRisk(hourly: HourlyWeather[]) {
   };
 }
 
+/**
+ * Weather dashboard page component.
+ *
+ * Displays:
+ * - Current weather conditions (temperature, humidity, wind, pressure)
+ * - Flood risk assessment badge with 6-hour rainfall summary
+ * - 24-hour hourly rain bar chart
+ * - 7-day daily forecast with min/max temperatures
+ */
 export default function DashboardPage() {
   const { data: weather, isLoading } = useQuery({
     queryKey: ["weather", "full", DEFAULT_CENTER.lat, DEFAULT_CENTER.lng],

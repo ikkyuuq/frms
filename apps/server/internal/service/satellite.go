@@ -12,16 +12,22 @@ import (
 )
 
 const (
-	// Cache satellite images for 30 days (device locations rarely change)
+	// satelliteCacheTTL caches satellite images for 30 days because device
+	// locations change infrequently.
 	satelliteCacheTTL = 30 * 24 * time.Hour
 )
 
+// SatelliteService fetches satellite imagery thumbnails from the Mapbox Static
+// Images API and caches them in memory for 30 days. Coordinates are rounded to
+// five decimal places (~1.1 m precision) so nearby requests share a cache entry.
 type SatelliteService struct {
 	accessToken string
 	cache       *gocache.Cache
 	httpClient  *http.Client
 }
 
+// NewSatelliteService creates a new SatelliteService configured with the given
+// Mapbox access token.
 func NewSatelliteService(cfg *config.MapboxConfig) *SatelliteService {
 	return &SatelliteService{
 		accessToken: cfg.AccessToken,
@@ -32,8 +38,9 @@ func NewSatelliteService(cfg *config.MapboxConfig) *SatelliteService {
 	}
 }
 
-// GetSatelliteThumbnail fetches a satellite image for a given lat/lng
-// Images are cached for 30 days to minimize Mapbox API calls
+// GetSatelliteThumbnail returns a satellite image (JPEG bytes) for the given
+// coordinates, zoom level, and pixel dimensions. Results are cached for 30 days
+// to minimise Mapbox API usage.
 func (s *SatelliteService) GetSatelliteThumbnail(lat, lng float64, zoom int, width, height int) ([]byte, error) {
 	log := util.GetLogger()
 

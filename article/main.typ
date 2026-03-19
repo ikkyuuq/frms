@@ -16,7 +16,7 @@
       name: "Kittipong Prasompong",
       department: "Department of Computer Engineering, Faculty of Engineering,",
       institution: "Kasetsart University Sriracha Campus,",
-      city: "Bangkok,",
+      city: "Chonburi,",
       country: "Thailand;",
       mail: "kititpong.pras@ku.th",
     ),

@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -8,14 +10,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// AlertHandler handles alert lookups including recent alerts and alerts by ID.
 type AlertHandler struct {
 	alertService *service.AlertService
 }
 
+// NewAlertHandler creates a new AlertHandler backed by the given AlertService.
 func NewAlertHandler(alertService *service.AlertService) *AlertHandler {
 	return &AlertHandler{alertService}
 }
 
+// GetRecentAlerts returns the most recent alerts (up to 50).
 func (h *AlertHandler) GetRecentAlerts(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -31,6 +36,7 @@ func (h *AlertHandler) GetRecentAlerts(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Alerts retrieved successfully", alerts)
 }
 
+// GetAlertByID returns a specific alert by its ID.
 func (h *AlertHandler) GetAlertByID(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	alertID := chi.URLParam(r, "alert_id")

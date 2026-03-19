@@ -2,9 +2,10 @@ package model
 
 import "time"
 
-// Authority represents a command center or administrative unit.
-// Super admins create authorities and assign responder_admin users to manage them.
-// Each authority can have multiple teams under it.
+// Authority represents a command center or administrative unit responsible for
+// coordinating emergency response within a geographic area. Super admins create
+// authorities and assign responder_admin users to manage them. Each authority
+// can have multiple response teams under it.
 type Authority struct {
 	ID               string    `json:"id"`
 	Name             string    `json:"name"`
@@ -21,13 +22,16 @@ type Authority struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-// AuthorityWithAdmin includes the admin user details
+// AuthorityWithAdmin extends Authority with the resolved admin user details,
+// populated via JOIN when the admin identity is needed for display.
 type AuthorityWithAdmin struct {
 	Authority
 	Admin *User `json:"admin,omitempty"`
 }
 
-// EmergencyAuthorityAssignment tracks which authority is responsible for an emergency
+// EmergencyAuthorityAssignment records the mapping between an emergency and
+// the authority currently responsible for coordinating its response. Only one
+// assignment per emergency is active at a time (IsActive = true).
 type EmergencyAuthorityAssignment struct {
 	ID          string    `json:"id"`
 	EmergencyID string    `json:"emergency_id"`

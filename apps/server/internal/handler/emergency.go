@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -11,19 +13,20 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// EmergencyHandler handles the full emergency lifecycle including triggering,
+// accepting, assigning, dispatching, and resolving emergencies.
 type EmergencyHandler struct {
 	emergencyService *service.EmergencyService
 	userService      *service.UserService
 }
 
+// NewEmergencyHandler creates a new EmergencyHandler backed by the given services.
 func NewEmergencyHandler(emergencyService *service.EmergencyService, userService *service.UserService) *EmergencyHandler {
 	return &EmergencyHandler{emergencyService: emergencyService, userService: userService}
 }
 
-// --- User endpoints (any authenticated user) ---
-
-// TriggerEmergency creates a new emergency request.
-// Identity always from auth context.
+// TriggerEmergency creates a new emergency request on behalf of the authenticated user.
+// Identity is always derived from the auth context, never the request body.
 func (h *EmergencyHandler) TriggerEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -66,7 +69,7 @@ func (h *EmergencyHandler) TriggerEmergency(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Emergency triggered successfully", nil)
 }
 
-// GetMyEmergency returns the authenticated user's recent active emergency.
+// GetMyEmergency returns the authenticated user's most recent active emergency.
 func (h *EmergencyHandler) GetMyEmergency(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -87,7 +90,7 @@ func (h *EmergencyHandler) GetMyEmergency(w http.ResponseWriter, r *http.Request
 	respondSuccess(w, "Retrieved emergency", emergency)
 }
 
-// CancelEmergency cancels the authenticated user's pending emergency.
+// CancelEmergency cancels the authenticated user's pending emergency request.
 func (h *EmergencyHandler) CancelEmergency(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -103,11 +106,9 @@ func (h *EmergencyHandler) CancelEmergency(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Emergency cancelled", nil)
 }
 
-// --- List endpoints (all authenticated users can see nearby emergencies) ---
-
 // GetNearbyEmergency returns emergencies visible to the authenticated user.
-// responder users can only see emergencies assigned to their teams.
-// responder_admin+ can see all emergencies.
+// Regular responders see only emergencies assigned to their teams.
+// responder_admin and above can see all emergencies.
 func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -150,8 +151,9 @@ func (h *EmergencyHandler) GetNearbyEmergency(w http.ResponseWriter, r *http.Req
 	respondSuccess(w, "Retrieved nearby emergencies", emergencies)
 }
 
-// GetEmergencyByID returns a single emergency with event log.
-// responder users can only view if their team is assigned to the emergency.
+// GetEmergencyByID returns a single emergency by ID with its event log.
+// Responder users can only view emergencies assigned to their teams.
+// Includes authority and team display names.
 func (h *EmergencyHandler) GetEmergencyByID(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -196,10 +198,8 @@ func (h *EmergencyHandler) GetEmergencyByID(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Retrieved emergency", emergency)
 }
 
-// --- Authority endpoints (require authority role via middleware) ---
-
-// AcceptEmergency accepts a pending emergency. Requires authority+ role.
-// Can accept on behalf of authority (with authority_id) or as team member (with team_id).
+// AcceptEmergency accepts a pending emergency on behalf of an authority.
+// Requires responder_admin role.
 func (h *EmergencyHandler) AcceptEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -236,8 +236,8 @@ func (h *EmergencyHandler) AcceptEmergency(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Emergency accepted for authority", nil)
 }
 
-// CancelAuthorityAcceptance allows an responder admin to cancel their acceptance
-// and return the emergency to pending state for other authorities.
+// CancelAuthorityAcceptance allows a responder_admin to cancel their authority's
+// acceptance, returning the emergency to pending state for other authorities.
 func (h *EmergencyHandler) CancelAuthorityAcceptance(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -266,8 +266,8 @@ func (h *EmergencyHandler) CancelAuthorityAcceptance(w http.ResponseWriter, r *h
 	respondSuccess(w, "Authority acceptance cancelled, emergency is now pending", nil)
 }
 
-// AssignEmergency assigns an entire team to respond. Requires responder_admin+ role.
-// All team members will be notified and can view the emergency, but only team leads can act on it.
+// AssignEmergency assigns a team to respond to an emergency.
+// Requires responder_admin role. All team members are notified.
 func (h *EmergencyHandler) AssignEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -299,8 +299,8 @@ func (h *EmergencyHandler) AssignEmergency(w http.ResponseWriter, r *http.Reques
 	respondSuccess(w, "Emergency assigned to team", nil)
 }
 
-// UpdateEmergencyStatus updates lifecycle status.
-// Requires authority+ role.
+// UpdateEmergencyStatus updates the lifecycle status of an emergency.
+// Requires responder or higher role with action permissions on the emergency.
 func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -348,8 +348,8 @@ func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.
 	respondSuccess(w, "Emergency status updated", nil)
 }
 
-// ResolveEmergency resolves an emergency with notes. Requires authority+ role.
-// Only team leads can resolve emergencies assigned to their team.
+// ResolveEmergency resolves an emergency with optional resolution notes.
+// Requires action permissions on the emergency.
 func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -389,7 +389,7 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Emergency resolved", nil)
 }
 
-// AcceptByTeam allows a team lead to accept their team's assignment.
+// AcceptByTeam allows a team lead to accept their team's emergency assignment.
 func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -421,7 +421,8 @@ func (h *EmergencyHandler) AcceptByTeam(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Emergency accepted by team", nil)
 }
 
-// RejectByTeam allows a team lead to reject their team's assignment.
+// RejectByTeam allows a team lead to reject their team's emergency assignment.
+// A rejection reason is required.
 func (h *EmergencyHandler) RejectByTeam(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	user := middleware.UserFromContext(r.Context())
@@ -454,7 +455,7 @@ func (h *EmergencyHandler) RejectByTeam(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Emergency rejected by team", nil)
 }
 
-// AddEmergencyNote adds a note to the emergency event log. Requires authority+ role.
+// AddEmergencyNote appends a note to the emergency's event log.
 func (h *EmergencyHandler) AddEmergencyNote(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -480,7 +481,7 @@ func (h *EmergencyHandler) AddEmergencyNote(w http.ResponseWriter, r *http.Reque
 	respondSuccess(w, "Note added", nil)
 }
 
-// GetDashboard returns aggregated emergency stats. Requires responder_admin+ role.
+// GetDashboard returns aggregated emergency statistics for the admin dashboard.
 func (h *EmergencyHandler) GetDashboard(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.emergencyService.GetDashboardStats(r.Context())
 	if err != nil {

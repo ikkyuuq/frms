@@ -12,13 +12,16 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
-// FCMChannel sends push notifications via Firebase Cloud Messaging.
+// FCMChannel is a NotificationChannel implementation that delivers alerts as
+// push notifications via Firebase Cloud Messaging. It automatically marks
+// invalid or unregistered tokens so they are excluded from future deliveries.
 type FCMChannel struct {
 	messaging    *client.MessagingClient
 	endpointRepo *repository.NotificationEndpointRepository
 }
 
-// NewFCMChannel creates a new FCM notification channel.
+// NewFCMChannel creates an FCMChannel wired with the given messaging client
+// and endpoint repository (used for token lifecycle management).
 func NewFCMChannel(
 	messaging *client.MessagingClient,
 	endpointRepo *repository.NotificationEndpointRepository,
@@ -26,14 +29,18 @@ func NewFCMChannel(
 	return &FCMChannel{messaging: messaging, endpointRepo: endpointRepo}
 }
 
+// Type returns the FCM channel identifier.
 func (c *FCMChannel) Type() model.NotificationChannel {
 	return model.NotificationChannelFCM
 }
 
+// IsAvailableFor reports whether the user has at least one device token.
 func (c *FCMChannel) IsAvailableFor(user *model.User) bool {
 	return len(user.DeviceTokens) > 0
 }
 
+// Send delivers a push notification to every unique device token belonging to
+// the user. Invalid tokens are automatically marked for exclusion.
 func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Alert) error {
 	log := util.GetLogger()
 
@@ -76,6 +83,7 @@ func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Al
 	return nil
 }
 
+// SendBatch sends individual push notifications to each user sequentially.
 func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *model.Alert) map[string]error {
 	results := make(map[string]error, len(users))
 
@@ -86,10 +94,10 @@ func (c *FCMChannel) SendBatch(ctx context.Context, users []*model.User, alert *
 	return results
 }
 
-// buildAlertExtraData extracts emergency-specific metadata from the alert
-// and returns it as a map to be merged into the FCM data payload.
-// This allows the mobile app to detect team assignment notifications and
-// show action buttons (Accept/Reject) and in-app force dialogs.
+// buildAlertExtraData extracts emergency-specific metadata (team assignment,
+// location coordinates) from the alert into a string map suitable for the FCM
+// data payload. This enables the mobile app to render action buttons and
+// focus the map on the emergency location.
 func buildAlertExtraData(alert *model.Alert) map[string]string {
 	extra := make(map[string]string)
 
@@ -115,7 +123,7 @@ func buildAlertExtraData(alert *model.Alert) map[string]string {
 	return extra
 }
 
-// formatAlertMessage creates a consistent title/body for alert notifications.
+// formatAlertMessage builds a standardised push notification title and body.
 func formatAlertMessage(alert *model.Alert) (title, body string) {
 	event := string(alert.Event)
 	if len(event) > 0 {
@@ -126,7 +134,9 @@ func formatAlertMessage(alert *model.Alert) (title, body string) {
 	return
 }
 
-// IsInvalidFCMToken checks if an FCM error indicates the token is no longer valid.
+// IsInvalidFCMToken reports whether an FCM error indicates the target token is
+// unregistered, invalid, or subject to a sender-id mismatch. Such tokens should
+// be marked inactive to avoid repeated delivery failures.
 func IsInvalidFCMToken(err error) bool {
 	if err == nil {
 		return false
@@ -147,6 +157,7 @@ func IsInvalidFCMToken(err error) bool {
 		strings.Contains(msg, "unregistered")
 }
 
+// uniqueTokens deduplicates a token slice, preserving order and filtering blanks.
 func uniqueTokens(tokens []string) []string {
 	if len(tokens) == 0 {
 		return nil

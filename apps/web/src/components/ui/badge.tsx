@@ -1,6 +1,15 @@
+/**
+ * @fileoverview Badge component for status, severity, and informational indicators.
+ *
+ * Provides semantic color variants (alert, warning, success, info, etc.) via
+ * `class-variance-authority`. Optionally renders a leading dot indicator for
+ * compact status displays.
+ */
+
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/** Available visual variants for the {@link Badge} component. */
 type BadgeVariant = "default" | "alert" | "warning" | "success" | "info" | "outline";
 
 const badgeVariants = cva(
@@ -20,10 +29,13 @@ const badgeVariants = cva(
   },
 );
 
+/** Props for the {@link Badge} component. */
 interface BadgeProps
   extends React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof badgeVariants> {
+  /** When `true`, renders a small colored dot before the children. */
   dot?: boolean;
+  /** Custom CSS color class for the dot. Defaults to the variant's mapped color. */
   dotColor?: string;
 }
 

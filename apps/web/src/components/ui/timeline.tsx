@@ -1,18 +1,37 @@
+/**
+ * @fileoverview Timeline and step-indicator components for displaying event histories and workflow progress.
+ *
+ * `Timeline` renders a vertical list of events connected by a line, with status-aware
+ * dot/icon styling (completed, current, pending, error). `StepIndicator` renders a
+ * horizontal numbered step bar for multi-stage workflows.
+ */
+
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
+/** A single event item in a {@link Timeline}. */
 interface TimelineItem {
+  /** Unique identifier for the timeline entry. */
   id: string;
+  /** Short event title. */
   title: string;
+  /** Optional extended description. */
   description?: string;
+  /** Human-readable timestamp string. */
   timestamp: string;
+  /** Optional custom icon replacing the default dot. */
   icon?: ReactNode;
+  /** Status controlling the dot and connector colors. Defaults to `"pending"`. */
   status?: "completed" | "current" | "pending" | "error";
+  /** Reserved for future color overrides. */
   color?: "default" | "primary" | "success" | "warning" | "alert";
 }
 
+/** Props for the {@link Timeline} component. */
 interface TimelineProps {
+  /** Ordered array of timeline event items. */
   items: TimelineItem[];
+  /** Additional CSS classes applied to the outer container. */
   className?: string;
 }
 
@@ -109,9 +128,13 @@ export function Timeline({ items, className }: TimelineProps) {
   );
 }
 
+/** Props for the {@link StepIndicator} component. */
 interface StepIndicatorProps {
+  /** Ordered list of step definitions. */
   steps: { label: string; description?: string }[];
+  /** Zero-based index of the currently active step. */
   currentStep: number;
+  /** Additional CSS classes applied to the outer container. */
   className?: string;
 }
 

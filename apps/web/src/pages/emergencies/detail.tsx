@@ -49,18 +49,27 @@ import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Emergency Detail Page
+ * @fileoverview Emergency detail page with full lifecycle management.
  *
- * Server workflow (migration 004 - multi-team):
- *   pending → accepted → assigned → dispatched → resolved
+ * Displays a single emergency's complete information including requester details,
+ * location, status, affected people count, and a full event timeline. Provides
+ * role-based response workflow actions:
  *
- * Role actions:
- *   - responder_admin / admin:
- *       Accept (pending→accepted), Assign team(s) (accepted→assigned),
- *       Cancel acceptance (accepted→pending)
- *   - responder (team lead):
- *       Accept assignment (assigned→dispatched), Reject assignment,
- *       Resolve (dispatched→resolved)
+ * **Workflow**: `pending` -> `accepted` -> `assigned` -> `dispatched` -> `resolved`
+ *
+ * - **Responder Admin / Admin**: Accept for authority, assign teams, cancel acceptance
+ * - **Responder (team lead)**: Accept/reject assignment, resolve emergency
+ *
+ * Uses real-time subscriptions for live status updates and shows a step indicator
+ * for the current workflow stage.
+ */
+
+/**
+ * Emergency detail page component.
+ *
+ * Loads emergency data (API + real-time) and renders a two-column layout:
+ * - Left: header card, workflow step indicator, timeline, and notes
+ * - Right: details sidebar, requester contact, response action forms, status summary
  */
 export default function EmergencyDetailPage() {
   const { id } = useParams<{ id: string }>();

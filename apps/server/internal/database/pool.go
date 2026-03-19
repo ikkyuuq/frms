@@ -1,3 +1,8 @@
+// Package database provides PostgreSQL connection pool initialization.
+//
+// This package creates a pgxpool connection pool configured with the parameters
+// supplied by the application config (min/max connections, lifetime, idle timeout).
+// The pool is validated with a ping before being returned to the caller.
 package database
 
 import (
@@ -9,6 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// NewPool creates and validates a new PostgreSQL connection pool from the given
+// database configuration. It pings the database before returning to ensure the
+// connection is usable, closing the pool on failure.
 func NewPool(db config.DatabaseConfig) (*pgxpool.Pool, error) {
 	log := util.GetLogger()
 
@@ -29,6 +37,7 @@ func NewPool(db config.DatabaseConfig) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 
+	// Validate the connection is alive before handing it off to the caller
 	pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := conn.Ping(pingCtx); err != nil {

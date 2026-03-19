@@ -9,14 +9,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// NotificationEndpointRepository manages push notification device endpoints.
+// Each endpoint is uniquely identified by the (platform, installation_id) pair
+// and tracks token validity, delivery failures, and active/revoked status.
 type NotificationEndpointRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewNotificationEndpointRepository returns a NotificationEndpointRepository backed by the given connection pool.
 func NewNotificationEndpointRepository(db *pgxpool.Pool) *NotificationEndpointRepository {
 	return &NotificationEndpointRepository{db: db}
 }
 
+// UpsertActiveEndpoint inserts or updates a push notification endpoint.
+// The (platform, installation_id) pair is the conflict key; on conflict the token,
+// user, and app version are refreshed and status is reset to "active".
 func (r *NotificationEndpointRepository) UpsertActiveEndpoint(
 	ctx context.Context,
 	userID,
@@ -57,6 +64,8 @@ func (r *NotificationEndpointRepository) UpsertActiveEndpoint(
 	return nil
 }
 
+// RevokeEndpointByInstallation marks the endpoint as "revoked" for the given user,
+// platform, and installation. Idempotent: already-revoked endpoints are not modified.
 func (r *NotificationEndpointRepository) RevokeEndpointByInstallation(
 	ctx context.Context,
 	userID,
@@ -86,6 +95,7 @@ func (r *NotificationEndpointRepository) RevokeEndpointByInstallation(
 	return nil
 }
 
+// FindActiveTokensByUserID returns all distinct active (non-empty) push tokens for the given user.
 func (r *NotificationEndpointRepository) FindActiveTokensByUserID(ctx context.Context, userID string) ([]string, error) {
 	query := `
 		SELECT DISTINCT token
@@ -117,6 +127,8 @@ func (r *NotificationEndpointRepository) FindActiveTokensByUserID(ctx context.Co
 	return tokens, nil
 }
 
+// MarkTokenInvalid marks the given token as "invalid", increments the failure counter,
+// and records the error message for diagnostics.
 func (r *NotificationEndpointRepository) MarkTokenInvalid(ctx context.Context, token, errorMessage string) error {
 	query := `
 		UPDATE user_notification_endpoints
@@ -135,6 +147,8 @@ func (r *NotificationEndpointRepository) MarkTokenInvalid(ctx context.Context, t
 	return nil
 }
 
+// MarkTokenDelivered resets the given token to "active" status, clears the failure counter
+// and last error, and updates the last-seen and last-validated timestamps.
 func (r *NotificationEndpointRepository) MarkTokenDelivered(ctx context.Context, token string) error {
 	query := `
 		UPDATE user_notification_endpoints

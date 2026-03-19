@@ -1,3 +1,13 @@
+/**
+ * @fileoverview Full-screen interactive map page powered by Mapbox GL.
+ *
+ * Displays IoT device markers, emergency incident markers, team locations, and
+ * authority centers on an interactive map with a precipitation tile overlay.
+ * Includes a floating detail panel for device telemetry (with 24h trend chart)
+ * and emergency response workflow, an alert bar for active alerts, map filter
+ * controls, a legend, and manual GPS location pinning.
+ */
+
 import {
   useRef,
   useCallback,
@@ -124,14 +134,17 @@ const SEVERITY_ORDER: Record<string, number> = {
   info: 1,
 };
 
+/** Extracts water surface distance from a device reading, falling back to `water_level`. */
 function getWaterSurfaceDistance(reading?: DeviceReading) {
   return reading?.water_surface_distance ?? reading?.water_level;
 }
 
+/** Returns the safe water surface distance threshold for a device. */
 function getSafeDistanceThreshold(device: Device) {
   return device.threshold?.safe ?? device.metadata?.water_level_threshold;
 }
 
+/** Map marker for an IoT device, color-coded by alert severity with a pulsing animation for active alerts. */
 function DeviceMarker({
   device,
   reading,
@@ -196,6 +209,7 @@ function DeviceMarker({
   );
 }
 
+/** Map marker for an emergency incident with status-based color and pending pulse animation. */
 function EmergencyMarker({
   emergency,
   onClick,
@@ -259,6 +273,7 @@ function EmergencyMarker({
 }
 
 // Team marker for responder admin view
+/** Map marker for a response team's center location (responder admin view). */
 function TeamMarker({
   team,
   onClick,
@@ -300,6 +315,7 @@ function TeamMarker({
 }
 
 // Authority marker for admin view
+/** Map marker for an authority's center location (super admin view). */
 function AuthorityMarker({
   authority,
   onClick,
@@ -340,6 +356,7 @@ function AuthorityMarker({
   );
 }
 
+/** Floating legend overlay showing color meanings for alert levels, device status, emergency status, teams, and authorities. */
 function MapLegend() {
   return (
     <div className="absolute bottom-6 left-4 z-10 hidden sm:block">
@@ -451,6 +468,7 @@ function MapLegend() {
   );
 }
 
+/** Floating alert bar showing active device alerts sorted by severity, with click-to-fly behavior. */
 function AlertBar({
   readings,
   onAlertClick,
@@ -520,6 +538,7 @@ function AlertBar({
   );
 }
 
+/** Centered segmented control for filtering visible map layers (All, Devices, Emergencies, Alerts). */
 function MapFilterBar({
   value,
   onChange,
@@ -552,6 +571,7 @@ function MapFilterBar({
   );
 }
 
+/** Compact metric card with icon, title, value, and optional support text. Used in the device detail panel. */
 function DeviceMetricCard({
   title,
   value,
@@ -614,6 +634,7 @@ function DeviceMetricCard({
   );
 }
 
+/** Device detail panel showing live telemetry metrics (water surface distance, temperature, humidity, rain, pressure) and a 24-hour trend chart. */
 function DevicePanel({
   device,
   reading,
@@ -850,6 +871,7 @@ function DevicePanel({
   );
 }
 
+/** Emergency response panel with authority acceptance, team assignment, team accept/reject, and resolve workflow. */
 function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -1331,6 +1353,7 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   );
 }
 
+/** Wrapper panel that renders either a DevicePanel or EmergencyPanel based on the selected map item. */
 function DetailPanel({
   selected,
   readings,
@@ -1385,6 +1408,20 @@ function DetailPanel({
   );
 }
 
+/**
+ * Full-screen map page with device/emergency markers, detail panels, and location tools.
+ *
+ * Key features:
+ * - Real-time device markers color-coded by alert severity
+ * - Emergency markers with status-based styling and pending pulse animation
+ * - Team markers (responder admin) and authority markers (super admin)
+ * - Precipitation radar tile overlay
+ * - Alert bar showing active alerts sorted by severity
+ * - Segmented filter bar (All / Devices / Emergencies / Alerts)
+ * - Map legend
+ * - GPS and manual location pinning with persistence
+ * - Responsive detail panel (device telemetry or emergency workflow)
+ */
 export default function MapPage() {
   const mapRef = useRef<MapRef>(null);
   const { dark } = useTheme();

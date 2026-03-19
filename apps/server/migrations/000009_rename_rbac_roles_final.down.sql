@@ -1,3 +1,12 @@
+-- =============================================================================
+-- Migration: 000009_rename_rbac_roles_final
+-- Direction: DOWN
+-- Description: Reverts final RBAC role rename.
+--
+-- Reverts: responder_admin -> authority_admin, admin -> super_admin
+-- Restores intermediate role set and CHECK constraint.
+-- =============================================================================
+
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 
 UPDATE users

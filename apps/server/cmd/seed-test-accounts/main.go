@@ -1,3 +1,15 @@
+// Package main implements a CLI tool for seeding QA test accounts.
+//
+// This tool creates deterministic test users in Firebase Auth and PostgreSQL,
+// useful for automated end-to-end testing and staging environment setup.
+//
+// Safety:
+//   - Refuses to run in production unless ALLOW_TEST_ACCOUNT_SEED_IN_PRODUCTION=true is set.
+//   - Requires DATABASE_URL, FCM_CREDENTIALS_JSON, FCM_PROJECT_ID, and FIREBASE_DATABASE_URL.
+//
+// Output:
+//   - Prints created account credentials (email, password, role) to stdout.
+//   - Prints the authority and team IDs created for the test data.
 package main
 
 import (
@@ -14,12 +26,16 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// main loads environment variables, validates the environment is safe for
+// seeding, connects to PostgreSQL and Firebase Auth, then delegates to the
+// test account seeder to create deterministic QA users.
 func main() {
 	_ = godotenv.Load()
 
 	env := util.GetEnv("APP_ENV", "development")
 	log := util.InitLogger(env)
 
+	// Production guard: seeding test accounts in production requires explicit opt-in
 	if env == "production" && util.GetEnv("ALLOW_TEST_ACCOUNT_SEED_IN_PRODUCTION", "") != "true" {
 		log.Fatal().Msg("Refusing to seed QA accounts in production without ALLOW_TEST_ACCOUNT_SEED_IN_PRODUCTION=true")
 	}

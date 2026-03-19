@@ -1,3 +1,21 @@
+// Package main implements a CLI tool for cleaning up FRMS environment data.
+//
+// This tool safely removes data from PostgreSQL, Firebase Auth, and Firebase
+// Realtime Database. It supports both dry-run (default) and execution modes
+// with multiple layers of safety confirmation to prevent accidental data loss.
+//
+// Components:
+//   - postgres:     Truncates all application tables (preserves schema_migrations and spatial_ref_sys).
+//   - firebase-auth: Deletes all Firebase Auth users in batches.
+//   - firebase-rtdb: Clears the entire Firebase Realtime Database.
+//
+// Safety mechanisms:
+//   - Defaults to dry-run mode; requires --execute flag to perform changes.
+//   - Requires --yes to acknowledge destructive operations.
+//   - Requires --confirm-project-id and --confirm-database to match the target.
+//   - Production cleanup additionally requires ALLOW_PRODUCTION_CLEANUP=true and
+//     --confirm-production=delete-production-data.
+//   - Prevents mismatches between APP_ENV and --target flag.
 package main
 
 import (
@@ -23,16 +41,20 @@ const (
 	componentFirebaseAuth  = "firebase-auth"
 	componentFirebaseRTDB  = "firebase-rtdb"
 	productionConfirmValue = "delete-production-data"
-	userDeleteBatchSize    = 1000
-	userDeleteBatchDelay   = 1100 * time.Millisecond
+	// userDeleteBatchSize is the number of Firebase Auth users deleted per API call.
+	userDeleteBatchSize = 1000
+	// userDeleteBatchDelay avoids hitting Firebase rate limits between batches.
+	userDeleteBatchDelay = 1100 * time.Millisecond
 )
 
+// allComponents defines the canonical order for cleanup component execution.
 var allComponents = []string{
 	componentPostgres,
 	componentFirebaseAuth,
 	componentFirebaseRTDB,
 }
 
+// cleanupOptions holds the parsed CLI flags controlling cleanup behavior.
 type cleanupOptions struct {
 	target            string
 	envFile           string
@@ -45,6 +67,7 @@ type cleanupOptions struct {
 	timeout           time.Duration
 }
 
+// cleanupPlan is the resolved configuration printed before execution begins.
 type cleanupPlan struct {
 	target       string
 	envFile      string
@@ -56,12 +79,14 @@ type cleanupPlan struct {
 	components   []string
 }
 
+// cleanupResult tracks the outcome of each cleanup component for summary reporting.
 type cleanupResult struct {
 	postgresTables    int
 	firebaseAuthUsers int
 	rtdbCleared       bool
 }
 
+// main parses CLI flags and runs the cleanup process, exiting with code 1 on failure.
 func main() {
 	opts := parseFlags()
 	if err := run(opts); err != nil {
@@ -70,6 +95,7 @@ func main() {
 	}
 }
 
+// parseFlags defines and parses the command-line flags for the cleanup tool.
 func parseFlags() cleanupOptions {
 	var opts cleanupOptions
 
@@ -87,6 +113,8 @@ func parseFlags() cleanupOptions {
 	return opts
 }
 
+// run resolves the cleanup plan, validates safety constraints, and either prints
+// a dry-run summary or executes the cleanup against the configured components.
 func run(opts cleanupOptions) error {
 	target, err := normalizeTarget(opts.target)
 	if err != nil {
@@ -214,6 +242,7 @@ func run(opts cleanupOptions) error {
 	return nil
 }
 
+// normalizeTarget maps target aliases (e.g. "dev", "prod") to canonical values.
 func normalizeTarget(target string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(target)) {
 	case "local", "development", "dev":
@@ -225,6 +254,8 @@ func normalizeTarget(target string) (string, error) {
 	}
 }
 
+// loadEnv overrides environment variables from a dotenv file, selecting a
+// default file based on the target when no explicit file is provided.
 func loadEnv(target, envFile string) (string, error) {
 	if strings.TrimSpace(envFile) != "" {
 		if err := godotenv.Overload(envFile); err != nil {
@@ -248,6 +279,8 @@ func loadEnv(target, envFile string) (string, error) {
 	return defaultFile, nil
 }
 
+// parseComponents parses a comma-separated component string, resolving aliases
+// and returning the deduplicated list in canonical execution order.
 func parseComponents(value string) ([]string, error) {
 	value = strings.TrimSpace(strings.ToLower(value))
 	if value == "" || value == "all" {
@@ -289,6 +322,7 @@ func parseComponents(value string) ([]string, error) {
 	return components, nil
 }
 
+// componentOrder returns the canonical sort position for a component string.
 func componentOrder(component string) int {
 	for i, value := range allComponents {
 		if value == component {
@@ -298,6 +332,7 @@ func componentOrder(component string) int {
 	return len(allComponents)
 }
 
+// hasComponent reports whether the given component string is present in the list.
 func hasComponent(components []string, want string) bool {
 	for _, component := range components {
 		if component == want {
@@ -307,6 +342,7 @@ func hasComponent(components []string, want string) bool {
 	return false
 }
 
+// summarizeDatabase extracts the database name and host from a PostgreSQL connection URL.
 func summarizeDatabase(rawURL string) (string, string, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -321,6 +357,7 @@ func summarizeDatabase(rawURL string) (string, string, error) {
 	return databaseName, parsed.Hostname(), nil
 }
 
+// printPlan outputs the cleanup plan summary to stdout before execution.
 func printPlan(plan cleanupPlan, execute bool) {
 	mode := "dry-run"
 	if execute {
@@ -342,6 +379,7 @@ func printPlan(plan cleanupPlan, execute bool) {
 	fmt.Fprintf(os.Stdout, "Components: %s\n", strings.Join(plan.components, ", "))
 }
 
+// validateExecution enforces all safety checks required before destructive cleanup.
 func validateExecution(opts cleanupOptions, plan cleanupPlan) error {
 	isProductionEnv := strings.EqualFold(plan.appEnv, "production")
 	if plan.target == "production" && !isProductionEnv {
@@ -377,6 +415,8 @@ func validateExecution(opts cleanupOptions, plan cleanupPlan) error {
 	return nil
 }
 
+// truncateApplicationTables truncates all public application tables, preserving
+// schema_migrations and spatial_ref_sys. Returns the number of tables truncated.
 func truncateApplicationTables(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT format('%I.%I', schemaname, tablename)
@@ -406,6 +446,7 @@ func truncateApplicationTables(ctx context.Context, pool *pgxpool.Pool) (int, er
 		return 0, nil
 	}
 
+	// TRUNCATE with RESTART IDENTITY resets sequences and CASCADE handles FK dependencies
 	statement := "TRUNCATE TABLE " + strings.Join(tables, ", ") + " RESTART IDENTITY CASCADE"
 	if _, err := pool.Exec(ctx, statement); err != nil {
 		return 0, err
@@ -414,6 +455,8 @@ func truncateApplicationTables(ctx context.Context, pool *pgxpool.Pool) (int, er
 	return len(tables), nil
 }
 
+// deleteAllFirebaseUsers deletes all Firebase Auth users in batches, sleeping
+// between batches to avoid Firebase rate limits. Returns the total count deleted.
 func deleteAllFirebaseUsers(ctx context.Context, authClient *client.AuthClient) (int, error) {
 	uids, err := authClient.ListUserUIDs(ctx)
 	if err != nil {
@@ -444,6 +487,7 @@ func deleteAllFirebaseUsers(ctx context.Context, authClient *client.AuthClient) 
 	return deleted, nil
 }
 
+// printResult outputs the cleanup summary to stdout after successful execution.
 func printResult(plan cleanupPlan, result cleanupResult) {
 	fmt.Fprintln(os.Stdout, "Cleanup completed successfully")
 	if hasComponent(plan.components, componentPostgres) {

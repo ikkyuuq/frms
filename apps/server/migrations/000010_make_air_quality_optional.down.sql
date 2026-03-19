@@ -1,3 +1,14 @@
+-- =============================================================================
+-- Migration: 000010_make_air_quality_optional
+-- Direction: DOWN
+-- Description: Restores air_quality as a required column with default value.
+--
+-- Affects: device_readings
+--   - Backfills NULL air_quality values to 'normal'
+--   - Sets DEFAULT 'normal'
+--   - Re-adds NOT NULL constraint
+-- =============================================================================
+
 -- Revert air_quality in device_readings to required with default
 
 DO $$

@@ -1,3 +1,12 @@
+-- =============================================================================
+-- Migration: 000008_rename_rbac_roles
+-- Direction: DOWN
+-- Description: Reverts first pass of RBAC role renaming.
+--
+-- Reverts: responder -> member_authority, authority_admin -> admin_authority
+-- Restores original CHECK constraint and index on users.permissions.
+-- =============================================================================
+
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 
 UPDATE users

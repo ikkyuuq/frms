@@ -4,7 +4,10 @@ import (
 	"time"
 )
 
-// TelemetryPayload represents the expected JSON structure from LoRa sensors
+// TelemetryPayload represents the inbound JSON structure published by LoRa
+// sensor devices over MQTT. It captures dual-sensor readings (BME/DHT),
+// atmospheric pressure, water surface distance, rain detection, and an
+// optional severity hint computed by the device firmware.
 type TelemetryPayload struct {
 	DeviceID             string        `json:"device_id"`
 	Timestamp            *time.Time    `json:"timestamp,omitempty"`
@@ -19,6 +22,9 @@ type TelemetryPayload struct {
 	Severity             AlertSeverity `json:"alert_severity,omitempty"`
 }
 
+// ConfigurePayload carries device configuration updates delivered over MQTT.
+// All fields except DeviceID are optional; only provided fields are applied
+// to the target device record.
 type ConfigurePayload struct {
 	DeviceID  string       `json:"device_id"`
 	Status    DeviceStatus `json:"status"` // active, maintenance, inactive

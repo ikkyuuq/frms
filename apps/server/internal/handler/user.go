@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -11,21 +13,25 @@ import (
 	"github.com/fms/fms-server/internal/util"
 )
 
+// UserHandler handles user preferences, location updates, and notification settings.
 type UserHandler struct {
 	userService *service.UserService
 }
 
+// NewUserHandler creates a new UserHandler backed by the given UserService.
 func NewUserHandler(userService *service.UserService) *UserHandler {
 	return &UserHandler{
 		userService: userService,
 	}
 }
 
+// UpdateLocationRequest is the request body for updating a user's geographic location.
 type UpdateLocationRequest struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
 }
 
+// UpdatePreferencesRequest is the request body for updating a user's notification preferences.
 type UpdatePreferencesRequest struct {
 	RadiusKM      float64  `json:"radius_km"`
 	AlertSeverity string   `json:"alert_severity"`
@@ -33,7 +39,6 @@ type UpdatePreferencesRequest struct {
 }
 
 // GetPreferences returns the authenticated user's notification preferences.
-// Security: always uses the authenticated user from context.
 func (h *UserHandler) GetPreferences(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -55,8 +60,8 @@ func (h *UserHandler) GetPreferences(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Retrieving user preferences successfully", pref)
 }
 
-// UpdateLocation updates the authenticated user's location.
-// Security: always uses the authenticated user from context.
+// UpdateLocation updates the authenticated user's geographic location.
+// Validates that latitude is [-90, 90] and longitude is [-180, 180].
 func (h *UserHandler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -92,8 +97,7 @@ func (h *UserHandler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Location updated successfully", nil)
 }
 
-// UpdateNotifyRadius updates the authenticated user's notification radius.
-// Security: always uses the authenticated user from context.
+// UpdateNotifyRadius updates the authenticated user's notification radius preference.
 func (h *UserHandler) UpdateNotifyRadius(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -122,8 +126,8 @@ func (h *UserHandler) UpdateNotifyRadius(w http.ResponseWriter, r *http.Request)
 	respondSuccess(w, "Preferences updated successfully", nil)
 }
 
-// UpdateNotificationChannelPreferences updates push/email channel preferences.
-// Security: always uses the authenticated user from context.
+// UpdateNotificationChannelPreferences updates the authenticated user's push
+// and email notification channel preferences. Email requires a verified email address.
 func (h *UserHandler) UpdateNotificationChannelPreferences(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -154,8 +158,8 @@ func (h *UserHandler) UpdateNotificationChannelPreferences(w http.ResponseWriter
 	respondSuccess(w, "Notification preferences updated successfully", nil)
 }
 
-// UpdatePreferences updates the authenticated user's full preferences (radius, severity, channels).
-// Security: always uses the authenticated user from context.
+// UpdatePreferences updates the authenticated user's full set of preferences
+// including notification radius, alert severity threshold, and channels.
 func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 

@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Form input component with consistent styling and dark-mode support.
+ *
+ * A forward-ref wrapper around the native `<input>` element with pre-configured
+ * border, focus ring, placeholder, and disabled styles. Accepts all standard
+ * input HTML attributes.
+ */
+
 import { forwardRef, type InputHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 

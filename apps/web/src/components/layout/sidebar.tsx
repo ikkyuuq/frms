@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Desktop sidebar navigation component.
+ *
+ * Renders a vertical list of navigation links filtered by the authenticated user's
+ * role. Supports a collapsed (icon-only) mode on desktop and acts as a full-width
+ * slide-over panel on mobile. Includes a settings link and a collapse toggle at
+ * the bottom.
+ */
+
 import { NavLink } from "react-router";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -15,9 +24,13 @@ import {
   X,
 } from "lucide-react";
 
+/** Props for the {@link Sidebar} component. */
 interface SidebarProps {
+  /** Whether the sidebar is in collapsed (icon-only) mode on desktop. */
   collapsed: boolean;
+  /** Callback to toggle the collapsed state. */
   onToggle: () => void;
+  /** Callback to close the mobile overlay sidebar. */
   onMobileClose?: () => void;
 }
 

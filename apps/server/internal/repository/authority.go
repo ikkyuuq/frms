@@ -10,14 +10,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// AuthorityRepository manages emergency response authorities in PostgreSQL.
+// Each authority has a geographic center and response radius used for coverage-based
+// team and emergency routing. Authorities support soft delete via is_active.
 type AuthorityRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewAuthorityRepository returns an AuthorityRepository backed by the given connection pool.
 func NewAuthorityRepository(db *pgxpool.Pool) *AuthorityRepository {
 	return &AuthorityRepository{db: db}
 }
 
+// authoritySelectCols is the canonical column list for authority queries.
 const authoritySelectCols = `
 	a.id, a.name, a.description, a.admin_user_id,
 	a.center_latitude, a.center_longitude, a.response_radius_km,
@@ -25,6 +30,7 @@ const authoritySelectCols = `
 	a.created_at, a.updated_at
 `
 
+// scanAuthority scans a database row into model.Authority, handling nullable fields.
 func scanAuthority(scanner interface{ Scan(dest ...any) error }) (*model.Authority, error) {
 	a := &model.Authority{}
 	var adminUserID *string
@@ -64,6 +70,7 @@ func scanAuthority(scanner interface{ Scan(dest ...any) error }) (*model.Authori
 	return a, nil
 }
 
+// Create inserts a new authority and populates the returned ID, CreatedAt, and UpdatedAt.
 func (r *AuthorityRepository) Create(ctx context.Context, authority *model.Authority) error {
 	log := util.GetLogger()
 
@@ -84,6 +91,7 @@ func (r *AuthorityRepository) Create(ctx context.Context, authority *model.Autho
 	return nil
 }
 
+// FindByID returns the authority matching the given ID.
 func (r *AuthorityRepository) FindByID(ctx context.Context, id string) (*model.Authority, error) {
 	log := util.GetLogger()
 
@@ -96,6 +104,8 @@ func (r *AuthorityRepository) FindByID(ctx context.Context, id string) (*model.A
 	return authority, nil
 }
 
+// FindAll returns all authorities ordered by creation date descending.
+// When activeOnly is true, soft-deleted authorities are excluded.
 func (r *AuthorityRepository) FindAll(ctx context.Context, activeOnly bool) ([]model.Authority, error) {
 	log := util.GetLogger()
 
@@ -124,6 +134,8 @@ func (r *AuthorityRepository) FindAll(ctx context.Context, activeOnly bool) ([]m
 	return authorities, rows.Err()
 }
 
+// FindByAdminUser returns the single active authority managed by the given admin user,
+// or nil if none exists.
 func (r *AuthorityRepository) FindByAdminUser(ctx context.Context, adminUserID string) (*model.Authority, error) {
 	log := util.GetLogger()
 
@@ -139,6 +151,7 @@ func (r *AuthorityRepository) FindByAdminUser(ctx context.Context, adminUserID s
 	return authority, nil
 }
 
+// FindAllByAdminUser returns all active authorities managed by the given admin user.
 func (r *AuthorityRepository) FindAllByAdminUser(ctx context.Context, adminUserID string) ([]model.Authority, error) {
 	log := util.GetLogger()
 
@@ -174,6 +187,7 @@ func (r *AuthorityRepository) FindAllByAdminUser(ctx context.Context, adminUserI
 	return authorities, nil
 }
 
+// Update modifies an existing authority's fields and refreshes updated_at.
 func (r *AuthorityRepository) Update(ctx context.Context, authority *model.Authority) error {
 	log := util.GetLogger()
 
@@ -197,6 +211,7 @@ func (r *AuthorityRepository) Update(ctx context.Context, authority *model.Autho
 	return nil
 }
 
+// Delete soft-deactivates the authority by setting is_active to FALSE.
 func (r *AuthorityRepository) Delete(ctx context.Context, id string) error {
 	log := util.GetLogger()
 
@@ -211,6 +226,8 @@ func (r *AuthorityRepository) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// AssignEmergency links an emergency to an authority via an upsert on the
+// emergency_authority_assignments table. Repeated calls refresh the assigned_by and assigned_at.
 func (r *AuthorityRepository) AssignEmergency(ctx context.Context, emergencyID, authorityID string, assignedBy *string) error {
 	log := util.GetLogger()
 
@@ -231,6 +248,8 @@ func (r *AuthorityRepository) AssignEmergency(ctx context.Context, emergencyID, 
 	return nil
 }
 
+// GetEmergencyAuthority returns the active authority assigned to the given emergency,
+// or nil if no active assignment exists.
 func (r *AuthorityRepository) GetEmergencyAuthority(ctx context.Context, emergencyID string) (*model.Authority, error) {
 	log := util.GetLogger()
 
@@ -252,6 +271,8 @@ func (r *AuthorityRepository) GetEmergencyAuthority(ctx context.Context, emergen
 	return authority, nil
 }
 
+// FindEmergenciesByAuthority returns up to 100 emergencies actively assigned to the given authority,
+// ordered newest-first.
 func (r *AuthorityRepository) FindEmergenciesByAuthority(ctx context.Context, authorityID string) ([]model.Emergency, error) {
 	log := util.GetLogger()
 

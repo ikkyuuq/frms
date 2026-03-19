@@ -1,3 +1,7 @@
+// Package client provides wrappers around external service SDKs.
+//
+// This file contains the SendGrid email client used for delivering alert
+// notification emails to end users.
 package client
 
 import (
@@ -10,11 +14,13 @@ import (
 	"github.com/sendgrid/sendgrid-go/helpers/mail"
 )
 
+// SendGridClient holds the SendGrid API client and the configured sender identity.
 type SendGridClient struct {
 	client *sendgrid.Client
 	from   *mail.Email
 }
 
+// NewSendGridClient creates a new SendGrid client from the email configuration.
 func NewSendGridClient(cfg *config.SendGridConfig) *SendGridClient {
 	return &SendGridClient{
 		client: sendgrid.NewSendClient(cfg.APIKey),
@@ -22,6 +28,8 @@ func NewSendGridClient(cfg *config.SendGridConfig) *SendGridClient {
 	}
 }
 
+// SendEmail sends a transactional email via SendGrid. The plain text content is
+// also provided as a minimal HTML body. Returns an error if delivery fails.
 func (s *SendGridClient) SendEmail(ctx context.Context, to *mail.Email, subject, content string) error {
 	log := util.GetLogger()
 

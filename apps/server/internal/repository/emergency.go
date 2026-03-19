@@ -13,16 +13,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// EmergencyRepository manages the full lifecycle of emergency requests in PostgreSQL.
+// This includes creation, multi-team assignments, status transitions (accept/assign/dispatch/resolve/cancel),
+// audit event logging, dashboard statistics, and automatic expiry detection.
 type EmergencyRepository struct {
 	db *pgxpool.Pool
 }
 
+// NewEmergencyRepository returns an EmergencyRepository backed by the given connection pool.
 func NewEmergencyRepository(db *pgxpool.Pool) *EmergencyRepository {
 	return &EmergencyRepository{db: db}
 }
 
 // --- Column constants (post migration 004: no single-team columns, no on_scene) ---
 
+// emergencySelectCols is the canonical column list for base emergency queries.
 const emergencySelectCols = `
 	e.id, e.requester_id, e.alert_id, e.type, e.priority,
 	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
@@ -34,6 +39,7 @@ const emergencySelectCols = `
 	e.created_at, e.updated_at, e.expires_at
 `
 
+// emergencyWithNamesSelectCols extends emergencySelectCols by joining the authority name.
 const emergencyWithNamesSelectCols = `
 	e.id, e.requester_id, e.alert_id, e.type, e.priority,
 	e.number_of_people, ST_X(e.location) AS longitude, ST_Y(e.location) AS latitude,
@@ -48,6 +54,7 @@ const emergencyWithNamesSelectCols = `
 
 // --- Scanners ---
 
+// scanEmergency scans a base emergency row into model.Emergency.
 func scanEmergency(scanner interface{ Scan(dest ...any) error }) (*model.Emergency, error) {
 	e := &model.Emergency{Location: &model.Location{}}
 	err := scanner.Scan(
@@ -63,6 +70,8 @@ func scanEmergency(scanner interface{ Scan(dest ...any) error }) (*model.Emergen
 	return e, err
 }
 
+// scanEmergencyWithNames scans an emergency row that includes the authority name,
+// handling all nullable fields (alert_id, message, location, authority).
 func scanEmergencyWithNames(scanner interface{ Scan(dest ...any) error }) (*model.Emergency, error) {
 	e := &model.Emergency{}
 	var authorityID, alertID, message *string
@@ -104,7 +113,8 @@ func scanEmergencyWithNames(scanner interface{ Scan(dest ...any) error }) (*mode
 
 // --- Team Assignments ---
 
-// LoadTeamAssignments loads team assignments for a slice of emergencies.
+// LoadTeamAssignments bulk-loads team assignments for the given emergencies and
+// populates each emergency's TeamAssignments field.
 func (r *EmergencyRepository) LoadTeamAssignments(ctx context.Context, emergencies []model.Emergency) error {
 	if len(emergencies) == 0 {
 		return nil
@@ -168,7 +178,8 @@ func (r *EmergencyRepository) LoadTeamAssignmentsForOne(ctx context.Context, e *
 	return nil
 }
 
-// CreateTeamAssignment inserts a new team assignment.
+// CreateTeamAssignment inserts a new team assignment for the emergency.
+// Duplicate (emergency_id, team_id) pairs are silently ignored (ON CONFLICT DO NOTHING).
 func (r *EmergencyRepository) CreateTeamAssignment(ctx context.Context, emergencyID, teamID, assignerID string) error {
 	query := `
 		INSERT INTO emergency_team_assignments (emergency_id, team_id, assigned_by)
@@ -182,7 +193,8 @@ func (r *EmergencyRepository) CreateTeamAssignment(ctx context.Context, emergenc
 	return nil
 }
 
-// AcceptTeamAssignment marks a team assignment as accepted.
+// AcceptTeamAssignment marks a pending team assignment as accepted.
+// Returns an error if the assignment不存在 or is not in pending state.
 func (r *EmergencyRepository) AcceptTeamAssignment(ctx context.Context, emergencyID, teamID, userID string) error {
 	query := `
 		UPDATE emergency_team_assignments
@@ -199,7 +211,7 @@ func (r *EmergencyRepository) AcceptTeamAssignment(ctx context.Context, emergenc
 	return nil
 }
 
-// RejectTeamAssignment marks a team assignment as rejected.
+// RejectTeamAssignment marks a pending team assignment as rejected with the given reason.
 func (r *EmergencyRepository) RejectTeamAssignment(ctx context.Context, emergencyID, teamID, userID, reason string) error {
 	query := `
 		UPDATE emergency_team_assignments
@@ -219,6 +231,8 @@ func (r *EmergencyRepository) RejectTeamAssignment(ctx context.Context, emergenc
 
 // --- Create ---
 
+// CreateEmergency inserts a new emergency record. The RequesterID is resolved from
+// Firebase UID to the internal user ID. Returns the resolved user ID.
 func (r *EmergencyRepository) CreateEmergency(ctx context.Context, emergency *model.Emergency) (string, error) {
 	log := util.GetLogger()
 
@@ -250,6 +264,7 @@ func (r *EmergencyRepository) CreateEmergency(ctx context.Context, emergency *mo
 
 // --- Find ---
 
+// FindByID returns the emergency matching the given ID.
 func (r *EmergencyRepository) FindByID(ctx context.Context, id string) (*model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -262,6 +277,8 @@ func (r *EmergencyRepository) FindByID(ctx context.Context, id string) (*model.E
 	return e, nil
 }
 
+// FindRecentByUser returns the most recent active emergency for the given Firebase UID.
+// Returns nil (not an error) if the user has no pending/accepted/assigned/dispatched emergencies.
 func (r *EmergencyRepository) FindRecentByUser(ctx context.Context, firebaseUID string, _ int) (*model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -285,6 +302,8 @@ func (r *EmergencyRepository) FindRecentByUser(ctx context.Context, firebaseUID 
 	return e, nil
 }
 
+// FindNearby returns up to 200 active emergencies (pending/accepted/assigned/dispatched)
+// ordered newest-first, with authority name and team assignments populated.
 func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -324,6 +343,8 @@ func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency
 	return emergencies, nil
 }
 
+// FindByStatus returns emergencies matching any of the given statuses, with authority name
+// and team assignments populated. Limited to 200 results.
 func (r *EmergencyRepository) FindByStatus(ctx context.Context, statuses []string) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -358,7 +379,8 @@ func (r *EmergencyRepository) FindByStatus(ctx context.Context, statuses []strin
 	return emergencies, rows.Err()
 }
 
-// FindByTeamID returns emergencies with at least one assignment for this team.
+// FindByTeamID returns emergencies that have at least one assignment for the given team.
+// Limited to 100 results with authority name and team assignments populated.
 func (r *EmergencyRepository) FindByTeamID(ctx context.Context, teamID string) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -395,7 +417,8 @@ func (r *EmergencyRepository) FindByTeamID(ctx context.Context, teamID string) (
 	return emergencies, rows.Err()
 }
 
-// FindByUserTeams returns emergencies assigned to any of the user's teams.
+// FindByUserTeams returns emergencies assigned to any of the given team IDs.
+// Returns an empty slice if no team IDs are provided.
 func (r *EmergencyRepository) FindByUserTeams(ctx context.Context, teamIDs []string) ([]model.Emergency, error) {
 	log := util.GetLogger()
 
@@ -438,6 +461,7 @@ func (r *EmergencyRepository) FindByUserTeams(ctx context.Context, teamIDs []str
 
 // --- Status Updates ---
 
+// UpdateStatus sets the emergency status and refreshes updated_at.
 func (r *EmergencyRepository) UpdateStatus(ctx context.Context, id string, status model.EmergencyStatus) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -450,10 +474,12 @@ func (r *EmergencyRepository) UpdateStatus(ctx context.Context, id string, statu
 	return err
 }
 
+// UpdateEmergencyStatus is a convenience wrapper that delegates to UpdateStatus.
 func (r *EmergencyRepository) UpdateEmergencyStatus(ctx context.Context, status model.EmergencyStatus, id string) error {
 	return r.UpdateStatus(ctx, id, status)
 }
 
+// UpdateEmergencyAlertID links the emergency to the given alert ID.
 func (r *EmergencyRepository) UpdateEmergencyAlertID(ctx context.Context, emergencyID, alertID string) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -466,7 +492,8 @@ func (r *EmergencyRepository) UpdateEmergencyAlertID(ctx context.Context, emerge
 	return err
 }
 
-// AcceptEmergency transitions pending -> accepted.
+// AcceptEmergency transitions a pending emergency to accepted, recording the accepting user.
+// teamID is accepted for API compatibility but not stored directly (multi-team model).
 func (r *EmergencyRepository) AcceptEmergency(ctx context.Context, emergencyID, userID string, teamID *string) error {
 	log := util.GetLogger()
 	query := `
@@ -485,7 +512,8 @@ func (r *EmergencyRepository) AcceptEmergency(ctx context.Context, emergencyID, 
 	return nil
 }
 
-// AcceptEmergencyForAuthority transitions pending -> accepted and assigns to authority.
+// AcceptEmergencyForAuthority transitions a pending emergency to accepted and assigns
+// it to the given authority.
 func (r *EmergencyRepository) AcceptEmergencyForAuthority(ctx context.Context, emergencyID, userID, authorityID string) error {
 	log := util.GetLogger()
 	query := `
@@ -508,7 +536,8 @@ func (r *EmergencyRepository) AcceptEmergencyForAuthority(ctx context.Context, e
 	return nil
 }
 
-// CancelAuthorityAcceptance transitions accepted -> pending.
+// CancelAuthorityAcceptance reverts an accepted emergency back to pending,
+// clearing the authority, acceptor, and accepted_at fields.
 func (r *EmergencyRepository) CancelAuthorityAcceptance(ctx context.Context, emergencyID string) error {
 	log := util.GetLogger()
 	query := `
@@ -531,7 +560,9 @@ func (r *EmergencyRepository) CancelAuthorityAcceptance(ctx context.Context, eme
 	return nil
 }
 
-// AssignEmergency transitions accepted -> assigned (first team) or stays assigned/dispatched (additional teams).
+// AssignEmergency transitions an accepted emergency to assigned on first call.
+// For subsequent calls while already assigned or dispatched, the status is unchanged
+// but the assigner and timestamp are recorded only once (COALESCE).
 func (r *EmergencyRepository) AssignEmergency(ctx context.Context, emergencyID, assignerID string) error {
 	log := util.GetLogger()
 	// Only transition to assigned if currently accepted; otherwise leave status alone
@@ -554,7 +585,7 @@ func (r *EmergencyRepository) AssignEmergency(ctx context.Context, emergencyID, 
 	return nil
 }
 
-// UpdateEmergencyLifecycle updates status generically.
+// UpdateEmergencyLifecycle sets the emergency status without enforcing a specific transition rule.
 func (r *EmergencyRepository) UpdateEmergencyLifecycle(ctx context.Context, emergencyID string, newStatus model.EmergencyStatus) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
@@ -567,7 +598,8 @@ func (r *EmergencyRepository) UpdateEmergencyLifecycle(ctx context.Context, emer
 	return err
 }
 
-// DispatchEmergency transitions assigned -> dispatched.
+// DispatchEmergency transitions an assigned emergency to dispatched.
+// If the emergency is already dispatched, the operation succeeds silently.
 func (r *EmergencyRepository) DispatchEmergency(ctx context.Context, emergencyID string) error {
 	log := util.GetLogger()
 	query := `
@@ -587,7 +619,8 @@ func (r *EmergencyRepository) DispatchEmergency(ctx context.Context, emergencyID
 	return nil
 }
 
-// ResolveEmergency transitions to resolved with notes.
+// ResolveEmergency transitions the emergency to resolved with resolution notes.
+// No-op if the emergency is already in a terminal state (resolved, expired, or cancelled).
 func (r *EmergencyRepository) ResolveEmergency(ctx context.Context, emergencyID, notes string) error {
 	log := util.GetLogger()
 	query := `
@@ -606,7 +639,7 @@ func (r *EmergencyRepository) ResolveEmergency(ctx context.Context, emergencyID,
 	return nil
 }
 
-// Delete permanently removes an emergency and its events (CASCADE).
+// Delete permanently removes an emergency and its associated events (CASCADE).
 func (r *EmergencyRepository) Delete(ctx context.Context, id string) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx, `DELETE FROM emergencies WHERE id = $1`, id)
@@ -618,6 +651,8 @@ func (r *EmergencyRepository) Delete(ctx context.Context, id string) error {
 
 // --- Expiry ---
 
+// FindExpiredPendingEmergencies returns pending emergencies older than the given
+// number of minutes, suitable for automatic expiry processing.
 func (r *EmergencyRepository) FindExpiredPendingEmergencies(ctx context.Context, minutes int) ([]*model.Emergency, error) {
 	log := util.GetLogger()
 	query := `
@@ -647,6 +682,8 @@ func (r *EmergencyRepository) FindExpiredPendingEmergencies(ctx context.Context,
 
 // --- Audit Events ---
 
+// CreateEvent inserts an audit event for the given emergency, recording the actor,
+// event type, old/new status, and optional JSON metadata.
 func (r *EmergencyRepository) CreateEvent(ctx context.Context, event *model.EmergencyEvent) error {
 	log := util.GetLogger()
 	query := `
@@ -665,6 +702,8 @@ func (r *EmergencyRepository) CreateEvent(ctx context.Context, event *model.Emer
 	return nil
 }
 
+// FindEventsByEmergencyID returns the full audit trail for the given emergency,
+// ordered chronologically.
 func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emergencyID string) ([]model.EmergencyEvent, error) {
 	log := util.GetLogger()
 	query := `
@@ -703,6 +742,7 @@ func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emerg
 
 // --- Dashboard ---
 
+// EmergencyStats holds aggregated emergency counts for the admin dashboard.
 type EmergencyStats struct {
 	Pending    int       `json:"pending"`
 	Accepted   int       `json:"accepted"`
@@ -713,6 +753,8 @@ type EmergencyStats struct {
 	AsOf       time.Time `json:"as_of"`
 }
 
+// GetDashboardStats returns live emergency counts broken down by status,
+// including today's resolved and expired totals.
 func (r *EmergencyRepository) GetDashboardStats(ctx context.Context) (*EmergencyStats, error) {
 	log := util.GetLogger()
 	query := `
@@ -739,7 +781,8 @@ func (r *EmergencyRepository) GetDashboardStats(ctx context.Context) (*Emergency
 
 // --- Helpers ---
 
-// FindByIDWithNames returns an emergency by ID with authority name populated.
+// FindByIDWithNames returns an emergency by ID with the authority name and
+// team assignments populated.
 func (r *EmergencyRepository) FindByIDWithNames(ctx context.Context, id string) (*model.Emergency, error) {
 	log := util.GetLogger()
 	query := `
@@ -761,7 +804,8 @@ func (r *EmergencyRepository) FindByIDWithNames(ctx context.Context, id string) 
 	return e, nil
 }
 
-// IsTeamAssignedToEmergency checks if a team has an assignment for the emergency.
+// IsTeamAssignedToEmergency reports whether the given team has any assignment record
+// for the specified emergency.
 func (r *EmergencyRepository) IsTeamAssignedToEmergency(ctx context.Context, emergencyID, teamID string) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx,

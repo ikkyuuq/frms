@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -11,15 +13,18 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// AuthHandler handles authentication, device token management, and role assignment.
 type AuthHandler struct {
 	authService *service.AuthService
 }
 
+// NewAuthHandler creates a new AuthHandler backed by the given AuthService.
 func NewAuthHandler(authService *service.AuthService) *AuthHandler {
 	return &AuthHandler{authService: authService}
 }
 
-// FirebaseAuth handles authentication via Firebase ID token.
+// FirebaseAuth authenticates a user by exchanging a Firebase ID token.
+// On success, it returns the user profile including role and device tokens.
 func (h *AuthHandler) FirebaseAuth(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -50,8 +55,7 @@ func (h *AuthHandler) FirebaseAuth(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Authentication successful", user)
 }
 
-// GetMe returns the current authenticated user's full profile.
-// Uses the new *model.User from context.
+// GetMe returns the currently authenticated user's full profile from the request context.
 func (h *AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	user := middleware.UserFromContext(r.Context())
 	if user == nil {
@@ -61,8 +65,8 @@ func (h *AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "User info retrieved", user)
 }
 
-// AssignRole assigns a role to a user (admin only).
-// Uses the new 4-tier role system.
+// AssignRole assigns a system role to the specified user.
+// Requires admin privileges. Valid roles are: user, responder, responder_admin, admin.
 func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -100,7 +104,8 @@ func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Role assigned successfully", nil)
 }
 
-// RegisterDeviceToken registers/updates push endpoint for current installation.
+// RegisterDeviceToken registers or updates a push notification device token
+// for the authenticated user's installation. Supported platforms: web, android, ios.
 func (h *AuthHandler) RegisterDeviceToken(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -149,7 +154,8 @@ func (h *AuthHandler) RegisterDeviceToken(w http.ResponseWriter, r *http.Request
 	respondSuccess(w, "Notification endpoint registered successfully", nil)
 }
 
-// DeleteDeviceToken revokes push endpoint for current installation (called on logout).
+// DeleteDeviceToken revokes a push notification device token for the authenticated
+// user's installation. Typically called during logout.
 func (h *AuthHandler) DeleteDeviceToken(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -185,6 +191,7 @@ func (h *AuthHandler) DeleteDeviceToken(w http.ResponseWriter, r *http.Request) 
 	respondSuccess(w, "Notification endpoint revoked successfully", nil)
 }
 
+// isSupportedNotificationPlatform reports whether platform is a recognized notification platform.
 func isSupportedNotificationPlatform(platform model.NotificationPlatform) bool {
 	switch platform {
 	case model.NotificationPlatformWeb, model.NotificationPlatformAndroid, model.NotificationPlatformIOS:

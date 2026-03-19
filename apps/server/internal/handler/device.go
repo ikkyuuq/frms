@@ -1,3 +1,5 @@
+// Package handler provides HTTP handlers for the FRMS API.
+// All handlers use a standardized JSON response format via the helpers in this file.
 package handler
 
 import (
@@ -17,17 +19,19 @@ const (
 	maxSliceSamples     = 1000
 )
 
+// DeviceHandler handles device listing, lookup, and sensor reading queries.
 type DeviceHandler struct {
 	deviceService *service.DeviceService
 }
 
+// NewDeviceHandler creates a new DeviceHandler backed by the given DeviceService.
 func NewDeviceHandler(deviceService *service.DeviceService) *DeviceHandler {
 	return &DeviceHandler{
 		deviceService: deviceService,
 	}
 }
 
-// GetAllDevices returns all registered devices
+// GetAllDevices returns all registered devices in the system.
 func (h *DeviceHandler) GetAllDevices(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 
@@ -44,7 +48,7 @@ func (h *DeviceHandler) GetAllDevices(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Devices retrieved successfully", devices)
 }
 
-// GetDeviceByID returns a specific device by UUID
+// GetDeviceByID returns a specific device identified by its UUID.
 func (h *DeviceHandler) GetDeviceByID(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	deviceID := chi.URLParam(r, "id")
@@ -68,7 +72,9 @@ func (h *DeviceHandler) GetDeviceByID(w http.ResponseWriter, r *http.Request) {
 	respondSuccess(w, "Device retrieved successfully", device)
 }
 
-// GetDeviceReadings returns recent readings for a device
+// GetDeviceReadings returns sensor readings for a device with optional time range
+// and time-slice aggregation. Supports query params: limit, start_time, end_time
+// (RFC3339), slice_minutes, and samples.
 func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	deviceID := chi.URLParam(r, "device_id")
@@ -207,7 +213,7 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 	respondSuccess(w, "Readings retrieved successfully", readings)
 }
 
-// GetDeviceLatestReading returns the most recent reading for a device
+// GetDeviceLatestReading returns the most recent sensor reading for a device.
 func (h *DeviceHandler) GetDeviceLatestReading(w http.ResponseWriter, r *http.Request) {
 	log := util.GetLogger()
 	deviceID := chi.URLParam(r, "device_id")

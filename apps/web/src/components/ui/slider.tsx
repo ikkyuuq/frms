@@ -1,14 +1,34 @@
+/**
+ * @fileoverview Range slider component with min/max labels and current value display.
+ *
+ * Wraps a native `<input type="range">` with custom styling and displays the
+ * minimum, current, and maximum values below the track. The current value is
+ * highlighted in the primary color.
+ */
+
 import { cn } from "@/lib/utils";
 
+/** Props for the {@link Slider} component. */
 interface SliderProps {
+  /** Current numeric value. */
   value: number;
+  /** Minimum allowed value. */
   min: number;
+  /** Maximum allowed value. */
   max: number;
+  /** Step increment. Defaults to `1`. */
   step?: number;
+  /** Callback fired with the new value when the user drags the slider. */
   onChange: (value: number) => void;
+  /** Additional CSS classes applied to the outer container. */
   className?: string;
 }
 
+/**
+ * Range slider with visual track fill and min/current/max labels.
+ *
+ * @param props - {@link SliderProps}
+ */
 export function Slider({ value, min, max, step = 1, onChange, className }: SliderProps) {
   const pct = ((value - min) / (max - min)) * 100;
   return (

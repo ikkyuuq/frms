@@ -1,5 +1,8 @@
 package model
 
+// WeatherResponse represents the OpenWeatherMap One Call API 3.0 response
+// for a given geographic coordinate. It includes current conditions, an
+// hourly forecast (48 hours), and a daily forecast (8 days).
 type WeatherResponse struct {
 	Lon     float64  `json:"lon"`
 	Lat     float64  `json:"lat"`
@@ -8,6 +11,8 @@ type WeatherResponse struct {
 	Daily   []Daily  `json:"daily,omitempty"`
 }
 
+// Weather describes a single weather condition (e.g. "Rain", "Clouds")
+// with its OpenWeatherMap icon code.
 type Weather struct {
 	ID          int    `json:"id"`
 	Main        string `json:"main"`
@@ -15,10 +20,13 @@ type Weather struct {
 	Icon        string `json:"icon"`
 }
 
+// OneHourRain holds the accumulated rain volume (mm) for the past hour.
 type OneHourRain struct {
 	OneHour float64 `json:"1h"`
 }
 
+// FeelsLike holds the perceived temperature (°C) for different times of day
+// in a daily forecast entry.
 type FeelsLike struct {
 	Day   float64 `json:"day"`
 	Night float64 `json:"night"`
@@ -26,6 +34,8 @@ type FeelsLike struct {
 	Morn  float64 `json:"morn"`
 }
 
+// Temp holds the temperature (°C) breakdown for a daily forecast entry,
+// including daytime, nighttime, morning, evening, minimum, and maximum values.
 type Temp struct {
 	Day   float64 `json:"day"`
 	Night float64 `json:"night"`
@@ -35,6 +45,8 @@ type Temp struct {
 	Max   float64 `json:"max"`
 }
 
+// Current holds the current weather conditions for a location at the time
+// of the API response.
 type Current struct {
 	Dt        int64       `json:"dt"`
 	Temp      float64     `json:"temp"`
@@ -53,6 +65,7 @@ type Current struct {
 	Rain      OneHourRain `json:"rain"`
 }
 
+// Hourly holds a single hour's forecast data from the 48-hour forecast.
 type Hourly struct {
 	Dt                         int64       `json:"dt"`
 	Temp                       float64     `json:"temp"`
@@ -70,6 +83,8 @@ type Hourly struct {
 	ProbabilityOfPrecipitation float64     `json:"pop"`
 }
 
+// Daily holds a single day's forecast data from the 8-day forecast,
+// including sunrise/sunset times, temperature range, and precipitation.
 type Daily struct {
 	Dt                         int64     `json:"dt"`
 	Sunrise                    int64     `json:"sunrise"`

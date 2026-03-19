@@ -1,3 +1,13 @@
+/**
+ * @fileoverview Main operations dashboard page (landing page for authenticated users).
+ *
+ * Provides a comprehensive operational overview including KPI cards, device snapshots
+ * with live water surface distance readings and alerts, a sensor trend explorer with
+ * configurable time-range and CSV export, active alert listings, and an emergency
+ * response queue for authority users. Content is scoped by the user's role and
+ * geographic authority radius.
+ */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -112,11 +122,13 @@ const SEVERITY_ORDER: Record<string, number> = {
   info: 1,
 };
 
+/** Returns a numeric rank for a severity level (critical=3, danger=2, info=1). */
 function getSeverityRank(severity?: string) {
   if (!severity) return 0;
   return SEVERITY_ORDER[severity] ?? 0;
 }
 
+/** Extracts the water surface distance from a reading, falling back to `water_level`. */
 function getWaterSurfaceDistance(reading?: {
   water_surface_distance?: number;
   water_level?: number;
@@ -124,10 +136,12 @@ function getWaterSurfaceDistance(reading?: {
   return reading?.water_surface_distance ?? reading?.water_level;
 }
 
+/** Type guard that returns `true` if the value is a finite number. */
 function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** Computes the average of an array, ignoring null values. Returns `null` if all values are null. */
 function averageValues(values: Array<number | null>): number | null {
   const valid = values.filter(isFiniteNumber);
   if (valid.length === 0) return null;
@@ -165,6 +179,7 @@ function clampEndBySliceBoundary(
   return toDatetimeLocalValue(new Date(boundedEnd));
 }
 
+/** Converts raw device readings into chart-ready data points with averaged sensor values. */
 function normalizeTrendReadings(readings: DeviceReading[] | undefined): TrendChartPoint[] {
   if (!readings || readings.length === 0) return [];
 
@@ -241,6 +256,7 @@ function toRad(value: number) {
   return (value * Math.PI) / 180;
 }
 
+/** Calculates the Haversine great-circle distance in kilometers between two coordinate points. */
 function distanceKm(
   a: { lat: number; lng: number },
   b: { lat: number; lng: number },
@@ -256,6 +272,7 @@ function distanceKm(
   return 2 * radius * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
+/** Returns `true` if the target point is within `radiusKm` of the center point, or if radius is non-positive (unscoped). */
 function isWithinRadius(
   center: { lat: number; lng: number },
   target: { lat: number; lng: number },
@@ -265,6 +282,18 @@ function isWithinRadius(
   return distanceKm(center, target) <= radiusKm;
 }
 
+/**
+ * Primary operations dashboard page.
+ *
+ * Renders different content based on user role:
+ * - **Admin (super)**: Global device view with all authorities
+ * - **Responder Admin**: Authority-scoped devices and emergency queue
+ * - **Responder**: Devices and alerts within notify radius
+ * - **User**: Nearby devices and weather overview
+ *
+ * Features include real-time device readings, filterable device list, sensor trend
+ * explorer with time-series charts, CSV data export, and emergency response cards.
+ */
 export default function HomePage() {
   const { user } = useAuth();
   const initialEndLocal = toDatetimeLocalValue(new Date());

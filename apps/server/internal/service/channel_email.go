@@ -10,24 +10,29 @@ import (
 	"github.com/sendgrid/sendgrid-go/helpers/mail"
 )
 
-// EmailChannel sends notifications via SendGrid email.
+// EmailChannel is a NotificationChannel implementation that delivers alerts
+// via SendGrid transactional email. It is available only to users with a
+// non-empty email address.
 type EmailChannel struct {
 	sendgrid *client.SendGridClient
 }
 
-// NewEmailChannel creates a new email notification channel.
+// NewEmailChannel creates an EmailChannel backed by the given SendGrid client.
 func NewEmailChannel(sendgrid *client.SendGridClient) *EmailChannel {
 	return &EmailChannel{sendgrid: sendgrid}
 }
 
+// Type returns the email channel identifier.
 func (c *EmailChannel) Type() model.NotificationChannel {
 	return model.NotificationChannelEmail
 }
 
+// IsAvailableFor reports whether the user has an email address on file.
 func (c *EmailChannel) IsAvailableFor(user *model.User) bool {
 	return user.Email != ""
 }
 
+// Send delivers a single alert email to the user via SendGrid.
 func (c *EmailChannel) Send(ctx context.Context, user *model.User, alert *model.Alert) error {
 	if !c.IsAvailableFor(user) {
 		return fmt.Errorf("user %s has no email address", user.ID)
@@ -38,6 +43,8 @@ func (c *EmailChannel) Send(ctx context.Context, user *model.User, alert *model.
 	return c.sendgrid.SendEmail(ctx, to, subject, content)
 }
 
+// SendBatch sends individual emails to each user (SendGrid free tier does not
+// support true batch sending).
 func (c *EmailChannel) SendBatch(ctx context.Context, users []*model.User, alert *model.Alert) map[string]error {
 	results := make(map[string]error, len(users))
 
@@ -49,7 +56,7 @@ func (c *EmailChannel) SendBatch(ctx context.Context, users []*model.User, alert
 	return results
 }
 
-// formatEmailContent creates a subject and body for email notifications.
+// formatEmailContent builds the subject line and plain-text body for an alert email.
 func formatEmailContent(alert *model.Alert) (subject, content string) {
 	subject = fmt.Sprintf("[%s Alert] %s", strings.ToUpper(string(alert.Severity)), alert.Event)
 

@@ -7,12 +7,13 @@ import { authorityService } from "@/services/authority";
 import { useDeviceReadingsRealtime } from "@/hooks/use-realtime";
 import { useAuth } from "@/hooks/use-auth";
 import { hasRole } from "@/types/user";
+import type { DeviceReading } from "@/types/device";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   formatRelativeTime,
   getSeverityColor,
@@ -28,6 +29,7 @@ import {
   CheckCircle,
   CloudSun,
   Compass,
+  Download,
   Info,
   MapPin,
   Radio,
@@ -38,8 +40,10 @@ import {
 } from "lucide-react";
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -49,6 +53,71 @@ import {
 type ScopeSource = "global" | "authority" | "user" | "none";
 type StatusFilter = "all" | "active" | "inactive" | "maintenance";
 type SeverityFilter = "all" | "critical" | "danger" | "info";
+type TrendView = "water" | "temperature_humidity" | "pressure" | "combined";
+
+type TrendChartPoint = {
+  timestamp: string;
+  time: string;
+  sample_count: number;
+  water_surface_distance: number | null;
+  pressure: number | null;
+  temperature_a: number | null;
+  temperature_b: number | null;
+  humidity_a: number | null;
+  humidity_b: number | null;
+  temperature_avg: number | null;
+  humidity_avg: number | null;
+};
+
+type MetricAccumulator = {
+  sum: number;
+  count: number;
+};
+
+type TrendBucket = {
+  sample_count: number;
+  water_surface_distance: MetricAccumulator;
+  pressure: MetricAccumulator;
+  temperature_a: MetricAccumulator;
+  temperature_b: MetricAccumulator;
+  humidity_a: MetricAccumulator;
+  humidity_b: MetricAccumulator;
+};
+
+const TREND_HISTORY_LIMIT = 1000;
+
+const TREND_VIEW_OPTIONS = [
+  { value: "water" as TrendView, label: "Water" },
+  { value: "temperature_humidity" as TrendView, label: "Temp + Humidity" },
+  { value: "pressure" as TrendView, label: "Pressure" },
+  { value: "combined" as TrendView, label: "Combined" },
+];
+
+const TIME_SLICE_OPTIONS = [
+  { value: 1, label: "1 min" },
+  { value: 5, label: "5 min" },
+  { value: 15, label: "15 min" },
+  { value: 30, label: "30 min" },
+  { value: 60, label: "60 min" },
+];
+
+const TREND_METRIC_META: Record<
+  string,
+  { label: string; unit: string; decimals: number }
+> = {
+  water_surface_distance: {
+    label: "Water Surface Distance",
+    unit: "m",
+    decimals: 2,
+  },
+  pressure: { label: "Pressure", unit: "hPa", decimals: 2 },
+  temperature_a: { label: "Temperature Sensor A", unit: "°C", decimals: 2 },
+  temperature_b: { label: "Temperature Sensor B", unit: "°C", decimals: 2 },
+  humidity_a: { label: "Humidity Sensor A", unit: "%", decimals: 2 },
+  humidity_b: { label: "Humidity Sensor B", unit: "%", decimals: 2 },
+  temperature_avg: { label: "Temperature Avg", unit: "°C", decimals: 2 },
+  humidity_avg: { label: "Humidity Avg", unit: "%", decimals: 2 },
+};
 
 const SEVERITY_ORDER: Record<string, number> = {
   critical: 3,
@@ -66,6 +135,131 @@ function getWaterSurfaceDistance(reading?: {
   water_level?: number;
 }) {
   return reading?.water_surface_distance ?? reading?.water_level;
+}
+
+function isFiniteNumber(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function createMetricAccumulator(): MetricAccumulator {
+  return { sum: 0, count: 0 };
+}
+
+function createTrendBucket(): TrendBucket {
+  return {
+    sample_count: 0,
+    water_surface_distance: createMetricAccumulator(),
+    pressure: createMetricAccumulator(),
+    temperature_a: createMetricAccumulator(),
+    temperature_b: createMetricAccumulator(),
+    humidity_a: createMetricAccumulator(),
+    humidity_b: createMetricAccumulator(),
+  };
+}
+
+function addMetricValue(metric: MetricAccumulator, value: number | null | undefined) {
+  if (!isFiniteNumber(value)) return;
+  metric.sum += value;
+  metric.count += 1;
+}
+
+function metricAverage(metric: MetricAccumulator): number | null {
+  if (metric.count === 0) return null;
+  return metric.sum / metric.count;
+}
+
+function averageValues(values: Array<number | null>): number | null {
+  const valid = values.filter(isFiniteNumber);
+  if (valid.length === 0) return null;
+  return valid.reduce((sum, value) => sum + value, 0) / valid.length;
+}
+
+function aggregateReadingsByTimeSlice(
+  readings: DeviceReading[] | undefined,
+  sliceMinutes: number,
+): TrendChartPoint[] {
+  if (!readings || readings.length === 0) return [];
+
+  const sliceMs = Math.max(1, sliceMinutes) * 60 * 1000;
+  const buckets = new Map<number, TrendBucket>();
+
+  for (const reading of readings) {
+    const timestampMs = Date.parse(reading.timestamp);
+    if (Number.isNaN(timestampMs)) continue;
+
+    const bucketTimestamp = Math.floor(timestampMs / sliceMs) * sliceMs;
+    const bucket = buckets.get(bucketTimestamp) ?? createTrendBucket();
+
+    bucket.sample_count += 1;
+    addMetricValue(
+      bucket.water_surface_distance,
+      getWaterSurfaceDistance(reading),
+    );
+    addMetricValue(bucket.pressure, reading.pressure);
+    addMetricValue(bucket.temperature_a, reading.temperature_bme);
+    addMetricValue(bucket.temperature_b, reading.temperature_dht);
+    addMetricValue(bucket.humidity_a, reading.humidity_bme);
+    addMetricValue(bucket.humidity_b, reading.humidity_dht);
+
+    buckets.set(bucketTimestamp, bucket);
+  }
+
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([timestampMs, bucket]) => {
+      const temperatureA = metricAverage(bucket.temperature_a);
+      const temperatureB = metricAverage(bucket.temperature_b);
+      const humidityA = metricAverage(bucket.humidity_a);
+      const humidityB = metricAverage(bucket.humidity_b);
+
+      return {
+        timestamp: new Date(timestampMs).toISOString(),
+        time: new Date(timestampMs).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        sample_count: bucket.sample_count,
+        water_surface_distance: metricAverage(bucket.water_surface_distance),
+        pressure: metricAverage(bucket.pressure),
+        temperature_a: temperatureA,
+        temperature_b: temperatureB,
+        humidity_a: humidityA,
+        humidity_b: humidityB,
+        temperature_avg: averageValues([temperatureA, temperatureB]),
+        humidity_avg: averageValues([humidityA, humidityB]),
+      };
+    });
+}
+
+function toCsvCell(value: string | number | null) {
+  if (value == null) return "";
+  const cell = String(value);
+  if (!/[",\n]/.test(cell)) return cell;
+  return `"${cell.replaceAll('"', '""')}"`;
+}
+
+function formatMetricValue(
+  value:
+    | number
+    | string
+    | readonly (number | string)[]
+    | (number | string)[]
+    | null
+    | undefined,
+  key: string,
+) {
+  const normalizedValue = Array.isArray(value) ? value[0] : value;
+  const numericValue =
+    typeof normalizedValue === "number"
+      ? normalizedValue
+      : typeof normalizedValue === "string"
+        ? Number(normalizedValue)
+        : Number.NaN;
+  const meta = TREND_METRIC_META[key];
+
+  if (!Number.isFinite(numericValue)) return "N/A";
+  if (!meta) return numericValue.toFixed(2);
+  return `${numericValue.toFixed(meta.decimals)} ${meta.unit}`;
 }
 
 function toRad(value: number) {
@@ -104,6 +298,8 @@ export default function HomePage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [focusDeviceId, setFocusDeviceId] = useState("");
+  const [trendView, setTrendView] = useState<TrendView>("water");
+  const [timeSliceMinutes, setTimeSliceMinutes] = useState(5);
   const prevWaterRef = useRef<Record<string, number>>({});
   const [waterDeltas, setWaterDeltas] = useState<Record<string, number>>({});
 
@@ -273,16 +469,10 @@ export default function HomePage() {
   }, [devicesWithReadings, statusFilter]);
 
   const focusOptions = useMemo(() => {
-    return devicesWithReadings
-      .filter(({ reading }) => getWaterSurfaceDistance(reading) != null)
-      .sort(
-        (a, b) =>
-          (getWaterSurfaceDistance(a.reading) ?? Number.POSITIVE_INFINITY) -
-          (getWaterSurfaceDistance(b.reading) ?? Number.POSITIVE_INFINITY),
-      )
-      .slice(0, 8)
-      .map(({ device }) => device.device_id);
-  }, [devicesWithReadings]);
+    return scopedDevices
+      .map((device) => device.device_id)
+      .sort((a, b) => a.localeCompare(b));
+  }, [scopedDevices]);
 
   useEffect(() => {
     if (focusOptions.length === 0) {
@@ -295,8 +485,8 @@ export default function HomePage() {
   }, [focusDeviceId, focusOptions]);
 
   const { data: focusReadings, isLoading: focusLoading } = useQuery({
-    queryKey: ["device-readings", focusDeviceId, "24h"],
-    queryFn: () => deviceService.getReadings(focusDeviceId, 24),
+    queryKey: ["device-readings", focusDeviceId, TREND_HISTORY_LIMIT],
+    queryFn: () => deviceService.getReadings(focusDeviceId, TREND_HISTORY_LIMIT),
     enabled: !!focusDeviceId,
   });
 
@@ -304,21 +494,115 @@ export default function HomePage() {
     (item) => item.device.device_id === focusDeviceId,
   );
 
-  const focusChart = useMemo(() => {
-    return (
-      focusReadings
-        ?.filter((reading) => getWaterSurfaceDistance(reading) != null)
-        .slice()
-        .reverse()
-        .map((reading) => ({
-          time: new Date(reading.timestamp).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          water_surface_distance: getWaterSurfaceDistance(reading),
-        })) ?? []
+  const trendChart = useMemo(
+    () => aggregateReadingsByTimeSlice(focusReadings, timeSliceMinutes),
+    [focusReadings, timeSliceMinutes],
+  );
+
+  const hasTrendData = useMemo(() => {
+    if (trendChart.length === 0) return false;
+
+    return trendChart.some((point) => {
+      if (trendView === "water") return point.water_surface_distance != null;
+      if (trendView === "temperature_humidity") {
+        return (
+          point.temperature_a != null ||
+          point.temperature_b != null ||
+          point.humidity_a != null ||
+          point.humidity_b != null
+        );
+      }
+      if (trendView === "pressure") return point.pressure != null;
+      return (
+        point.water_surface_distance != null ||
+        point.pressure != null ||
+        point.temperature_avg != null ||
+        point.humidity_avg != null
+      );
+    });
+  }, [trendChart, trendView]);
+
+  const exportRows = useMemo(() => {
+    return trendChart.map((point) => ({
+      timestamp_iso: point.timestamp,
+      time_label: point.time,
+      device_id: focusDeviceId,
+      slice_minutes: timeSliceMinutes,
+      sample_count: point.sample_count,
+      water_surface_distance_m:
+        point.water_surface_distance != null
+          ? Number(point.water_surface_distance.toFixed(4))
+          : null,
+      pressure_hpa:
+        point.pressure != null ? Number(point.pressure.toFixed(4)) : null,
+      temperature_sensor_a_c:
+        point.temperature_a != null ? Number(point.temperature_a.toFixed(4)) : null,
+      temperature_sensor_b_c:
+        point.temperature_b != null ? Number(point.temperature_b.toFixed(4)) : null,
+      temperature_average_c:
+        point.temperature_avg != null
+          ? Number(point.temperature_avg.toFixed(4))
+          : null,
+      humidity_sensor_a_pct:
+        point.humidity_a != null ? Number(point.humidity_a.toFixed(4)) : null,
+      humidity_sensor_b_pct:
+        point.humidity_b != null ? Number(point.humidity_b.toFixed(4)) : null,
+      humidity_average_pct:
+        point.humidity_avg != null ? Number(point.humidity_avg.toFixed(4)) : null,
+    }));
+  }, [focusDeviceId, timeSliceMinutes, trendChart]);
+
+  const trendSampleCount = useMemo(() => {
+    return trendChart.reduce((sum, point) => sum + point.sample_count, 0);
+  }, [trendChart]);
+
+  const trendEmptyMessage = useMemo(() => {
+    if (trendView === "water") return "No water surface distance history available";
+    if (trendView === "temperature_humidity") {
+      return "No temperature or humidity history available";
+    }
+    if (trendView === "pressure") return "No pressure history available";
+    return "No combined sensor history available";
+  }, [trendView]);
+
+  const onExportCsv = () => {
+    if (!focusDeviceId || exportRows.length === 0) return;
+
+    const headers = [
+      "timestamp_iso",
+      "time_label",
+      "device_id",
+      "slice_minutes",
+      "sample_count",
+      "water_surface_distance_m",
+      "pressure_hpa",
+      "temperature_sensor_a_c",
+      "temperature_sensor_b_c",
+      "temperature_average_c",
+      "humidity_sensor_a_pct",
+      "humidity_sensor_b_pct",
+      "humidity_average_pct",
+    ];
+
+    const rows = exportRows.map((row) =>
+      headers
+        .map((header) => toCsvCell(row[header as keyof typeof row] ?? null))
+        .join(","),
     );
-  }, [focusReadings]);
+
+    const csv = `\uFEFF${headers.join(",")}\n${rows.join("\n")}`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const safeDeviceId = focusDeviceId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const suffix = new Date().toISOString().replace(/[:.]/g, "-");
+    a.href = url;
+    a.download = `${safeDeviceId}-${timeSliceMinutes}min-slice-${suffix}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const emergencyStats = useMemo(() => {
     const base: Record<EmergencyStatus, number> = {
@@ -669,9 +953,20 @@ export default function HomePage() {
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
-                  <Waves className="h-5 w-5 text-info-600" /> Water Surface
-                  Distance Trend
+                  <Waves className="h-5 w-5 text-info-600" /> Sensor Trend
+                  Explorer
                 </CardTitle>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onExportCsv}
+                  disabled={!focusDeviceId || exportRows.length === 0}
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </Button>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_120px]">
                 <Select
                   value={focusDeviceId}
                   onChange={(e) => setFocusDeviceId(e.target.value)}
@@ -679,7 +974,7 @@ export default function HomePage() {
                   disabled={focusOptions.length === 0}
                 >
                   {focusOptions.length === 0 ? (
-                      <option value="">No distance data</option>
+                    <option value="">No devices in scope</option>
                   ) : (
                     focusOptions.map((deviceId) => (
                       <option key={deviceId} value={deviceId}>
@@ -688,16 +983,40 @@ export default function HomePage() {
                     ))
                   )}
                 </Select>
+                <Select
+                  value={String(timeSliceMinutes)}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                      setTimeSliceMinutes(parsed);
+                    }
+                  }}
+                  className="h-8 text-xs"
+                >
+                  {TIME_SLICE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      Slice: {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="mt-2 w-full overflow-x-auto scrollbar-none">
+                <SegmentedControl
+                  options={TREND_VIEW_OPTIONS}
+                  value={trendView}
+                  onChange={setTrendView}
+                  size="sm"
+                />
               </div>
             </CardHeader>
             <CardContent>
               {focusLoading ? (
-                <Skeleton className="h-48" />
-              ) : focusChart.length > 1 ? (
-                <div className="h-48">
+                <Skeleton className="h-56" />
+              ) : hasTrendData ? (
+                <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={focusChart}
+                    <ComposedChart
+                      data={trendChart}
                       margin={{ top: 5, right: 5, left: -20, bottom: 0 }}
                     >
                       <defs>
@@ -727,11 +1046,62 @@ export default function HomePage() {
                         interval="preserveStartEnd"
                         stroke="#9ca3af"
                       />
-                      <YAxis
-                        tick={{ fontSize: 10 }}
-                        stroke="#9ca3af"
-                        tickFormatter={(v: number) => `${v} m`}
-                      />
+
+                      {trendView === "water" && (
+                        <YAxis
+                          yAxisId="water"
+                          tick={{ fontSize: 10 }}
+                          stroke="#9ca3af"
+                          tickFormatter={(v: number) => `${v} m`}
+                        />
+                      )}
+
+                      {trendView === "temperature_humidity" && (
+                        <>
+                          <YAxis
+                            yAxisId="temperature"
+                            tick={{ fontSize: 10 }}
+                            stroke="#9ca3af"
+                            tickFormatter={(v: number) => `${v}°C`}
+                          />
+                          <YAxis
+                            yAxisId="humidity"
+                            orientation="right"
+                            tick={{ fontSize: 10 }}
+                            stroke="#9ca3af"
+                            tickFormatter={(v: number) => `${v}%`}
+                          />
+                        </>
+                      )}
+
+                      {trendView === "pressure" && (
+                        <YAxis
+                          yAxisId="pressure"
+                          tick={{ fontSize: 10 }}
+                          stroke="#9ca3af"
+                          tickFormatter={(v: number) => `${v} hPa`}
+                        />
+                      )}
+
+                      {trendView === "combined" && (
+                        <>
+                          <YAxis
+                            yAxisId="pressure"
+                            tick={{ fontSize: 10 }}
+                            stroke="#9ca3af"
+                            tickFormatter={(v: number) => `${v} hPa`}
+                          />
+                          <YAxis
+                            yAxisId="temp_humidity"
+                            orientation="right"
+                            tick={{ fontSize: 10 }}
+                            stroke="#9ca3af"
+                            tickFormatter={(v: number) => `${v}`}
+                          />
+                          <YAxis yAxisId="water" hide domain={["auto", "auto"]} />
+                        </>
+                      )}
+
                       <Tooltip
                         contentStyle={{
                           backgroundColor: "white",
@@ -739,49 +1109,156 @@ export default function HomePage() {
                           borderRadius: "6px",
                           fontSize: "12px",
                         }}
-                        formatter={(value) => {
-                          const numericValue =
-                            typeof value === "number"
-                              ? value
-                              : typeof value === "string"
-                                ? Number(value)
-                                : Number.NaN;
-
-                          return [
-                            Number.isFinite(numericValue)
-                              ? `${numericValue.toFixed(2)} m`
-                              : "N/A",
-                            "Water Surface Distance (m)",
-                          ];
+                        labelFormatter={(_, payload) => {
+                          const timestamp =
+                            payload &&
+                            payload[0] &&
+                            typeof payload[0].payload?.timestamp === "string"
+                              ? payload[0].payload.timestamp
+                              : null;
+                          return timestamp
+                            ? new Date(timestamp).toLocaleString()
+                            : "N/A";
+                        }}
+                        formatter={(value, _name, item) => {
+                          const dataKey =
+                            typeof item.dataKey === "string"
+                              ? item.dataKey
+                              : String(item.dataKey);
+                          const label =
+                            TREND_METRIC_META[dataKey]?.label ?? dataKey;
+                          return [formatMetricValue(value, dataKey), label];
                         }}
                       />
-                      <Area
-                        type="monotone"
-                        dataKey="water_surface_distance"
-                        stroke="#3b82f6"
-                        strokeWidth={2}
-                        fillOpacity={1}
-                        fill="url(#waterTrend)"
-                      />
-                    </AreaChart>
+                      <Legend wrapperStyle={{ fontSize: "11px" }} />
+
+                      {trendView === "water" && (
+                        <Area
+                          yAxisId="water"
+                          type="monotone"
+                          dataKey="water_surface_distance"
+                          stroke="#3b82f6"
+                          strokeWidth={2}
+                          fillOpacity={1}
+                          fill="url(#waterTrend)"
+                          connectNulls
+                        />
+                      )}
+
+                      {trendView === "temperature_humidity" && (
+                        <>
+                          <Line
+                            yAxisId="temperature"
+                            type="monotone"
+                            dataKey="temperature_a"
+                            stroke="#f59e0b"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="temperature"
+                            type="monotone"
+                            dataKey="temperature_b"
+                            stroke="#fb923c"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="humidity"
+                            type="monotone"
+                            dataKey="humidity_a"
+                            stroke="#06b6d4"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="humidity"
+                            type="monotone"
+                            dataKey="humidity_b"
+                            stroke="#0ea5e9"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                        </>
+                      )}
+
+                      {trendView === "pressure" && (
+                        <Line
+                          yAxisId="pressure"
+                          type="monotone"
+                          dataKey="pressure"
+                          stroke="#8b5cf6"
+                          strokeWidth={2}
+                          dot={false}
+                          connectNulls
+                        />
+                      )}
+
+                      {trendView === "combined" && (
+                        <>
+                          <Area
+                            yAxisId="water"
+                            type="monotone"
+                            dataKey="water_surface_distance"
+                            stroke="#3b82f6"
+                            strokeWidth={1.75}
+                            fillOpacity={0.35}
+                            fill="url(#waterTrend)"
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="pressure"
+                            type="monotone"
+                            dataKey="pressure"
+                            stroke="#8b5cf6"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="temp_humidity"
+                            type="monotone"
+                            dataKey="temperature_avg"
+                            stroke="#f59e0b"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                          <Line
+                            yAxisId="temp_humidity"
+                            type="monotone"
+                            dataKey="humidity_avg"
+                            stroke="#06b6d4"
+                            strokeWidth={2}
+                            dot={false}
+                            connectNulls
+                          />
+                        </>
+                      )}
+                    </ComposedChart>
                   </ResponsiveContainer>
                 </div>
               ) : (
                 <div className="flex flex-col items-center py-8 text-sm text-gray-500 dark:text-zinc-400">
                   <AlertCircle className="h-8 w-8 text-gray-400" />
-                  <p className="mt-3">
-                    No water surface distance history available
-                  </p>
+                  <p className="mt-3">{trendEmptyMessage}</p>
                 </div>
               )}
               {focusDevice && (
-                <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-zinc-800 dark:text-zinc-300">
                   <span>Focus: {focusDevice.device.device_id}</span>
                   <span>
                     Latest:{" "}
                     {getWaterSurfaceDistance(focusDevice.reading) != null
                       ? `${getWaterSurfaceDistance(focusDevice.reading)!.toFixed(2)} m`
                       : "N/A"}
+                  </span>
+                  <span>
+                    Slices: {trendChart.length} ({trendSampleCount} samples)
                   </span>
                 </div>
               )}

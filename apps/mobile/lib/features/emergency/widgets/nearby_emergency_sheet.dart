@@ -4,17 +4,12 @@ import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/modern_sheet_components.dart';
 
-/// Bottom sheet displayed when a user taps a nearby emergency annotation on the map.
+/// Bottom sheet shown when a user taps a nearby emergency map annotation.
 ///
-/// Shows:
-/// - Emergency type + status badge
-/// - Number of people involved
-/// - Message from the requester
-/// - Time since request
-/// - Distance (if available)
-///
-/// For pending emergencies, normal users see this as community awareness —
-/// they can go help before authority arrives.
+/// Displays emergency type, priority, number of people, message, and
+/// time since request. Includes a context-aware safety notice: pending
+/// emergencies encourage community assistance, while active ones advise
+/// keeping the area clear.
 class NearbyEmergencySheet extends StatelessWidget {
   const NearbyEmergencySheet({super.key, required this.emergency});
 

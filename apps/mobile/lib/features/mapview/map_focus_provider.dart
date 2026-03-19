@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Location to focus on in the map view
+/// Target location for the map camera to fly to.
+///
+/// Set via [mapFocusLocationProvider] before navigating to the map view.
+/// Should be cleared after focusing to prevent re-focusing on revisit.
 class MapFocusLocation {
   final double latitude;
   final double longitude;
@@ -13,7 +16,7 @@ class MapFocusLocation {
   });
 }
 
-/// Notifier for map focus location
+/// Notifier for the map camera focus location.
 class MapFocusNotifier extends Notifier<MapFocusLocation?> {
   @override
   MapFocusLocation? build() => null;

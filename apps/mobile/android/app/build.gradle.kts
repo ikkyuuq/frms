@@ -80,5 +80,5 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.8.0"))
     // Add the dependency for the Firebase Phone Number Verification library
     implementation("com.google.firebase:firebase-pnv:16.0.0-beta01")
-    implementation("com.facebook.android:facebook-login:latest.release")
+    implementation("com.facebook.android:facebook-login:18.1.3")
 }

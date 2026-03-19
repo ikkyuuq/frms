@@ -1,3 +1,11 @@
+/// Full-screen Mapbox map view displaying IoT device markers and emergency
+/// location markers on top of a precipitation radar overlay.
+///
+/// Supports reactive marker updates via Riverpod providers, pulse animations
+/// for alerting devices, theme-aware map style switching, and bottom sheet
+/// interactions for device details and emergency management.
+library;
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -16,6 +24,11 @@ import 'package:fms/features/mapview/mapview.dart';
 import 'package:geolocator/geolocator.dart' as gl;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+/// Interactive map screen showing flood monitoring devices and active emergencies.
+///
+/// Manages Mapbox annotation layers for device markers (with pulse animations),
+/// emergency markers, and a precipitation tile overlay. Listens to provider
+/// streams for real-time marker synchronization.
 class MapViewScreen extends ConsumerStatefulWidget {
   const MapViewScreen({super.key});
 
@@ -23,12 +36,20 @@ class MapViewScreen extends ConsumerStatefulWidget {
   ConsumerState<MapViewScreen> createState() => _MapViewScreenState();
 }
 
+/// State for [MapViewScreen] managing Mapbox map lifecycle, annotation managers,
+/// pulse animations, and reactive marker synchronization.
 class _MapViewScreenState extends ConsumerState<MapViewScreen> {
+  /// Active Mapbox map instance; null until [_onMapCreated] fires.
   MapboxMap? _mapbox;
+
+  /// Annotation manager for device marker images.
   PointAnnotationManager? _annotationManager;
+
+  /// Annotation manager for pulsing alert circles behind device markers.
   CircleAnnotationManager? _pulseAnnotationManager;
 
   // Emergency annotation managers
+  /// Annotation manager for emergency warning markers.
   PointAnnotationManager? _emergencyAnnotationManager;
 
   /// Maps device ID to its marker annotation
@@ -46,11 +67,17 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
   /// Maps emergency ID to Emergency data for tap handling
   final Map<String, Emergency> _emergencyDataMap = {};
 
+  /// Tracks whether the widget has been disposed to guard async callbacks.
   bool _isDisposed = false;
+
+  /// Whether map style layers and annotation managers are fully initialized.
   bool _layersReady = false;
+
+  /// Last known brightness for detecting theme changes.
   Brightness? _lastBrightness;
 
   // Pulse animation - ripple effect like user location
+  /// Periodic timer driving the pulse animation loop (~20 fps).
   Timer? _pulseTimer;
   double _pulsePhase = 0.0;
   static const double _pulseSpeed = 0.035;
@@ -87,6 +114,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     super.dispose();
   }
 
+  /// Starts the periodic pulse animation timer for alerting device markers.
   void _startPulseAnimation() {
     _pulseTimer?.cancel();
     _pulseTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
@@ -98,11 +126,13 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Cancels the pulse animation timer.
   void _stopPulseAnimation() {
     _pulseTimer?.cancel();
     _pulseTimer = null;
   }
 
+  /// Advances the pulse animation by one frame, expanding circles and fading opacity.
   void _updatePulseAnimation() {
     if (_pulseAnnotations.isEmpty) return;
 
@@ -124,12 +154,15 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Returns the Mapbox style URI appropriate for the given [brightness].
   String _styleUriForBrightness(Brightness brightness) {
     return brightness == Brightness.dark
         ? MapboxStyles.DARK
         : MapboxStyles.LIGHT;
   }
 
+  /// Switches the map style when the system theme brightness changes.
+  /// Preserves camera state and reinitializes overlays after style load.
   Future<void> _syncMapStyle(Brightness brightness) async {
     if (_mapbox == null || _isDisposed) return;
 
@@ -167,6 +200,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Callback fired when the Mapbox map is created. Configures location
+  /// component, disables unnecessary UI, and initializes overlays.
   void _onMapCreated(MapboxMap mapboxMap) {
     if (_isDisposed || !mounted) return;
 
@@ -192,6 +227,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Flies the camera to a focus location read from [mapFocusLocationProvider].
   Future<void> _handleFocusLocation() async {
     if (_isDisposed || !mounted || _mapbox == null) return;
 
@@ -214,6 +250,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Ensures the precipitation layer, device annotation manager, and emergency
+  /// annotation manager are initialized. Idempotent — only runs once.
   Future<void> _ensureOverlays() async {
     if (_isDisposed || _layersReady || _mapbox == null || !mounted) return;
 
@@ -232,6 +270,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     _startPulseAnimation();
   }
 
+  /// Loads devices from [devicesProvider] and updates their map markers.
   void _loadDevices() {
     final devices = ref.read(devicesProvider);
     final brightness = _lastBrightness ?? Brightness.light;
@@ -240,6 +279,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Loads emergencies from [nearbyEmergencyListProvider] and updates their markers.
   void _loadEmergencyMarkers() {
     final emergencies = ref.read(nearbyEmergencyListProvider);
     if (emergencies.isNotEmpty) {
@@ -247,6 +287,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Initializes the point and circle annotation managers for device markers.
+  /// Sets up a click listener to show device detail sheets.
   Future<void> _initializeAnnotationManager() async {
     if (_isDisposed || _mapbox == null || !mounted) return;
 
@@ -273,6 +315,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Shows the device detail bottom sheet for the given [device].
+  /// Temporarily hides the bottom navigation during the sheet display.
   void _showDeviceDetail(Device device, bool isNavigationVisible) {
     if (isNavigationVisible) {
       ref.read(navigationVisibilityProvider.notifier).toggleVisibility();
@@ -292,6 +336,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
   // Emergency Annotations
   // ===========================================================================
 
+  /// Initializes the point annotation manager for emergency markers.
+  /// Sets up a click listener to show emergency detail sheets.
   Future<void> _initializeEmergencyAnnotationManager() async {
     if (_isDisposed || _mapbox == null || !mounted) return;
 
@@ -308,6 +354,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Shows the appropriate emergency detail sheet, distinguishing between
+  /// emergencies assigned to the user's team and nearby emergencies.
   void _showNearbyEmergencyDetail(Emergency emergency) {
     final isNavigationVisible = ref.read(navigationVisibilityProvider);
     if (isNavigationVisible) {
@@ -376,6 +424,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Returns the pulse circle color for the given emergency [status].
   Color _getEmergencyPulseColor(EmergencyStatus status) {
     switch (status) {
       case EmergencyStatus.pending:
@@ -465,6 +514,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Synchronizes device markers with the current [devices] list.
+  /// Creates new markers, updates changed severity colors, and removes stale ones.
   Future<void> _updateDeviceMarkers(
     List<Device> devices,
     Brightness brightness,
@@ -499,6 +550,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Removes markers for device IDs not present in [seenDeviceIds].
   Future<void> _removeStaleMarkers(Set<String> seenDeviceIds) async {
     final toRemove = _deviceAnnotations.keys
         .where((id) => !seenDeviceIds.contains(id))
@@ -522,6 +574,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Updates or creates a marker and pulse circle for the given [device].
+  /// Only re-renders when the alert severity changes or the marker is new.
   Future<void> _updateOrCreateMarker(
     Device device,
     Brightness brightness,
@@ -661,6 +715,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Adds a raster precipitation tile layer to the map style.
   Future<void> _addPrecipitationLayer() async {
     if (_isDisposed || !mounted || _mapbox == null) return;
 
@@ -700,6 +755,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Centers the camera on the user's current GPS position.
   Future<void> _focusCurrentPosition() async {
     if (_isDisposed || !mounted) return;
 
@@ -718,6 +774,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Requests location permission and focuses on the user's position if granted.
   Future<void> _requestLocationPermission() async {
     final serviceEnabled = await gl.Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) return;
@@ -734,6 +791,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     await _ensureOverlays();
   }
 
+  /// Opens the emergency request sheet if no active emergency exists.
   void _showEmergencyDialog() {
     final isNavigationVisible = ref.watch(navigationVisibilityProvider);
     final emergencyAsync = ref.watch(emergencyProvider);
@@ -771,6 +829,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Shows the current emergency detail sheet, or opens the emergency dialog
+  /// if [currentEmergency] is null.
   void _showEmergencyStatus(Emergency? currentEmergency) {
     if (currentEmergency == null) {
       _showEmergencyDialog();
@@ -793,6 +853,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Shows a bottom sheet listing all devices currently in alert state.
   void _showAlertsList(List<Device> alertDevices) {
     final isNavigationVisible = ref.watch(navigationVisibilityProvider);
     if (isNavigationVisible) {
@@ -815,6 +876,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     });
   }
 
+  /// Attempts to pop the current modal bottom sheet if it's on top.
   void _tryPopSheet() {
     if (!mounted) return;
     final route = ModalRoute.of(context);
@@ -824,6 +886,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
   }
 
+  /// Animates the camera to the given [device]'s location.
   Future<void> _focusOnDeviceLocation(Device device) async {
     if (_mapbox == null || !mounted) return;
 
@@ -836,6 +899,7 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     );
   }
 
+  /// Flies the camera back to the user's current GPS position.
   Future<void> _recenterToUserLocation() async {
     if (_mapbox == null || !mounted) return;
 

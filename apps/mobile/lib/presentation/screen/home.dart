@@ -1,3 +1,11 @@
+/// Home screen displaying a greeting header, current weather hero card,
+/// quick stats, quick action shortcuts, hourly forecast glimpse, and
+/// an interactive map preview card.
+///
+/// Serves as the primary landing screen after authentication, providing
+/// at-a-glance weather information and navigation to key app sections.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +18,10 @@ import 'package:fms/presentation/widgets/app_card.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+/// Main home screen widget composing weather data, quick actions, and a map preview.
+///
+/// Watches [weatherProvider] for reactive weather updates and supports
+/// pull-to-refresh via [WeatherNotifier.refresh].
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -84,12 +96,15 @@ class HomeScreen extends ConsumerWidget {
 // =============================================================================
 // Greeting Header
 // =============================================================================
+
+/// Personalized greeting with the user's first name, current date, and location.
 class _GreetingHeader extends ConsumerWidget {
   const _GreetingHeader({this.locationName, required this.isLoading});
 
   final String? locationName;
   final bool isLoading;
 
+  /// Returns a time-appropriate greeting ('Good Morning', etc.).
   String get _greeting {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good Morning';
@@ -186,16 +201,21 @@ class _GreetingHeader extends ConsumerWidget {
 // =============================================================================
 // Weather Hero Card
 // =============================================================================
+
+/// Large weather display card showing current temperature, description,
+/// feels-like temperature, and wind information.
 class _WeatherHero extends StatelessWidget {
   const _WeatherHero({required this.weather});
 
   final Current? weather;
 
+  /// Converts wind [degrees] (0-360) to a compass direction string.
   String _windDirection(int degrees) {
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return dirs[((degrees + 22.5) / 45).floor() % 8];
   }
 
+  /// Maps a weather condition [main] string to an appropriate icon.
   IconData _weatherIcon(String? main) {
     switch (main?.toLowerCase()) {
       case 'clear':
@@ -358,6 +378,8 @@ class _WeatherHero extends StatelessWidget {
 // =============================================================================
 // Quick Stats Row (Humidity, Pressure, UV, Visibility)
 // =============================================================================
+
+/// Row of four stat chips displaying humidity, pressure, UV index, and visibility.
 class _QuickStats extends StatelessWidget {
   const _QuickStats({required this.weather});
 
@@ -401,6 +423,7 @@ class _QuickStats extends StatelessWidget {
   }
 }
 
+/// Individual stat chip displaying an icon, value, and label.
 class _StatChip extends StatelessWidget {
   const _StatChip({
     required this.icon,
@@ -460,6 +483,8 @@ class _StatChip extends StatelessWidget {
 // =============================================================================
 // Quick Actions
 // =============================================================================
+
+/// Grid of quick action tiles linking to Live Map, Dashboard, Alerts, and Profile.
 class _QuickActions extends StatelessWidget {
   const _QuickActions();
 
@@ -517,6 +542,7 @@ class _QuickActions extends StatelessWidget {
   }
 }
 
+/// Tappable action tile with an icon, label, and accent color.
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
     required this.icon,
@@ -578,9 +604,13 @@ class _ActionTile extends StatelessWidget {
 // =============================================================================
 // Hourly Forecast Glimpse
 // =============================================================================
+
+/// Compact horizontal strip showing the next 6 hours of weather with
+/// temperature, rain icon, and rain amount.
 class _HourlyGlimpse extends StatelessWidget {
   const _HourlyGlimpse({required this.hourly});
 
+  /// Hourly forecast data; only the first 6 entries are displayed.
   final List<Hourly> hourly;
 
   @override
@@ -683,12 +713,15 @@ class _HourlyGlimpse extends StatelessWidget {
 // =============================================================================
 // Map Card
 // =============================================================================
+
+/// Static Mapbox map preview card that navigates to the full map view on tap.
 class _MapCard extends StatelessWidget {
   const _MapCard({required this.latitude, required this.longitude});
 
   final double latitude;
   final double longitude;
 
+  /// Constructs the Mapbox Static Images API URL for the preview thumbnail.
   String get _mapUrl {
     final token = dotenv.env['MAPBOX_ACCESS_TOKEN'];
     if (token == null || token.isEmpty) return '';
@@ -795,6 +828,7 @@ class _MapCard extends StatelessWidget {
   }
 }
 
+/// Fallback placeholder displayed when the map image cannot be loaded.
 class _MapPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -816,6 +850,8 @@ class _MapPlaceholder extends StatelessWidget {
 // =============================================================================
 // Notification Button
 // =============================================================================
+
+/// Header button that navigates to the notifications screen.
 class _NotificationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

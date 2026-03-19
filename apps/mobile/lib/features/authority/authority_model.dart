@@ -1,5 +1,9 @@
-/// Authority model matching server schema
-/// An authority is an organization that manages teams and responds to emergencies.
+/// An authority is an organization that manages [Team]s and responds to emergencies.
+///
+/// Each authority has a geographic center and response radius defining its
+/// operational area. Responder admins manage teams within their authority.
+///
+/// Fields map 1:1 to the server `authorities` table schema.
 class Authority {
   final String id;
   final String name;

@@ -1,3 +1,10 @@
+/// Weather dashboard screen displaying current conditions, flood risk assessment,
+/// hourly rain forecasts, and 7-day forecasts for the selected location.
+///
+/// Uses [dashboardWeatherProvider] for weather data and supports pull-to-refresh.
+/// Renders loading, error, and empty states automatically via [AsyncValue.when].
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/theme/app_theme.dart';
@@ -6,9 +13,17 @@ import 'package:fms/features/weather/weather.dart';
 import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/material_symbols_icons.dart';
 
+/// Main dashboard screen that aggregates weather data and flood risk indicators.
+///
+/// Displays a scrollable layout with:
+/// - Current weather conditions card
+/// - Flood risk assessment card
+/// - Hourly rain forecast horizontal slider
+/// - 7-day daily forecast list
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
+  /// Refreshes weather data by calling [DashboardWeatherNotifier.refresh].
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboardAsync = ref.watch(dashboardWeatherProvider);
@@ -55,10 +70,15 @@ class DashboardScreen extends ConsumerWidget {
 // =============================================================================
 // Header
 // =============================================================================
+
+/// Dashboard header showing the title, selected location, and a refresh button.
 class _DashboardHeader extends StatelessWidget {
   const _DashboardHeader({required this.title, required this.onRefresh});
 
+  /// Display name of the selected location (falls back to 'Dashboard').
   final String title;
+
+  /// Callback invoked when the refresh button is tapped.
   final VoidCallback onRefresh;
 
   @override
@@ -139,6 +159,8 @@ class _DashboardHeader extends StatelessWidget {
 // =============================================================================
 // Empty & Error States
 // =============================================================================
+
+/// Displayed when no location has been selected by the user.
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
 
@@ -182,9 +204,11 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+/// Displayed when weather data fails to load, with a retry action.
 class _ErrorState extends StatelessWidget {
   const _ErrorState({required this.onRetry});
 
+  /// Callback invoked when the user taps the retry button.
   final VoidCallback onRetry;
 
   @override
@@ -232,9 +256,13 @@ class _ErrorState extends StatelessWidget {
 // =============================================================================
 // Dashboard Content
 // =============================================================================
+
+/// Renders the main dashboard sections: current weather, flood risk,
+/// hourly rain slider, and daily forecast list.
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({required this.state});
 
+  /// Aggregated weather state containing current, hourly, and daily data.
   final DashboardWeatherState state;
 
   @override
@@ -302,6 +330,8 @@ class _DashboardContent extends StatelessWidget {
 // =============================================================================
 // Section Header
 // =============================================================================
+
+/// Reusable section title used to label dashboard content groups.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title});
 
@@ -326,6 +356,9 @@ class _SectionHeader extends StatelessWidget {
 // =============================================================================
 // Current Weather Card
 // =============================================================================
+
+/// Card displaying the current temperature, weather description, and quick
+/// stats (humidity and rainfall) for the selected location.
 class _CurrentWeatherCard extends StatelessWidget {
   const _CurrentWeatherCard({this.current});
 
@@ -432,10 +465,14 @@ class _CurrentWeatherCard extends StatelessWidget {
   }
 }
 
+/// Compact icon-value pair used in the current weather card.
 class _MiniStat extends StatelessWidget {
   const _MiniStat({required this.icon, required this.value});
 
+  /// Icon representing the metric.
   final IconData icon;
+
+  /// Formatted metric value (e.g., '75%', '2.3mm').
   final String value;
 
   @override
@@ -460,10 +497,16 @@ class _MiniStat extends StatelessWidget {
 // =============================================================================
 // Flood Risk Card
 // =============================================================================
+
+/// Card that calculates and displays the current flood risk level based on
+/// current rainfall, next-6-hour forecast, and peak rain intensity.
 class _FloodRiskCard extends StatelessWidget {
   const _FloodRiskCard({this.current, required this.hourly});
 
+  /// Current weather data for instantaneous rain measurement.
   final Current? current;
+
+  /// Hourly forecast list used to derive 6-hour and 12-hour rain metrics.
   final List<Hourly> hourly;
 
   @override
@@ -549,9 +592,13 @@ class _FloodRiskCard extends StatelessWidget {
 // =============================================================================
 // Hourly Rain Slider
 // =============================================================================
+
+/// Horizontal scrollable list showing hourly rain intensity and precipitation
+/// probability for the next 24 hours. Each item includes a rain bar chart.
 class _HourlyRainSlider extends StatelessWidget {
   const _HourlyRainSlider({required this.hourly});
 
+  /// Full hourly forecast list (only the first 24 entries are displayed).
   final List<Hourly> hourly;
 
   @override
@@ -645,9 +692,13 @@ class _HourlyRainSlider extends StatelessWidget {
 // =============================================================================
 // Daily Forecast List
 // =============================================================================
+
+/// Card containing a 7-day forecast with day name, weather icon, rain
+/// probability, rain amount, and temperature range for each day.
 class _DailyForecastList extends StatelessWidget {
   const _DailyForecastList({required this.daily});
 
+  /// Full daily forecast list (only the first 7 entries are displayed).
   final List<Daily> daily;
 
   @override
@@ -680,6 +731,7 @@ class _DailyForecastList extends StatelessWidget {
   }
 }
 
+/// Single row in the daily forecast list showing one day's weather summary.
 class _DailyRow extends StatelessWidget {
   const _DailyRow({
     required this.day,
@@ -687,8 +739,13 @@ class _DailyRow extends StatelessWidget {
     required this.isLast,
   });
 
+  /// Daily forecast data for this row.
   final Daily day;
+
+  /// Whether this row represents today (highlights the row).
   final bool isToday;
+
+  /// Whether this is the last row (omits the bottom divider).
   final bool isLast;
 
   @override
@@ -830,6 +887,12 @@ class _DailyRow extends StatelessWidget {
 // Shared Helpers
 // =============================================================================
 
+/// Calculates the flood risk level based on rainfall metrics.
+///
+/// Returns one of 'high', 'moderate', 'low', or 'none' based on:
+/// - [currentRain]: instantaneous rain in mm
+/// - [next6HoursRain]: accumulated rain over the next 6 hours in mm
+/// - [maxIntensity]: peak hourly rain intensity in mm/h over the next 12 hours
 String _calculateFloodRisk(
   double currentRain,
   double next6HoursRain,
@@ -847,6 +910,7 @@ String _calculateFloodRisk(
   return 'none';
 }
 
+/// Returns the color associated with the given flood [risk] level.
 Color _getRiskColor(String risk) {
   switch (risk) {
     case 'high':
@@ -860,6 +924,7 @@ Color _getRiskColor(String risk) {
   }
 }
 
+/// Returns the icon representing the given flood [risk] level.
 IconData _getRiskIcon(String risk) {
   switch (risk) {
     case 'high':
@@ -873,6 +938,7 @@ IconData _getRiskIcon(String risk) {
   }
 }
 
+/// Returns a human-readable label for the given flood [risk] level.
 String _getRiskLabel(String risk) {
   switch (risk) {
     case 'high':
@@ -886,6 +952,7 @@ String _getRiskLabel(String risk) {
   }
 }
 
+/// Maps a normalized rain [intensity] (0.0-1.0) to a color gradient.
 Color _getRainIntensityColor(double intensity) {
   if (intensity > 0.7) return AppColors.alert;
   if (intensity > 0.4) return AppColors.warning;
@@ -893,6 +960,7 @@ Color _getRainIntensityColor(double intensity) {
   return AppColors.primary.withOpacity(0.5);
 }
 
+/// Formats the last-updated timestamp as a relative string (e.g., '5m ago').
 String _formatLastUpdated(DateTime? time) {
   if (time == null) return 'Unknown';
   final diff = DateTime.now().difference(time);
@@ -902,6 +970,7 @@ String _formatLastUpdated(DateTime? time) {
   return DateFormat('d MMM, HH:mm').format(time);
 }
 
+/// Maps an OpenWeather icon [code] (e.g., '01d') to a [MaterialSymbols] icon.
 Icon _getWeatherIcon(String? code, double size, Color color) {
   switch (code) {
     case '01d':

@@ -1,7 +1,15 @@
+/// Reusable card and badge widgets for the FRMS application.
+///
+/// Provides [AppCard], [AppBadge], [AppSectionHeader], and
+/// [AppStatusIndicator] — all theme-aware and consistent with the
+/// FRMS design system's status indicator color scheme.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
 
-/// Consistent card styling used across all screens
+/// Consistent card widget with optional tap handler, custom padding,
+/// border radius, and [StatusType]-based color theming.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -12,10 +20,19 @@ class AppCard extends StatelessWidget {
     this.statusType,
   });
 
+  /// The card's inner content.
   final Widget child;
+
+  /// Optional tap handler; wrapping the card in [InkWell] when provided.
   final VoidCallback? onTap;
+
+  /// Inner padding applied to the card content.
   final EdgeInsets padding;
+
+  /// Corner radius of the card container.
   final double borderRadius;
+
+  /// Optional status type for themed card background and border colors.
   final StatusType? statusType;
 
   @override
@@ -59,7 +76,7 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Small badge/chip widget with standardized colors
+/// Compact badge/chip widget with a [StatusType]-colored icon and label.
 class AppBadge extends StatelessWidget {
   const AppBadge({
     super.key,
@@ -108,7 +125,7 @@ class AppBadge extends StatelessWidget {
   }
 }
 
-/// Section header text with standardized colors
+/// Section header text with standardized secondary text color and spacing.
 class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader(this.title, {super.key});
 
@@ -130,7 +147,7 @@ class AppSectionHeader extends StatelessWidget {
   }
 }
 
-/// Status indicator widget with standardized colors
+/// Pill-shaped status indicator with icon and label, colored by [StatusType].
 class AppStatusIndicator extends StatelessWidget {
   const AppStatusIndicator({
     super.key,

@@ -7,13 +7,11 @@ import 'user_settings_state.dart';
 
 /// Repository for user settings operations.
 ///
-/// Handles both local persistence (SharedPreferences) and remote API sync.
-/// Local storage provides offline support and faster initial load.
+/// Uses a two-tier persistence strategy:
+/// - **Local** ([SharedPreferences]): provides offline support and faster load.
+/// - **Remote** ([ApiClient]): syncs settings to the server.
 ///
-/// V2 changes:
-/// - GET /api/v1/user/settings (no {uid} — server uses auth context)
-/// - PUT /api/v1/user/settings/notifications sends NotificationsChannels body
-/// - PUT /api/v1/user/settings/notify-radius sends notify_radius body
+/// Server endpoints use the auth context from the token — no user ID in URL.
 class UserSettingsRepository {
   UserSettingsRepository({
     required ApiClient apiClient,

@@ -1,3 +1,10 @@
+/// Login screen supporting email/password and phone authentication methods.
+///
+/// Provides tab switching between email and phone login, social auth buttons
+/// (Google, Facebook), forgot password flow, and navigation to registration.
+/// Uses Firebase Auth via [authRepositoryProvider] for all authentication.
+library;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +15,10 @@ import '../../../core/router/router.dart';
 import '../../../features/auth/auth.dart';
 import 'auth_components.dart';
 
+/// Available login method types.
 enum LoginMethod { email, phone }
 
+/// Login screen with email/password, phone, and social authentication options.
 class Login extends ConsumerStatefulWidget {
   const Login({super.key});
 
@@ -17,6 +26,7 @@ class Login extends ConsumerStatefulWidget {
   ConsumerState<Login> createState() => _LoginState();
 }
 
+/// State for [Login] managing form state, loading indicators, and auth flows.
 class _LoginState extends ConsumerState<Login> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
@@ -24,9 +34,17 @@ class _LoginState extends ConsumerState<Login> {
   final _phoneController = TextEditingController();
 
   bool _isPasswordVisible = false;
+
+  /// Whether an email/phone login request is in progress.
   bool _isLoading = false;
+
+  /// Name of the social provider currently authenticating (for per-button loading).
   String? _loadingProvider;
+
+  /// Currently selected login method (email or phone).
   LoginMethod _loginMethod = LoginMethod.email;
+
+  /// Country code prefix for phone login (defaults to '+66').
   String _countryCode = '+66';
 
   @override
@@ -37,6 +55,7 @@ class _LoginState extends ConsumerState<Login> {
     super.dispose();
   }
 
+  /// Authenticates with email and password via [AuthRepository].
   Future<void> _signInWithEmail() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -58,6 +77,7 @@ class _LoginState extends ConsumerState<Login> {
     }
   }
 
+  /// Initiates phone number verification and navigates to OTP screen on code sent.
   Future<void> _signInWithPhone() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -103,6 +123,7 @@ class _LoginState extends ConsumerState<Login> {
     }
   }
 
+  /// Authenticates with a social [provider] (Google or Facebook).
   Future<void> _signInWithProvider(SocialProvider provider) async {
     setState(() {
       _isLoading = true;
@@ -170,6 +191,7 @@ class _LoginState extends ConsumerState<Login> {
     }
   }
 
+  /// Shows a modal bottom sheet for selecting the phone country code.
   void _showCountryCodePicker() {
     showModalBottomSheet(
       context: context,
@@ -371,6 +393,7 @@ class _LoginState extends ConsumerState<Login> {
     );
   }
 
+  /// Sends a password reset email for the currently entered email address.
   Future<void> _forgotPassword() async {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
@@ -404,6 +427,8 @@ class _LoginState extends ConsumerState<Login> {
 // =============================================================================
 // Email Form
 // =============================================================================
+
+/// Email and password input form with validation and forgot password link.
 class _EmailForm extends StatelessWidget {
   const _EmailForm({
     required this.emailController,
@@ -498,6 +523,8 @@ class _EmailForm extends StatelessWidget {
 // =============================================================================
 // Phone Form
 // =============================================================================
+
+/// Phone number input form with country code and SMS verification info card.
 class _PhoneForm extends StatelessWidget {
   const _PhoneForm({
     required this.phoneController,

@@ -1,3 +1,10 @@
+/// Email verification waiting screen displayed after user registration.
+///
+/// Periodically polls Firebase to check if the user's email has been verified.
+/// Provides a resend button with a 60-second cooldown and step-by-step
+/// instructions for completing verification.
+library;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,8 +16,12 @@ import '../../../core/router/router.dart';
 import '../../../features/auth/auth.dart';
 import 'auth_components.dart';
 
-/// Waiting screen for email verification
+/// Screen shown after registration, waiting for the user to verify their email.
+///
+/// Automatically checks verification status every 3 seconds and redirects
+/// to the home screen once verified.
 class EmailVerificationScreen extends ConsumerStatefulWidget {
+  /// The email address awaiting verification.
   final String email;
 
   const EmailVerificationScreen({super.key, required this.email});
@@ -20,13 +31,24 @@ class EmailVerificationScreen extends ConsumerStatefulWidget {
       _EmailVerificationScreenState();
 }
 
+/// State for [EmailVerificationScreen] managing polling, resend countdown,
+/// and verification status checks.
 class _EmailVerificationScreenState
     extends ConsumerState<EmailVerificationScreen> {
   bool _isResending = false;
+
+  /// Whether a verification status check is currently in progress.
   bool _isChecking = false;
+
   String? _errorMessage;
+
+  /// Seconds remaining before the user can resend the verification email.
   int _resendCountdown = 0;
+
+  /// Timer for the resend cooldown countdown.
   Timer? _resendTimer;
+
+  /// Periodic timer that polls Firebase for email verification status.
   Timer? _checkTimer;
 
   @override
@@ -42,12 +64,14 @@ class _EmailVerificationScreenState
     super.dispose();
   }
 
+  /// Starts periodic polling (every 3 seconds) to check email verification status.
   void _startCheckTimer() {
     _checkTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _checkVerificationStatus();
     });
   }
 
+  /// Starts a 60-second countdown timer for the resend button cooldown.
   void _startResendTimer() {
     _resendTimer?.cancel();
     setState(() => _resendCountdown = 60);
@@ -60,6 +84,8 @@ class _EmailVerificationScreenState
     });
   }
 
+  /// Checks Firebase for the user's email verification status.
+  /// Redirects to the home screen if verified.
   Future<void> _checkVerificationStatus() async {
     if (_isChecking) return;
     setState(() => _isChecking = true);
@@ -86,6 +112,7 @@ class _EmailVerificationScreenState
     }
   }
 
+  /// Resends the email verification link via [AuthRepository].
   Future<void> _resendEmail() async {
     if (_resendCountdown > 0 || _isResending) return;
     setState(() {
@@ -114,6 +141,7 @@ class _EmailVerificationScreenState
     }
   }
 
+  /// Signs out and navigates back to the login screen.
   Future<void> _goBackToLogin() async {
     await ref.read(authRepositoryProvider).signOut();
     if (mounted) context.go(AppRoutes.login);
@@ -294,10 +322,14 @@ class _EmailVerificationScreenState
   }
 }
 
+/// Numbered step indicator used in the verification instructions.
 class _Step extends StatelessWidget {
   const _Step({required this.number, required this.text});
 
+  /// Step number text (e.g., '1', '2', '3').
   final String number;
+
+  /// Instruction text for this step.
   final String text;
 
   @override

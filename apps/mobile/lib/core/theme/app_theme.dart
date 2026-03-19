@@ -1,8 +1,24 @@
+/// Material 3 theme configuration for the FRMS mobile app.
+///
+/// Defines:
+/// - [AppColors] — a comprehensive color palette with semantic naming for
+///   primary, alert, warning, success, info, and neutral colors in both
+///   light and dark variants.
+/// - [StatusType] — enum for semantic status coloring.
+/// - [AppTheme] — pre-built [ThemeData] for light and dark modes using
+///   the Poppins font family (via Google Fonts).
+/// - [ThemeColorsExtension] — convenience getters on [BuildContext] for
+///   accessing theme colors without boilerplate.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Comprehensive color palette for the FMS application
-/// Supports both light and dark themes with semantic color naming
+/// Comprehensive color palette for the FMS application.
+///
+/// Supports both light and dark themes with semantic color naming.
+/// Component-specific helpers (e.g. [cardBackground], [primaryButtonBg])
+/// accept an `isDark` boolean so widgets can adapt to the current brightness.
 abstract final class AppColors {
   // ============================================
   // Primary Brand Colors
@@ -149,16 +165,29 @@ abstract final class AppColors {
       isDark ? darkSurfaceElevated : neutral0;
 }
 
-/// Status types for semantic coloring
-enum StatusType {
-  alert, // Red - Critical/Danger
-  warning, // Amber/Orange - Caution
-  success, // Green - Good/Safe
-  info, // Blue - Information
-  neutral, // Gray - Default
-}
+/// Semantic status categories used for color-coding UI elements.
+///
+/// Each value maps to a distinct color scale in [AppColors]:
+/// - [alert] — Red (critical / danger)
+/// - [warning] — Amber (caution)
+/// - [success] — Green (safe / good)
+/// - [info] — Blue (informational)
+/// - [neutral] — Gray (default)
+enum StatusType { alert, warning, success, info, neutral }
 
-/// Theme configuration for the FMS application
+/// Builds and exposes pre-configured [ThemeData] instances for the app.
+///
+/// Uses [ColorScheme.fromSeed] with [AppColors.primary] as the seed color
+/// and customizes every Material 3 component theme (cards, buttons, inputs,
+/// sheets, dialogs, etc.) for a consistent look across light and dark modes.
+///
+/// ```dart
+/// MaterialApp(
+///   theme: AppTheme.light,
+///   darkTheme: AppTheme.dark,
+///   themeMode: ThemeMode.system,
+/// )
+/// ```
 abstract final class AppTheme {
   // Seed color for Material 3 dynamic theming
   static const Color seedColor = AppColors.primary;
@@ -502,41 +531,53 @@ abstract final class AppTheme {
   }
 }
 
-/// Extension to easily access theme colors from BuildContext
+/// Convenience getters on [BuildContext] for accessing theme colors.
+///
+/// Eliminates the need to repeatedly call `Theme.of(context)` and
+/// `AppColors.*` with the `isDark` flag.
+///
+/// ```dart
+/// Color textColor = context.textPrimary;
+/// Color bg = context.statusBg(StatusType.alert);
+/// ```
 extension ThemeColorsExtension on BuildContext {
-  /// Get the current brightness
+  /// The current [Brightness] (light or dark).
   Brightness get brightness => Theme.of(this).brightness;
 
-  /// Check if currently in dark mode
+  /// Whether the current theme is dark mode.
   bool get isDark => brightness == Brightness.dark;
 
-  /// Get the color scheme
+  /// The active [ColorScheme].
   ColorScheme get scheme => Theme.of(this).colorScheme;
 
-  /// Primary text color
+  /// Primary text color for the current brightness.
   Color get textPrimary => AppColors.textPrimary(isDark);
 
-  /// Secondary text color
+  /// Secondary / subdued text color.
   Color get textSecondary => AppColors.textSecondary(isDark);
 
-  /// Tertiary/muted text color
+  /// Tertiary / muted text color (placeholders, hints).
   Color get textTertiary => AppColors.textTertiary(isDark);
 
-  /// Card background color
+  /// Card background color.
   Color get cardBg => AppColors.cardBackground(isDark);
 
-  /// Card border color
+  /// Card border color.
   Color get cardBorder => AppColors.cardBorder(isDark);
 
-  /// Surface color
+  /// Main surface / scaffold background color.
   Color get surfaceColor => AppColors.surface(isDark);
 
-  /// Elevated surface color
+  /// Elevated surface color (sheets, dialogs, cards).
   Color get surfaceElevated => AppColors.surfaceElevated(isDark);
 
-  /// Get status colors
+  /// Status indicator background color for [type].
   Color statusBg(StatusType type) => AppColors.statusIndicatorBg(isDark, type);
+
+  /// Status indicator border color for [type].
   Color statusBorder(StatusType type) =>
       AppColors.statusIndicatorBorder(isDark, type);
+
+  /// Status indicator foreground / text color for [type].
   Color statusFg(StatusType type) => AppColors.statusIndicatorFg(isDark, type);
 }

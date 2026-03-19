@@ -12,14 +12,14 @@ import 'package:fms/features/team/team_model.dart';
 import 'package:fms/features/team/team_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Admin Emergency Management Sheet
+/// Admin bottom sheet for full emergency lifecycle management.
 ///
-/// Provides full emergency management capabilities for responder_admin users:
-/// - Accept emergency on behalf of authority
-/// - Cancel acceptance (return to pending)
-/// - Assign team to emergency
-/// - Update status (on_scene)
-/// - Resolve emergency
+/// Provides responder_admin users with actions based on emergency status:
+/// - **Pending**: accept on behalf of authority
+/// - **Accepted**: assign team or cancel acceptance
+/// - **Assigned/Dispatched**: resolve emergency
+///
+/// Also includes authority notes (read/write) and requester contact info.
 class AdminEmergencyManagementSheet extends ConsumerStatefulWidget {
   final Emergency emergency;
 

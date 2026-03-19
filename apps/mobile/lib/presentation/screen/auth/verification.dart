@@ -1,3 +1,10 @@
+/// Phone OTP verification screen for completing phone-based authentication.
+///
+/// Displays 6 individual digit input fields, handles auto-advance on input,
+/// backspace navigation, auto-verification when all digits are entered,
+/// and resend functionality with a 60-second cooldown.
+library;
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,9 +18,15 @@ import '../../../core/router/router.dart';
 import '../../../features/auth/auth.dart';
 import 'auth_components.dart';
 
-/// Phone OTP verification screen
+/// OTP input screen for verifying a phone number with a 6-digit SMS code.
+///
+/// Receives the [verificationId] and [phoneNumber] from the login screen
+/// and handles code entry, validation, and sign-in completion.
 class VerificationScreen extends ConsumerStatefulWidget {
+  /// Firebase verification ID received after initiating phone auth.
   final String verificationId;
+
+  /// The phone number being verified (displayed in masked form).
   final String phoneNumber;
 
   const VerificationScreen({
@@ -26,18 +39,27 @@ class VerificationScreen extends ConsumerStatefulWidget {
   ConsumerState<VerificationScreen> createState() => _VerificationScreenState();
 }
 
+/// State for [VerificationScreen] managing OTP input, resend logic,
+/// and code verification against Firebase.
 class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   final List<TextEditingController> _controllers = List.generate(
     6,
     (_) => TextEditingController(),
   );
+
+  /// Focus nodes for each of the 6 OTP digit fields.
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
 
   bool _isLoading = false;
   bool _isResending = false;
   String? _errorMessage;
+
+  /// Seconds remaining in the resend cooldown timer.
   int _resendCountdown = 60;
+
   Timer? _resendTimer;
+
+  /// The current verification ID (updated on resend if a new code is sent).
   String? _currentVerificationId;
 
   @override
@@ -59,6 +81,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     super.dispose();
   }
 
+  /// Returns the phone number with all but the last 4 digits masked.
   String get _maskedPhone {
     final phone = widget.phoneNumber;
     if (phone.length > 4) {
@@ -67,6 +90,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     return phone;
   }
 
+  /// Starts a 60-second countdown for the resend button.
   void _startResendTimer() {
     _resendTimer?.cancel();
     _resendCountdown = 60;
@@ -79,6 +103,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     });
   }
 
+  /// Resends the SMS verification code via [AuthRepository].
   Future<void> _resendCode() async {
     if (_resendCountdown > 0 || _isResending) return;
     setState(() {
@@ -130,6 +155,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     }
   }
 
+  /// Verifies the entered 6-digit code against Firebase and signs in.
   Future<void> _verifyCode() async {
     final code = _controllers.map((c) => c.text).join();
     if (code.length != 6) {
@@ -165,6 +191,8 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     }
   }
 
+  /// Handles digit input: auto-advances to the next field or triggers
+  /// verification when all 6 digits are entered.
   void _onCodeChanged(int index, String value) {
     if (value.length == 1 && index < 5) {
       _focusNodes[index + 1].requestFocus();
@@ -174,6 +202,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     if (_controllers.every((c) => c.text.isNotEmpty)) _verifyCode();
   }
 
+  /// Handles backspace on an empty field by focusing the previous field.
   void _onKeyPressed(int index, KeyEvent event) {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.backspace &&

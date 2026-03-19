@@ -1,3 +1,20 @@
+/// Unified notification service for the FRMS mobile app.
+///
+/// Combines **Firebase Cloud Messaging** (FCM) for push delivery with
+/// **awesome_notifications** for local presentation, action buttons, and
+/// foreground display.
+///
+/// ### Key responsibilities
+/// - Initialize the `awesome_notifications` plugin and FCM listeners.
+/// - Show local notifications when a push arrives in the foreground.
+/// - Add **Accept / Reject** action buttons to team-assignment notifications.
+/// - Broadcast emergency-related notification data on
+///   [emergencyNotificationStream] so the map view can focus on the location.
+/// - Expose [actionStream] for handling user taps and button presses globally.
+///
+/// This is a singleton — use `NotificationService()` to obtain the instance.
+library;
+
 import 'dart:async';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -5,7 +22,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Service for handling push notifications using awesome_notifications
+/// Manages local and push notifications.
+///
+/// Implemented as a singleton because awesome_notifications requires a single
+/// global listener registration. Obtain the instance with `NotificationService()`.
 class NotificationService {
   static final NotificationService _instance = NotificationService._();
   factory NotificationService() => _instance;

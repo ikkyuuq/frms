@@ -14,7 +14,9 @@ String get _apiBaseUrl => '${AppEnvironment.apiBaseUrl}/api/v1';
 String get precipitationTileUrl =>
     '$_apiBaseUrl/weather/tiles/precipitation/{z}/{x}/{y}';
 
-/// Satellite image cache state
+/// Cache key-value store for satellite images keyed by device ID.
+///
+/// Immutable to work with Riverpod's state management.
 class SatelliteImageCache {
   final Map<String, Uint8List> _cache;
 
@@ -35,10 +37,10 @@ class SatelliteImageCache {
   SatelliteImageCache clear() => const SatelliteImageCache();
 }
 
-/// Satellite Image Cache Provider
+/// Notifier managing the satellite image cache.
 ///
-/// Manages caching of satellite images for device markers.
-/// This cache persists across screen navigations to avoid re-fetching.
+/// Fetches satellite thumbnail images from the backend for device markers.
+/// Caches images in memory to avoid re-fetching across screen navigations.
 class SatelliteImageCacheNotifier extends Notifier<SatelliteImageCache> {
   @override
   SatelliteImageCache build() {

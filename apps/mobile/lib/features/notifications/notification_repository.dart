@@ -2,6 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/network/api_client.dart';
 import 'notification_model.dart';
 
+/// Repository for notification API operations.
+///
+/// All endpoints use the auth context from the token — no user ID
+/// is passed in the request path or body.
 class NotificationRepository {
   NotificationRepository(this._api);
 

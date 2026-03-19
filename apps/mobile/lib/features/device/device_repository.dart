@@ -5,10 +5,15 @@ import 'package:fms/core/providers/providers.dart';
 
 import 'device_model.dart';
 
-// =============================================================================
-// DEVICE REPOSITORY - Single source for all device operations
-// =============================================================================
-
+/// Repository for all device data operations.
+///
+/// Uses a dual-source strategy:
+/// - **Backend API** ([ApiClient]): static device info, locations, and metadata
+///   (fast, fetched once).
+/// - **Firebase RTDB** ([FirebaseDatabase]): real-time sensor readings
+///   (continuous stream).
+///
+/// This separation ensures fast initial load while maintaining live data updates.
 class DeviceRepository {
   DeviceRepository({
     required ApiClient apiClient,

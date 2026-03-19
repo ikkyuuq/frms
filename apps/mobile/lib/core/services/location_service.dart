@@ -1,5 +1,10 @@
-import 'dart:async';
-import 'dart:math';
+/// Geolocation tracking service that syncs the user's position with the
+/// FMS backend.
+///
+/// Background tracking is delegated to [BackgroundLocationService], which runs
+/// as an Android foreground service so tracking can continue after task removal
+/// and device reboot.
+library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,162 +12,66 @@ import 'package:geolocator/geolocator.dart';
 
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
+import 'background_location_service.dart';
 
-/// Service for tracking user location and syncing with backend
-/// Only sends updates when there's significant movement (default 100 meters)
+/// Tracks the user's GPS position and pushes significant location changes
+/// to the backend.
 class LocationService {
-  final ApiClient _apiClient;
-
-  /// Minimum distance in meters before sending update to backend
-  static const double defaultMinDistanceMeters = 100.0;
-
-  /// Last known position sent to backend
-  Position? _lastSentPosition;
-
-  /// Stream subscription for position updates
-  StreamSubscription<Position>? _positionSubscription;
-
-  /// Whether the service is currently tracking
-  bool _isTracking = false;
-
-  /// Minimum distance threshold (can be configured)
-  double _minDistanceMeters = defaultMinDistanceMeters;
-
   LocationService(this._apiClient);
 
-  /// Whether tracking is active
+  final ApiClient _apiClient;
+
+  /// Minimum distance in meters before sending update to backend.
+  static const double defaultMinDistanceMeters = 100;
+
+  /// Last known position sent by manual update.
+  Position? _lastSentPosition;
+
+  /// Whether tracking is currently enabled.
+  bool _isTracking = false;
+
+  /// Whether tracking is active.
   bool get isTracking => _isTracking;
 
-  /// Last sent position
+  /// Last sent position.
   Position? get lastSentPosition => _lastSentPosition;
 
-  /// Set the minimum distance threshold for updates
-  void setMinDistance(double meters) {
-    _minDistanceMeters = meters;
-  }
-
-  /// Start tracking location with significant movement detection
-  Future<void> startTracking({
-    double? minDistanceMeters,
-    LocationAccuracy accuracy = LocationAccuracy.high,
-  }) async {
+  /// Start persistent background tracking.
+  Future<void> startTracking({double? minDistanceMeters}) async {
     if (_isTracking) {
       debugPrint('LocationService: Already tracking');
       return;
     }
 
-    if (minDistanceMeters != null) {
-      _minDistanceMeters = minDistanceMeters;
-    }
-
-    // Check permissions
-    final hasPermission = await _checkPermissions();
+    final hasPermission = await _checkPermissions(requireAlways: true);
     if (!hasPermission) {
-      debugPrint('LocationService: No permission to track location');
+      debugPrint(
+        'LocationService: Missing required permissions for background tracking',
+      );
       return;
     }
 
-    debugPrint(
-      'LocationService: Starting tracking with minDistance=${_minDistanceMeters}m',
+    final minDistance = minDistanceMeters ?? defaultMinDistanceMeters;
+    await BackgroundLocationService.startTracking(
+      minDistanceMeters: minDistance,
     );
     _isTracking = true;
 
-    // Get initial position and send to backend
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: LocationSettings(accuracy: accuracy),
-      );
-      await _handlePositionUpdate(position, forceUpdate: true);
-    } catch (e) {
-      debugPrint('LocationService: Error getting initial position: $e');
-    }
-
-    // Start listening to position changes
-    // Using distanceFilter to reduce updates, but we do our own filtering too
-    final locationSettings = LocationSettings(
-      accuracy: accuracy,
-      distanceFilter: (_minDistanceMeters / 2)
-          .toInt(), // Get updates more often than threshold
+    debugPrint(
+      'LocationService: Background tracking started (minDistance=${minDistance}m)',
     );
-
-    _positionSubscription =
-        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
-          _handlePositionUpdate,
-          onError: (error) {
-            debugPrint('LocationService: Position stream error: $error');
-          },
-        );
   }
 
-  /// Stop tracking location
+  /// Stop persistent background tracking.
   void stopTracking() {
     debugPrint('LocationService: Stopping tracking');
     _isTracking = false;
-    _positionSubscription?.cancel();
-    _positionSubscription = null;
+    BackgroundLocationService.stopTracking();
   }
 
-  /// Handle position update - only send to backend if significant movement
-  Future<void> _handlePositionUpdate(
-    Position position, {
-    bool forceUpdate = false,
-  }) async {
-    if (_lastSentPosition != null && !forceUpdate) {
-      final distance = _calculateDistance(
-        _lastSentPosition!.latitude,
-        _lastSentPosition!.longitude,
-        position.latitude,
-        position.longitude,
-      );
-
-      debugPrint(
-        'LocationService: Distance from last position: ${distance.toStringAsFixed(1)}m',
-      );
-
-      if (distance < _minDistanceMeters) {
-        debugPrint(
-          'LocationService: Movement not significant (< ${_minDistanceMeters}m), skipping update',
-        );
-        return;
-      }
-    }
-
-    // Significant movement detected - send to backend
-    debugPrint(
-      'LocationService: Significant movement detected, updating backend',
-    );
-
-    try {
-      await _updateLocationOnBackend(position.latitude, position.longitude);
-      _lastSentPosition = position;
-      debugPrint(
-        'LocationService: Location updated on backend: ${position.latitude}, ${position.longitude}',
-      );
-    } catch (e) {
-      debugPrint('LocationService: Failed to update location on backend: $e');
-    }
-  }
-
-  /// Update location on backend
-  Future<void> _updateLocationOnBackend(
-    double latitude,
-    double longitude,
-  ) async {
-    try {
-      await _apiClient.put<Map<String, dynamic>>(
-        '/api/v1/user/location',
-        data: {'latitude': latitude, 'longitude': longitude},
-      );
-    } on ApiException {
-      rethrow;
-    } catch (e) {
-      throw ApiException(message: 'Failed to update location: $e');
-    }
-  }
-
-  /// Manually update location (useful for one-time updates)
+  /// Manually update location once.
   Future<void> updateLocationNow() async {
-    final hasPermission = await _checkPermissions();
+    final hasPermission = await _checkPermissions(requireAlways: false);
     if (!hasPermission) {
       debugPrint('LocationService: No permission for manual update');
       return;
@@ -174,15 +83,42 @@ class LocationService {
           accuracy: LocationAccuracy.high,
         ),
       );
-      await _handlePositionUpdate(position, forceUpdate: true);
-    } catch (e) {
-      debugPrint('LocationService: Error in manual update: $e');
+
+      await _updateLocationOnBackend(position.latitude, position.longitude);
+      _lastSentPosition = position;
+
+      debugPrint(
+        'LocationService: Manual location updated: ${position.latitude}, ${position.longitude}',
+      );
+    } catch (error) {
+      debugPrint('LocationService: Error in manual update: $error');
       rethrow;
     }
   }
 
-  /// Check and request permissions
-  Future<bool> _checkPermissions() async {
+  /// Update location on backend.
+  Future<void> _updateLocationOnBackend(
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      await _apiClient.put<Map<String, dynamic>>(
+        '/api/v1/user/location',
+        data: {'latitude': latitude, 'longitude': longitude},
+      );
+    } on ApiException {
+      rethrow;
+    } catch (error) {
+      throw ApiException(message: 'Failed to update location: $error');
+    }
+  }
+
+  /// Check and request permissions.
+  ///
+  /// When [requireAlways] is true, this enforces Android "Allow all the time"
+  /// permission to guarantee background tracking stability after app removal and
+  /// reboot.
+  Future<bool> _checkPermissions({required bool requireAlways}) async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       debugPrint('LocationService: Location services disabled');
@@ -203,78 +139,53 @@ class LocationService {
       return false;
     }
 
+    if (requireAlways && permission != LocationPermission.always) {
+      debugPrint(
+        'LocationService: Background tracking requires "Allow all the time" permission',
+      );
+      return false;
+    }
+
     return true;
   }
 
-  /// Calculate distance between two points using Haversine formula
-  /// Returns distance in meters
-  double _calculateDistance(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
-    const double earthRadius = 6371000; // Earth radius in meters
-
-    final double dLat = _toRadians(lat2 - lat1);
-    final double dLon = _toRadians(lon2 - lon1);
-
-    final double a =
-        sin(dLat / 2) * sin(dLat / 2) +
-        cos(_toRadians(lat1)) *
-            cos(_toRadians(lat2)) *
-            sin(dLon / 2) *
-            sin(dLon / 2);
-
-    final double c = 2 * atan2(sqrt(a), sqrt(1 - a));
-
-    return earthRadius * c;
-  }
-
-  double _toRadians(double degrees) {
-    return degrees * pi / 180;
-  }
-
-  /// Dispose resources
+  /// Dispose resources.
   void dispose() {
     stopTracking();
   }
 }
 
-/// Provider for LocationService
+/// Provider for LocationService.
 final locationServiceProvider = Provider<LocationService>((ref) {
   final apiClient = ref.watch(apiClientProvider);
   final service = LocationService(apiClient);
 
-  ref.onDispose(() {
-    service.dispose();
-  });
+  ref.onDispose(service.dispose);
 
   return service;
 });
 
-/// Provider to control location tracking state
+/// Provider to control location tracking state.
 class LocationTrackingNotifier extends Notifier<bool> {
   @override
   bool build() {
     return false;
   }
 
-  /// Start tracking
+  /// Start tracking.
   Future<void> startTracking({double? minDistanceMeters}) async {
     final service = ref.read(locationServiceProvider);
     await service.startTracking(minDistanceMeters: minDistanceMeters);
     state = service.isTracking;
   }
 
-  /// Stop tracking
+  /// Stop tracking.
   void stopTracking() {
-    final service = ref.read(locationServiceProvider);
-    service.stopTracking();
+    ref.read(locationServiceProvider).stopTracking();
     state = false;
   }
 
-  /// Toggle tracking
+  /// Toggle tracking.
   Future<void> toggle({double? minDistanceMeters}) async {
     if (state) {
       stopTracking();
@@ -283,14 +194,14 @@ class LocationTrackingNotifier extends Notifier<bool> {
     }
   }
 
-  /// Force update location now
+  /// Force update location now.
   Future<void> updateNow() async {
     final service = ref.read(locationServiceProvider);
     await service.updateLocationNow();
   }
 }
 
-/// Provider for location tracking state
+/// Provider for location tracking state.
 final locationTrackingProvider =
     NotifierProvider<LocationTrackingNotifier, bool>(
       LocationTrackingNotifier.new,

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Alert severity levels for device markers
+/// Alert severity levels for device markers on the map.
+///
+/// Maps to visual colors: critical → red, danger → orange,
+/// warning → amber, info → blue, none → grey/white.
 enum MarkerAlertSeverity {
   none,
   info,

@@ -7,6 +7,15 @@ import 'package:fms/features/emergency/emergency_model.dart';
 import 'package:fms/features/emergency/emergency_repository.dart';
 import 'package:fms/features/emergency/nearby_emergency_provider.dart';
 
+/// Notifier for the current user's active emergency.
+///
+/// Fetches the user's most recent emergency from the API and
+/// subscribes to real-time updates via [emergencyStreamProvider].
+/// Automatically clears the state when the emergency reaches a
+/// terminal status or expires.
+///
+/// Uses a countdown timer to automatically refresh the provider
+/// when the emergency's expiration time is reached.
 class EmergencyNotifier extends AsyncNotifier<Emergency?> {
   EmergencyRepository get _repository => ref.watch(emergencyRepositoryProvider);
   Timer? _expiryTimer;
@@ -39,9 +48,10 @@ class EmergencyNotifier extends AsyncNotifier<Emergency?> {
     });
 
     if (emergency.isExpired) {
-      if (kDebugMode) debugPrint(
-        '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
+        );
       return null;
     }
 
@@ -102,7 +112,10 @@ final emergencyDetailProvider = FutureProvider.family<Emergency?, String>((
   return repo.getEmergencyById(emergencyId);
 });
 
-/// Provider for resolving an emergency (team lead action)
+/// Provider for resolving an emergency (team lead action).
+///
+/// Calls the resolve API and invalidates related providers to
+/// refresh the inbox and remove the map annotation.
 final resolveEmergencyProvider =
     Provider<Future<void> Function(String emergencyId, {String? notes})>((ref) {
       return (String emergencyId, {String? notes}) async {

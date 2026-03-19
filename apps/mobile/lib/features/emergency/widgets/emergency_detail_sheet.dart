@@ -4,7 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/emergency/emergency.dart';
 
-/// Modern emergency detail sheet with Uber-like UI
+/// Bottom sheet displaying the requester's emergency detail and progress.
+///
+/// Subscribes to [emergencyStreamProvider] for real-time status updates.
+/// Renders different views based on the emergency status:
+/// - **Pending**: countdown timer with cancel action
+/// - **Accepted/Assigned/Dispatched**: responder progress info
+/// - **Resolved/Cancelled/Expired**: terminal state with close action
 class EmergencyDetailSheet extends ConsumerStatefulWidget {
   const EmergencyDetailSheet({super.key, this.emergencyId});
 

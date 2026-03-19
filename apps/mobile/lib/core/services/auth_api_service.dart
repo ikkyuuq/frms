@@ -1,9 +1,18 @@
+/// Service layer for communicating with the FMS backend authentication API.
+///
+/// All methods use [ApiClient] which handles Firebase ID token injection and
+/// automatic token refresh. Errors are surfaced as [ApiException] instances.
+library;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
 
-/// Response model for auth API calls
+/// Parsed response wrapper returned by all [AuthApiService] methods.
+///
+/// Provides typed accessors for common user fields extracted from
+/// the `data` payload of the backend JSON response.
 class AuthApiResponse {
   final bool success;
   final String? message;
@@ -34,14 +43,23 @@ class AuthApiResponse {
   bool get verified => (data?['verified'] as bool?) ?? false;
 }
 
-/// Service for communicating with the backend auth API
+/// Service for communicating with the backend authentication endpoints.
+///
+/// Depends on [ApiClient] for HTTP transport and Firebase token management.
+///
+/// ```dart
+/// final service = ref.watch(authApiServiceProvider);
+/// final response = await service.firebaseAuth(idToken: token);
+/// ```
 class AuthApiService {
   final ApiClient _apiClient;
 
   AuthApiService(this._apiClient);
 
-  /// Authenticate with Firebase ID token
-  /// This syncs user data with the backend and creates user if not exists
+  /// Authenticates with the backend using a Firebase ID token.
+  ///
+  /// The backend validates the token, syncs (or creates) the user record,
+  /// and returns user metadata in [AuthApiResponse.data].
   Future<AuthApiResponse> firebaseAuth({required String idToken}) async {
     try {
       final response = await _apiClient.post<Map<String, dynamic>>(

@@ -10,17 +10,16 @@ import 'package:fms/features/team/team_model.dart';
 import 'package:fms/features/team/team_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Team Assigned Emergency Sheet
+/// Bottom sheet for team members viewing an emergency assigned to their team.
 ///
-/// Shows when a team member (lead or member) taps on an emergency annotation
-/// that has been assigned to their team by responder_admin.
+/// Displayed when a responder taps an assigned emergency on the map.
+/// Shows timeline, authority info, requester contact, and action buttons
+/// that vary by role:
+/// - **Team lead**: accept/reject assignment, resolve emergency
+/// - **Team member**: view-only
 ///
-/// Features:
-/// - Timeline header with dispatched step (migration 002 workflow)
-/// - Emergency details + requester note
-/// - Authority status + responder notes
-/// - Accept/Reject buttons when awaiting team acceptance (assigned + no team_accepted_by)
-/// - Lead actions for on-scene and resolve after acceptance
+/// Fetches live updates via [emergencyStreamProvider] and detail via
+/// [emergencyDetailProvider].
 class TeamAssignedEmergencySheet extends ConsumerWidget {
   final Emergency emergency;
 

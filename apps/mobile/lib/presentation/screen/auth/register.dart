@@ -1,3 +1,9 @@
+/// Registration screen for creating new user accounts via email and password.
+///
+/// Collects display name, email, and password. On successful registration,
+/// navigates to the [EmailVerificationScreen] to verify the user's email.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/theme/app_theme.dart';
@@ -7,6 +13,7 @@ import '../../../core/router/router.dart';
 import '../../../features/auth/auth.dart';
 import 'auth_components.dart';
 
+/// Account registration screen with name, email, and password fields.
 class Register extends ConsumerStatefulWidget {
   const Register({super.key});
 
@@ -14,6 +21,7 @@ class Register extends ConsumerStatefulWidget {
   ConsumerState<Register> createState() => _RegisterState();
 }
 
+/// State for [Register] managing form validation and sign-up flow.
 class _RegisterState extends ConsumerState<Register> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -31,6 +39,8 @@ class _RegisterState extends ConsumerState<Register> {
     super.dispose();
   }
 
+  /// Creates a new user with email and password via [AuthRepository].
+  /// Navigates to [EmailVerificationScreen] on success.
   Future<void> _signUpWithEmail() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);

@@ -1,9 +1,27 @@
+/// Application entry point for the Flood Risk Monitoring System (FRMS).
+///
+/// This file bootstraps the Flutter app by performing the following
+/// initialization sequence:
+///
+/// 1. Load environment variables from `.env.dev` or `.env.prod` based on build mode
+/// 2. Initialize [SharedPreferences] for local key-value storage
+/// 3. Initialize Firebase with platform-specific options
+/// 4. Register the FCM background message handler
+/// 5. Request device location permissions via [Geolocator]
+/// 6. Initialize the [NotificationService] (awesome_notifications + FCM)
+/// 7. Retrieve and persist the FCM device token
+/// 8. Set the Mapbox access token for map rendering
+/// 9. Wrap the [App] widget in a [ProviderScope] for Riverpod state management
+///
+/// The [App] widget uses [MaterialApp.router] with [GoRouter] for declarative
+/// navigation and auth-based route guards.
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fms/core/config/config.dart';
 import 'package:fms/core/router/router.dart';
 import 'package:fms/core/services/services.dart';
 import 'package:fms/core/theme/app_theme.dart';
@@ -12,14 +30,21 @@ import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Background message handler - must be top-level function
+/// Top-level handler invoked when a push notification arrives while the app
+/// is in the background or terminated.
+///
+/// Must be annotated with `@pragma('vm:entry-point')` so the Dart VM can
+/// locate it in a separate isolate. Firebase automatically displays the
+/// notification payload when present.
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Firebase will automatically show notification for background messages
-  // that contain a notification payload
   debugPrint('Background message received: ${message.messageId}');
 }
 
+/// Application entry point.
+///
+/// Performs all required platform and plugin initialization before handing
+/// control to the [App] widget via [runApp].
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -31,6 +56,11 @@ void main() async {
 
   // Initialize Firebase before accessing any Firebase services
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Configure persistent background location service
+  await BackgroundLocationService.configure(
+    apiBaseUrl: AppEnvironment.apiBaseUrl,
+  );
 
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
@@ -82,10 +112,13 @@ void main() async {
   );
 }
 
+/// Loads the appropriate `.env` file and configures the Mapbox access token.
+///
+/// Environment selection logic:
+/// - Release builds always use `.env.prod`.
+/// - Debug/profile builds default to `.env.dev` unless overridden via
+///   `--dart-define=APP_ENV=prod` (or `production`).
 Future<void> _setupEnvironment() async {
-  // Load environment-specific .env file:
-  // - Release builds always load .env.prod
-  // - Debug/profile builds load .env.dev (or override with --dart-define=APP_ENV=prod)
   const envOverride = String.fromEnvironment('APP_ENV', defaultValue: '');
   final String envFile;
   if (kReleaseMode) {

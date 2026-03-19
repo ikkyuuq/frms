@@ -5,8 +5,11 @@ import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/emergency/emergency.dart';
 import 'package:fms/utils/map.dart' as map_utils;
 
-/// Emergency type UI configuration with icons and colors.
-/// Named EmergencyTypeOption to avoid conflict with model EmergencyType enum.
+/// UI configuration for each emergency type option.
+///
+/// Maps an API type string (e.g. `active_flood`) to a label,
+/// icon, and accent color for the selection grid.
+/// Named [EmergencyTypeOption] to avoid conflict with the model enum.
 class EmergencyTypeOption {
   final String value;
   final String label;
@@ -57,7 +60,12 @@ class EmergencyTypeOption {
   }
 }
 
-/// Modern emergency request sheet - Uber-style UI
+/// Bottom sheet for creating a new emergency SOS request.
+///
+/// Presents a type selection grid, people count selector, and optional
+/// message field. On submit, captures the user's GPS location and calls
+/// [EmergencyRepository.trigger]. Includes timeout reconciliation to handle
+/// network drops where the server may have already persisted the request.
 class EmergencyRequestSheet extends ConsumerStatefulWidget {
   const EmergencyRequestSheet({super.key});
 

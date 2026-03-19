@@ -4,7 +4,7 @@ import 'package:fms/features/auth/auth.dart';
 import 'notification_model.dart';
 import 'notification_repository.dart';
 
-/// State for notifications
+/// Immutable state for the notification list and unread count.
 class NotificationState {
   final List<NotificationItem> notifications;
   final int unreadCount;
@@ -25,8 +25,11 @@ class NotificationState {
   }
 }
 
-/// Notification notifier using AsyncNotifier pattern.
-/// No longer passes firebase_uid — all endpoints use auth context from token.
+/// Notifier for the notification list and unread count.
+///
+/// Fetches notifications from the API on build (when authenticated)
+/// and exposes methods for optimistic mark-as-read operations.
+/// All API calls use the auth context from the token — no user ID is passed.
 class NotificationNotifier extends AsyncNotifier<NotificationState> {
   @override
   Future<NotificationState> build() async {

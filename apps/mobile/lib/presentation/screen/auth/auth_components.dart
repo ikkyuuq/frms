@@ -1,10 +1,20 @@
+/// Shared UI components used across authentication screens.
+///
+/// Provides reusable widgets for social login buttons, text fields,
+/// form cards, error messages, headers, and navigation elements
+/// consistent with the FRMS design system.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
 
-/// Social login provider types
+/// Social login provider types.
 enum SocialProvider { google, facebook }
 
-/// Full-width social login button
+/// Full-width social login button showing the provider icon and label.
+///
+/// Displays a loading spinner when [isLoading] is true and disables
+/// interaction during the authentication process.
 class SocialLoginButton extends StatelessWidget {
   const SocialLoginButton({
     super.key,
@@ -66,7 +76,10 @@ class SocialLoginButton extends StatelessWidget {
   }
 }
 
-/// Compact social login button (icon only)
+/// Compact icon-only social login button.
+///
+/// Takes less horizontal space than [SocialLoginButton]; suitable for
+/// side-by-side layouts with multiple providers.
 class SocialLoginIconButton extends StatelessWidget {
   const SocialLoginIconButton({
     super.key,
@@ -118,7 +131,7 @@ class SocialLoginIconButton extends StatelessWidget {
   }
 }
 
-/// Divider with text in the middle
+/// Horizontal divider with centered text (e.g., 'or continue with').
 class OrDivider extends StatelessWidget {
   const OrDivider({super.key, this.text = 'or'});
 
@@ -162,7 +175,10 @@ class OrDivider extends StatelessWidget {
   }
 }
 
-/// Text field for auth forms
+/// Styled text field used in authentication forms.
+///
+/// Supports prefix icons, suffix actions, password obscuring,
+/// validation, and autofill hints.
 class AuthTextField extends StatelessWidget {
   const AuthTextField({
     super.key,
@@ -262,7 +278,9 @@ class AuthTextField extends StatelessWidget {
   }
 }
 
-/// Primary action button for auth forms
+/// Full-width primary action button for auth form submission.
+///
+/// Shows a loading spinner when [isLoading] is true.
 class AuthPrimaryButton extends StatelessWidget {
   const AuthPrimaryButton({
     super.key,
@@ -312,7 +330,7 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
-/// Error message container
+/// Alert-styled error message container for form validation errors.
 class AuthErrorMessage extends StatelessWidget {
   const AuthErrorMessage({super.key, required this.message});
 
@@ -352,7 +370,7 @@ class AuthErrorMessage extends StatelessWidget {
   }
 }
 
-/// Auth page header with title and subtitle
+/// Centered title and subtitle header used at the top of auth screens.
 class AuthHeader extends StatelessWidget {
   const AuthHeader({super.key, required this.title, required this.subtitle});
 
@@ -387,7 +405,7 @@ class AuthHeader extends StatelessWidget {
   }
 }
 
-/// Login method tab selector
+/// Segmented tab selector for switching between login methods (e.g., Email / Phone).
 class AuthMethodTabs extends StatelessWidget {
   const AuthMethodTabs({
     super.key,
@@ -462,7 +480,7 @@ class AuthMethodTabs extends StatelessWidget {
   }
 }
 
-/// Phone input field with country code
+/// Phone number input field with a tappable country code prefix.
 class PhoneInputField extends StatelessWidget {
   const PhoneInputField({
     super.key,
@@ -572,7 +590,7 @@ class PhoneInputField extends StatelessWidget {
   }
 }
 
-/// Back button used at top of auth screens
+/// Rounded back button displayed at the top of auth screens.
 class AuthBackButton extends StatelessWidget {
   const AuthBackButton({super.key, required this.onPressed});
 
@@ -608,7 +626,7 @@ class AuthBackButton extends StatelessWidget {
   }
 }
 
-/// App logo icon used on auth screens
+/// Circular app logo icon displayed on auth screens.
 class AuthLogo extends StatelessWidget {
   const AuthLogo({super.key, this.icon = Icons.water_drop_outlined});
 
@@ -640,7 +658,7 @@ class AuthLogo extends StatelessWidget {
   }
 }
 
-/// Info card used on auth screens (e.g. "We'll send you a verification code")
+/// Informational card shown on auth screens (e.g., explaining next steps).
 class AuthInfoCard extends StatelessWidget {
   const AuthInfoCard({super.key, required this.icon, required this.text});
 
@@ -677,7 +695,7 @@ class AuthInfoCard extends StatelessWidget {
   }
 }
 
-/// Card container for auth forms (replaces the glass card)
+/// Card container wrapping auth form fields with consistent padding and styling.
 class AuthFormCard extends StatelessWidget {
   const AuthFormCard({super.key, required this.child});
 
@@ -716,6 +734,7 @@ class AuthFormCard extends StatelessWidget {
 // Helpers
 // =============================================================================
 
+/// Internal configuration holder for social provider label and icon.
 class _ProviderConfig {
   final String label;
   final Widget icon;
@@ -723,6 +742,7 @@ class _ProviderConfig {
   const _ProviderConfig({required this.label, required this.icon});
 }
 
+/// Returns the display configuration (label and icon) for the given [provider].
 _ProviderConfig _providerConfig(SocialProvider provider, bool isDark) {
   switch (provider) {
     case SocialProvider.google:
@@ -747,6 +767,7 @@ _ProviderConfig _providerConfig(SocialProvider provider, bool isDark) {
   }
 }
 
+/// Returns the icon widget for the given [provider] in the compact button layout.
 Widget _providerIcon(SocialProvider provider, bool isDark) {
   switch (provider) {
     case SocialProvider.google:

@@ -1,3 +1,11 @@
+/// Notifications inbox screen displaying active emergency cards and a
+/// chronological list of system and alert notifications.
+///
+/// Combines team emergency inbox data with the general notification feed.
+/// Supports pull-to-refresh, mark-all-as-read, and deep-linking to
+/// the map view when a notification has associated location data.
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/core/router/router_provider.dart';
@@ -10,6 +18,8 @@ import 'package:fms/features/mapview/map_focus_provider.dart';
 import 'package:fms/features/notifications/notifications.dart';
 import 'package:go_router/go_router.dart';
 
+/// Top-level notification inbox composing the header, active emergencies,
+/// and notification list sections.
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
@@ -55,6 +65,8 @@ class NotificationsScreen extends ConsumerWidget {
 // =============================================================================
 // Header
 // =============================================================================
+
+/// Header bar with a back button, 'Inbox' title, and mark-all-as-read action.
 class _InboxHeader extends StatelessWidget {
   const _InboxHeader({required this.onBack, required this.onMarkAllRead});
 
@@ -132,6 +144,8 @@ class _InboxHeader extends StatelessWidget {
 // =============================================================================
 // Active Emergencies (horizontal cards)
 // =============================================================================
+
+/// Horizontal scrollable section of active emergency cards requiring user action.
 class _ActiveEmergenciesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,6 +215,8 @@ class _ActiveEmergenciesSection extends ConsumerWidget {
   }
 }
 
+/// Individual emergency card showing type, status, people count, and team assignment.
+/// Tapping navigates to the map view focused on the emergency location.
 class _EmergencyCard extends ConsumerWidget {
   const _EmergencyCard({required this.emergency});
 
@@ -375,6 +391,8 @@ class _EmergencyCard extends ConsumerWidget {
 // =============================================================================
 // Notifications List
 // =============================================================================
+
+/// Section rendering the list of notification items with loading/error/empty states.
 class _NotificationsSection extends ConsumerWidget {
   const _NotificationsSection();
 
@@ -428,6 +446,8 @@ class _NotificationsSection extends ConsumerWidget {
   }
 }
 
+/// Single notification tile with severity-based icon, read/unread styling,
+/// and optional map navigation when the alert has a location.
 class _NotificationTile extends ConsumerWidget {
   const _NotificationTile({required this.item});
 
@@ -569,6 +589,8 @@ class _NotificationTile extends ConsumerWidget {
 // =============================================================================
 // Empty & Error States
 // =============================================================================
+
+/// Displayed when there are no notifications to show.
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
 
@@ -612,6 +634,7 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+/// Displayed when notification data fails to load, with a retry action.
 class _ErrorState extends StatelessWidget {
   const _ErrorState({required this.onRetry});
 
@@ -662,6 +685,9 @@ class _ErrorState extends StatelessWidget {
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/// Returns the appropriate icon and color for a [NotificationItem] based on its
+/// alert severity level.
 (IconData, Color) _iconAndColor(NotificationItem item) {
   final severity = item.alert?.severity.toLowerCase() ?? 'info';
   return switch (severity) {
@@ -672,6 +698,7 @@ class _ErrorState extends StatelessWidget {
   };
 }
 
+/// Formats a [DateTime] as a relative time string (e.g., '5m', '3h', '2d').
 String _formatTime(DateTime time) {
   final diff = DateTime.now().difference(time);
   if (diff.inMinutes < 1) return 'now';

@@ -1,18 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:fms/features/emergency/emergency_model.dart';
 
-// =============================================================================
-// Shared emergency UI helpers.
-//
-// Consolidates duplicated _getStatusColor, _getEmergencyIcon,
-// _getPriorityColor, and _formatTimeAgo from:
-//   - admin_emergency_management_sheet.dart
-//   - nearby_emergency_sheet.dart
-//   - team_emergency_inbox.dart
-//   - notifications.dart
-// =============================================================================
+/// Shared emergency UI helpers.
+///
+/// Consolidates duplicated color/icon/time formatting functions
+/// previously scattered across emergency sheet widgets.
 
-/// Status → Color mapping used across all emergency UI.
+/// Maps [EmergencyStatus] to a display color.
 Color emergencyStatusColor(EmergencyStatus status) {
   switch (status) {
     case EmergencyStatus.pending:
@@ -31,7 +25,7 @@ Color emergencyStatusColor(EmergencyStatus status) {
   }
 }
 
-/// Priority → Color mapping.
+/// Maps [EmergencyPriority] to a display color.
 Color emergencyPriorityColor(EmergencyPriority priority) {
   switch (priority) {
     case EmergencyPriority.low:
@@ -45,7 +39,7 @@ Color emergencyPriorityColor(EmergencyPriority priority) {
   }
 }
 
-/// Emergency type → Icon mapping.
+/// Maps [EmergencyType] to an [IconData] for display.
 IconData emergencyTypeIcon(EmergencyType type) {
   switch (type) {
     case EmergencyType.activeFlood:
@@ -61,7 +55,7 @@ IconData emergencyTypeIcon(EmergencyType type) {
   }
 }
 
-/// Human-readable relative time string.
+/// Returns a human-readable relative time string (e.g. "5m ago", "Yesterday").
 String formatTimeAgo(DateTime dateTime) {
   final diff = DateTime.now().difference(dateTime);
   if (diff.inMinutes < 1) return 'Just now';

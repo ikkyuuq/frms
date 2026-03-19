@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/emergency/emergency_model.dart';
 
-/// Modern sheet drag handle
+/// Shared UI components for emergency bottom sheets.
+///
+/// Provides reusable widgets: [ModernBottomSheet], [StatusHeader],
+/// [EmergencyTimelineIndicator], [ModernActionButton], [EmergencyInfoCard],
+/// and [ResponderCard].
+
+/// Drag handle indicator for bottom sheets.
 class ModernDragHandle extends StatelessWidget {
   const ModernDragHandle({super.key});
 
@@ -22,7 +28,7 @@ class ModernDragHandle extends StatelessWidget {
   }
 }
 
-/// Modern bottom sheet wrapper
+/// Rounded bottom sheet container with drag handle and scroll support.
 class ModernBottomSheet extends StatelessWidget {
   const ModernBottomSheet({
     super.key,
@@ -70,7 +76,7 @@ class ModernBottomSheet extends StatelessWidget {
   }
 }
 
-/// Status step indicator (Uber-style progress)
+/// Step progress indicator with dots and connector lines.
 class StatusStepIndicator extends StatelessWidget {
   const StatusStepIndicator({
     super.key,
@@ -272,7 +278,7 @@ class EmergencyTimelineIndicator extends StatelessWidget {
   }
 }
 
-/// Pulsing indicator for "searching" state
+/// Pulsing animated indicator for "searching for responders" state.
 class PulsingIndicator extends StatefulWidget {
   const PulsingIndicator({super.key, this.size = 80, this.color});
 
@@ -367,7 +373,7 @@ class _PulsingIndicatorState extends State<PulsingIndicator>
   }
 }
 
-/// Responder/Team card (Uber-style driver card)
+/// Responder/team info card modeled after the Uber driver card pattern.
 class ResponderCard extends StatelessWidget {
   const ResponderCard({
     super.key,
@@ -582,7 +588,7 @@ class _ActionButton extends StatelessWidget {
   }
 }
 
-/// Modern status header with large text
+/// Large-text status header with optional icon or pulsing animation.
 class StatusHeader extends StatelessWidget {
   const StatusHeader({
     super.key,
@@ -646,7 +652,7 @@ class StatusHeader extends StatelessWidget {
   }
 }
 
-/// Modern countdown display
+/// Countdown display with optional linear progress indicator.
 class ModernCountdown extends StatelessWidget {
   const ModernCountdown({super.key, required this.seconds, this.progress});
 
@@ -674,7 +680,7 @@ class ModernCountdown extends StatelessWidget {
   }
 }
 
-/// Modern primary action button
+/// Full-width action button with loading state and destructive variant.
 class ModernActionButton extends StatelessWidget {
   const ModernActionButton({
     super.key,
@@ -744,7 +750,7 @@ class ModernActionButton extends StatelessWidget {
   }
 }
 
-/// Emergency info card (compact)
+/// Compact card showing emergency type, people count, and optional message.
 class EmergencyInfoCard extends StatelessWidget {
   const EmergencyInfoCard({
     super.key,

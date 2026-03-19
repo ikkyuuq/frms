@@ -1,10 +1,24 @@
+/// Service for social authentication (Google, Facebook, Apple) via Firebase.
+///
+/// Wraps `google_sign_in`, `flutter_facebook_auth`, and Firebase Auth to
+/// provide a unified API for sign-in, account linking, and sign-out.
+///
+/// All sign-in methods return a [UserCredential] on success and throw an
+/// [Exception] with a user-friendly message on failure.
+library;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-/// Service for handling social authentication with Firebase
+/// Handles social provider authentication and Firebase account linking.
+///
+/// ```dart
+/// final service = ref.watch(socialAuthServiceProvider);
+/// final credential = await service.signInWithGoogle();
+/// ```
 class SocialAuthService {
   final FirebaseAuth _auth;
   final GoogleSignIn _googleSignIn;

@@ -1,6 +1,9 @@
 import 'package:fms/core/constants/constants.dart';
 
-/// Device metadata (thresholds are provided separately)
+/// Metadata configuration for a flood monitoring device.
+///
+/// Contains rain detection preference and the notification radius
+/// (in km) within which users receive alerts from this device.
 class DeviceMetadata {
   final bool rainDetectionEnabled;
   final double notifyRadius;
@@ -31,6 +34,11 @@ class DeviceMetadata {
   };
 }
 
+/// Threshold values for water surface distance alert levels.
+///
+/// Defines three levels: [danger], [info], and [safe].
+/// A lower water surface distance means higher flood risk.
+/// Values must satisfy `danger < info < safe` when [isConfigured] is true.
 class DeviceThreshold {
   final double danger;
   final double info;
@@ -58,7 +66,10 @@ class DeviceThreshold {
       danger > 0 && info > 0 && safe > 0 && danger < info && info < safe;
 }
 
-/// Device info - works with both Firebase RTDB and Backend API
+/// Static device information from the backend API.
+///
+/// Contains device identity, location, threshold configuration,
+/// and metadata. Supports parsing from both Firebase RTDB and API responses.
 class DeviceInfo {
   final String id;
   final String deviceId;
@@ -117,7 +128,12 @@ class DeviceInfo {
   bool get isActive => status == 'active';
 }
 
-/// Latest device reading - works with both Firebase RTDB and Backend API
+/// Latest sensor reading from a flood monitoring device.
+///
+/// Includes temperature, humidity, pressure, water surface distance,
+/// and rain detection. Dual-probe fields (BME / DHT) allow averaging
+/// for more reliable readings. Supports parsing from both Firebase
+/// RTDB and API responses.
 class DeviceReading {
   final String deviceId;
   final String? timestamp;
@@ -191,7 +207,10 @@ class DeviceReading {
   }
 }
 
-/// Combined device data (info + latest reading)
+/// Combined device data model aggregating [DeviceInfo] and [DeviceReading].
+///
+/// Provides convenient accessors for alert status and severity.
+/// Used by the UI layer to render device markers and detail sheets.
 class Device {
   final DeviceInfo info;
   final DeviceReading? latestReading;

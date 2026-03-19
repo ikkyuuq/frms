@@ -1,9 +1,21 @@
+/// Minimal floating bottom navigation bar with a frosted glass effect.
+///
+/// Renders a pill-shaped, blurred backdrop bar with [NavButton] items for
+/// Home, Map, Dashboard, and Profile. Highlights the active route based
+/// on the current [GoRouter] location.
+library;
+
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:fms/presentation/widgets/nav_button.dart';
 import 'package:go_router/go_router.dart';
 
+/// Frosted-glass bottom navigation bar with four primary destinations.
+///
+/// Uses [BackdropFilter] for the blur effect and [GoRouter] state for
+/// active route detection. Constrained to a max width of 420px for
+/// tablet responsiveness.
 class MinimalNavigation extends StatelessWidget {
   const MinimalNavigation({super.key});
 

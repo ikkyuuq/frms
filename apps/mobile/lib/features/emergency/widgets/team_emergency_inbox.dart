@@ -9,11 +9,12 @@ import 'package:fms/features/emergency/widgets/emergency_ui_helpers.dart';
 import 'package:fms/features/emergency/widgets/team_assigned_emergency_sheet.dart';
 import 'package:fms/presentation/widgets/app_card.dart';
 
-/// Team Emergency Inbox Widget
+/// Widget displaying emergencies assigned to the current user's teams.
 ///
-/// Displays a list of emergencies assigned to the user's teams.
 /// Only visible to authority users (responder or responder_admin).
-/// Shows tabs to switch between active and resolved emergencies.
+/// Provides an Active / Resolved tab bar. Tapping a list item opens
+/// [AdminEmergencyManagementSheet] for admins or
+/// [TeamAssignedEmergencySheet] for regular team members.
 class TeamEmergencyInbox extends ConsumerStatefulWidget {
   const TeamEmergencyInbox({super.key});
 

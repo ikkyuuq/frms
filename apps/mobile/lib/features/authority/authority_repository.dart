@@ -4,6 +4,10 @@ import 'package:fms/core/network/api_client.dart';
 import 'package:fms/core/providers/providers.dart';
 import 'package:fms/features/authority/authority_model.dart';
 
+/// Repository for fetching [Authority] data from the backend API.
+///
+/// Provides methods to retrieve the current user's authority and
+/// list all authorities (admin-only).
 class AuthorityRepository {
   AuthorityRepository({required ApiClient apiClient}) : _apiClient = apiClient;
 

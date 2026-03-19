@@ -41,6 +41,10 @@ class Weather {
   }
 }
 
+/// Current weather conditions at a location.
+///
+/// Includes temperature, feels-like, humidity, pressure, wind,
+/// visibility, UV index, clouds, rain, and weather description.
 class Current {
   final double temperature;
   final double temperatureMin;
@@ -137,6 +141,9 @@ class Current {
   }
 }
 
+/// Hourly weather forecast entry.
+///
+/// Extends current conditions with precipitation probability.
 class Hourly {
   final double temperature;
   final double temperatureMin;
@@ -227,6 +234,7 @@ class Hourly {
   }
 }
 
+/// Temperature breakdown for a daily forecast entry.
 class DailyTemp {
   final double min;
   final double max;
@@ -256,6 +264,7 @@ class DailyTemp {
   }
 }
 
+/// Feels-like temperature breakdown for a daily forecast entry.
 class DailyFeels {
   final double day;
   final double morning;
@@ -279,6 +288,10 @@ class DailyFeels {
   }
 }
 
+/// Daily weather forecast entry.
+///
+/// Includes temperature ([DailyTemp]) and feels-like ([DailyFeels])
+/// breakdowns, plus standard weather metrics.
 class Daily {
   final DailyTemp temperature;
   final DailyFeels feelsLike;
@@ -375,7 +388,9 @@ class Daily {
   }
 }
 
-/// Represents the current weather data
+/// Aggregated weather data container returned by the API.
+///
+/// Groups [Current], [Hourly], and [Daily] forecasts into a single object.
 @immutable
 class WeatherData {
   final Current current;
@@ -440,8 +455,10 @@ class WeatherData {
   int get hashCode => Object.hash(current, hourly, daily, current.timestamp);
 }
 
-/// Weather state for the provider
-/// This pattern makes it easy to handle loading, error, and success states
+/// Weather state consumed by the weather provider.
+///
+/// Carries current/hourly/daily forecast data alongside the resolved
+/// location name, country, coordinates, and last update timestamp.
 @immutable
 class WeatherState {
   final Current? current;

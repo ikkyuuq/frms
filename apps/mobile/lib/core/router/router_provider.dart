@@ -1,3 +1,14 @@
+/// Central routing configuration for the FRMS mobile app.
+///
+/// Uses [GoRouter] for declarative navigation with:
+/// - **Auth guards**: automatic redirect to login when unauthenticated;
+///   redirect to home when authenticated and email is verified.
+/// - **Shell route**: wraps protected screens in a [ScaffoldWithNavBar] that
+///   persists the bottom navigation bar across tab switches.
+/// - **Notification deep-links**: listens to FCM / awesome_notifications
+///   streams and navigates to the map view focused on the relevant emergency.
+library;
+
 import 'dart:async';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/material.dart';
@@ -22,7 +33,8 @@ import '../../presentation/screen/home.dart';
 import '../../presentation/screen/mapview.dart';
 import '../../presentation/widgets/navigation.dart';
 
-/// Provider for the auth change notifier
+/// Provides an [AuthChangeNotifier] that bridges Riverpod auth state changes
+/// into a [ChangeNotifier] so [GoRouter] can call [refreshListenable].
 final authChangeNotifierProvider = Provider<AuthChangeNotifier>((ref) {
   return AuthChangeNotifier(ref);
 });
@@ -198,7 +210,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// Route paths constants
+/// Static route path constants used throughout the app.
+///
+/// Auth routes (`/login`, `/register`, `/verification`, `/email-verification`)
+/// do not show the bottom navigation bar and are accessible only to
+/// unauthenticated (or partially authenticated) users.
+///
+/// Protected routes (`/`, `/mapview`, `/dashboard`, `/profile`,
+/// `/notifications`) require authentication and display the nav bar via
+/// [ShellRoute].
 abstract class AppRoutes {
   // Auth routes (no nav bar)
   static const String login = '/login';
@@ -213,7 +233,8 @@ abstract class AppRoutes {
   static const String profile = '/profile';
   static const String notifications = '/notifications';
 
-  /// Check if a route is an auth route (should not show nav bar)
+  /// Returns `true` if [path] is an authentication route that should not
+  /// display the bottom navigation bar.
   static bool isAuthRoute(String path) {
     return path == login ||
         path == register ||
@@ -221,16 +242,17 @@ abstract class AppRoutes {
         path == emailVerification;
   }
 
-  /// Check if a route is a protected route (requires auth)
+  /// Returns `true` if [path] requires the user to be authenticated.
   static bool isProtectedRoute(String path) {
     return !isAuthRoute(path);
   }
 }
 
-/// Listenable that notifies GoRouter when auth state changes
+/// Bridges [authProvider] Riverpod state changes into a [ChangeNotifier]
+/// so that [GoRouter.refreshListenable] can trigger re-evaluation of
+/// redirect logic whenever the user signs in or out.
 class AuthChangeNotifier extends ChangeNotifier {
   AuthChangeNotifier(this._ref) {
-    // Listen to auth state changes and notify router
     _ref.listen<AuthState>(authProvider, (previous, next) {
       debugPrint(
         'AuthChangeNotifier: Auth state changed from ${previous.runtimeType} to ${next.runtimeType}',
@@ -242,7 +264,17 @@ class AuthChangeNotifier extends ChangeNotifier {
   final Ref _ref;
 }
 
-/// Shell widget with persistent navigation bar
+/// Shell widget that persists the bottom navigation bar across protected
+/// routes and handles deep-link navigation from push notifications.
+///
+/// Responsibilities:
+/// - Renders the current route [child] inside a [Scaffold].
+/// - Animates the [MinimalNavigation] bar in/out based on
+///   [navigationVisibilityProvider].
+/// - Listens to [emergencyNotificationStream] and
+///   [NotificationService.actionStream] for FCM-triggered deep links.
+/// - Listens to [pendingTeamAssignmentsProvider] for real-time Firebase RTDB
+///   team assignment events.
 class ScaffoldWithNavBar extends ConsumerStatefulWidget {
   const ScaffoldWithNavBar({required this.child, super.key});
 

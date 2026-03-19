@@ -1,9 +1,25 @@
+/// Persistent key-value storage for authentication tokens and user metadata.
+///
+/// Backed by [SharedPreferences]. Stores the JWT, user ID, email, display
+/// name, verified flag, FCM device token, and a stable push-installation ID.
+///
+/// Usage via Riverpod:
+/// ```dart
+/// final storage = ref.watch(tokenStorageProvider);
+/// final token = storage.getToken();
+/// ```
+library;
+
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Service for storing and retrieving JWT tokens locally
+/// Provides read/write access to locally persisted auth data and device
+/// identifiers.
+///
+/// All methods are synchronous reads / async writes matching the
+/// [SharedPreferences] API surface.
 class TokenStorage {
   static const String _tokenKey = 'jwt_token';
   static const String _userIdKey = 'user_id';

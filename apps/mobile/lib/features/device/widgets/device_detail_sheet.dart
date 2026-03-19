@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fms/features/device/device.dart';
 
-/// Bottom sheet showing device details - REACTIVE to real-time updates
+/// Bottom sheet displaying real-time device details.
+///
+/// Subscribes to [deviceStreamProvider] for live sensor readings.
+/// Shows water surface distance, temperature (dual-probe), humidity,
+/// rain detection, and pressure. Displays an alert card when the
+/// water surface distance falls below the configured threshold.
 class DeviceDetailSheet extends ConsumerWidget {
   const DeviceDetailSheet({super.key, required this.deviceId});
 

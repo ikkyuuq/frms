@@ -1,3 +1,11 @@
+/// User profile and application settings screen.
+///
+/// Provides editable fields for display name and email, notification
+/// preferences (push and email), location alert radius slider, and
+/// account actions (sign out, delete account). Syncs with
+/// [userSettingsProvider] and [authProvider] for reactive updates.
+library;
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +15,8 @@ import 'package:fms/core/theme/app_theme.dart';
 import 'package:fms/features/auth/auth.dart';
 import 'package:fms/features/user_settings/user_settings.dart';
 
+/// Profile and settings screen with editable user fields, notification toggles,
+/// alert radius configuration, and account management actions.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -14,11 +24,19 @@ class ProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
+/// State for [ProfileScreen] managing text controllers, debounced saves,
+/// and confirmation dialogs for destructive actions.
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  /// Controller for the display name editable field.
   final _displayNameController = TextEditingController();
+
+  /// Controller for the email editable field.
   final _emailController = TextEditingController();
+
   final _displayNameFocusNode = FocusNode();
   final _emailFocusNode = FocusNode();
+
+  /// Debounce timer for auto-saving the display name after typing stops.
   Timer? _displayNameDebounce;
   bool _isEditingDisplayName = false;
   bool _isEditingEmail = false;
@@ -40,6 +58,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
+  /// Called when display name focus is lost; triggers save and exits edit mode.
   void _onDisplayNameFocusChange() {
     if (!_displayNameFocusNode.hasFocus && _isEditingDisplayName) {
       _saveDisplayName();
@@ -47,6 +66,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// Persists the current display name via [UserSettingsNotifier].
   void _saveDisplayName() {
     final newName = _displayNameController.text.trim();
     if (newName.isNotEmpty) {
@@ -54,6 +74,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// Persists the current email via [AuthRepository].
   void _saveEmail() {
     final newEmail = _emailController.text.trim();
     if (newEmail.isNotEmpty) {
@@ -61,6 +82,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// Debounced handler for display name text changes (800ms delay).
   void _onDisplayNameChanged(String value) {
     _displayNameDebounce?.cancel();
     _displayNameDebounce = Timer(const Duration(milliseconds: 800), () {
@@ -258,6 +280,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   // --- Dialogs ---
 
+  /// Shows a confirmation dialog before signing out.
   void _showSignOutDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -283,6 +306,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  /// Shows a confirmation dialog before account deletion (currently a placeholder).
   void _showDeleteAccountDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -316,6 +340,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 // =============================================================================
 // Profile Header
 // =============================================================================
+
+/// Simple 'Settings' title header.
 class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader();
 
@@ -335,6 +361,9 @@ class _ProfileHeader extends StatelessWidget {
 // =============================================================================
 // Avatar Card
 // =============================================================================
+
+/// Card displaying the user's avatar (photo or initial), name, email,
+/// and email verification status badge.
 class _AvatarCard extends StatelessWidget {
   const _AvatarCard({this.user});
 
@@ -487,6 +516,8 @@ class _AvatarCard extends StatelessWidget {
 // =============================================================================
 // Section Label
 // =============================================================================
+
+/// Section title label used to group settings tiles.
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({required this.title});
 
@@ -511,6 +542,8 @@ class _SectionLabel extends StatelessWidget {
 // =============================================================================
 // Settings Card Container
 // =============================================================================
+
+/// Rounded card container grouping related settings tiles.
 class _SettingsCard extends StatelessWidget {
   const _SettingsCard({required this.children});
 
@@ -537,6 +570,8 @@ class _SettingsCard extends StatelessWidget {
 // =============================================================================
 // Tile Divider
 // =============================================================================
+
+/// Thin horizontal divider used between settings tiles within a card.
 class _TileDivider extends StatelessWidget {
   const _TileDivider();
 
@@ -556,6 +591,8 @@ class _TileDivider extends StatelessWidget {
 // =============================================================================
 // Icon Box (tinted icon container used across tiles)
 // =============================================================================
+
+/// Small tinted icon container used as a leading element in settings tiles.
 class _IconBox extends StatelessWidget {
   const _IconBox({required this.icon, this.color});
 
@@ -580,6 +617,8 @@ class _IconBox extends StatelessWidget {
 // =============================================================================
 // Editable Field Tile
 // =============================================================================
+
+/// Settings tile containing an inline [TextField] for editing a profile property.
 class _EditableField extends StatelessWidget {
   const _EditableField({
     required this.icon,
@@ -657,6 +696,8 @@ class _EditableField extends StatelessWidget {
 // =============================================================================
 // Info Tile (read-only with chevron)
 // =============================================================================
+
+/// Read-only settings tile displaying a label and value, with optional tap action.
 class _InfoTile extends StatelessWidget {
   const _InfoTile({
     required this.icon,
@@ -718,6 +759,8 @@ class _InfoTile extends StatelessWidget {
 // =============================================================================
 // Toggle Tile
 // =============================================================================
+
+/// Settings tile with a [Switch] toggle for boolean preferences.
 class _ToggleTile extends StatelessWidget {
   const _ToggleTile({
     required this.icon,
@@ -772,6 +815,8 @@ class _ToggleTile extends StatelessWidget {
 // =============================================================================
 // Radius Slider
 // =============================================================================
+
+/// Slider control for configuring the notification alert radius in kilometers.
 class _RadiusSlider extends StatelessWidget {
   const _RadiusSlider({required this.settings, required this.ref});
 
@@ -867,6 +912,8 @@ class _RadiusSlider extends StatelessWidget {
 // =============================================================================
 // Action Tile
 // =============================================================================
+
+/// Tappable settings tile for account actions (sign out, delete, change password).
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
     required this.icon,
@@ -917,6 +964,8 @@ class _ActionTile extends StatelessWidget {
 // =============================================================================
 // Error State
 // =============================================================================
+
+/// Displayed when user settings fail to load, with a retry action.
 class _ErrorState extends StatelessWidget {
   const _ErrorState({required this.onRetry});
 

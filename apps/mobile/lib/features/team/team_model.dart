@@ -1,4 +1,7 @@
-/// Team model matching server schema
+/// A response team within an [Authority].
+///
+/// Each team has a list of [TeamMember]s with roles (lead or member).
+/// The current user's role is populated when fetched via `/teams/mine`.
 class Team {
   final String id;
   final String? authorityId;
@@ -71,7 +74,7 @@ enum TeamMemberRole {
   String toJson() => name;
 }
 
-/// Team member model
+/// A member of a [Team] with their assigned role and join date.
 class TeamMember {
   final String id;
   final String teamId;

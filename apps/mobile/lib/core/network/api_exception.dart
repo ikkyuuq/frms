@@ -1,9 +1,25 @@
 /// Base exception class for all API-related errors.
 ///
-/// This provides a consistent way to handle errors across the app.
+/// Provides a consistent, type-safe way to handle HTTP and network errors
+/// across the app. Use the factory constructors ([timeout], [noConnection],
+/// [fromStatusCode]) or check the boolean getters ([isNetworkError],
+/// [isClientError], [isServerError], [isAuthError]) to branch on error type.
+///
+/// ```dart
+/// try {
+///   await apiClient.get('/api/v1/data');
+/// } on ApiException catch (e) {
+///   if (e.isAuthError) { /* redirect to login */ }
+/// }
+/// ```
 class ApiException implements Exception {
+  /// Human-readable error message suitable for display in the UI.
   final String message;
+
+  /// HTTP status code, or `null` for connectivity-level errors.
   final int? statusCode;
+
+  /// The original error object that triggered this exception, if any.
   final dynamic originalError;
 
   const ApiException({
@@ -12,13 +28,19 @@ class ApiException implements Exception {
     this.originalError,
   });
 
-  /// Factory constructor for timeout errors
+  /// Creates a [TimeoutException] for connection / send / receive timeouts.
   factory ApiException.timeout() => const TimeoutException();
 
-  /// Factory constructor for no connection errors
+  /// Creates a [NoInternetException] when the device has no network connectivity.
   factory ApiException.noConnection() => const NoInternetException();
 
-  /// Factory constructor based on HTTP status code
+  /// Creates the appropriate [ApiException] subtype based on [statusCode].
+  ///
+  /// Maps common HTTP codes to specific subtypes:
+  /// - 401 / 403: unauthorized / forbidden
+  /// - 404: not found
+  /// - 422: validation error
+  /// - >= 500: [ServerException]
   factory ApiException.fromStatusCode(int statusCode, String? message) {
     switch (statusCode) {
       case 401:

@@ -1,5 +1,12 @@
+/// A single navigation button used within the [MinimalNavigation] bar.
+///
+/// Renders a rounded [IconButton] with configurable background/foreground
+/// colors and a tooltip for accessibility.
+library;
+
 import 'package:flutter/material.dart';
 
+/// Rounded icon button for bottom navigation bar items.
 class NavButton extends StatelessWidget {
   const NavButton({
     super.key,
@@ -10,10 +17,19 @@ class NavButton extends StatelessWidget {
     required this.tooltip,
   });
 
+  /// The icon displayed inside the button.
   final IconData icon;
+
+  /// Callback invoked on tap; null disables the button.
   final VoidCallback? onPressed;
+
+  /// Background color of the button.
   final Color background;
+
+  /// Icon color of the button.
   final Color foreground;
+
+  /// Accessibility tooltip describing the button's action.
   final String tooltip;
 
   @override

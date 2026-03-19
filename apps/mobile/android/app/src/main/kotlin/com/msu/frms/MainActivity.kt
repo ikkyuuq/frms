@@ -1,4 +1,4 @@
-package com.example.fms
+package com.msu.frms
 
 import io.flutter.embedding.android.FlutterActivity
 

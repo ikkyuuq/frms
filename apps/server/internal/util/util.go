@@ -13,7 +13,7 @@ func CreateSeverity(distance float64, threshold model.Threshold) model.AlertSeve
 		return ""
 	}
 
-	if distance < threshold.Danger {
+	if distance <= threshold.Danger {
 		return model.AlertSeverityCritical
 	}
 	if distance < threshold.Info {

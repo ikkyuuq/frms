@@ -108,6 +108,9 @@ func TestAlertWorkflow(t *testing.T) {
 		if escalatedAlert.ID == firstAlert.ID {
 			t.Fatal("Expected new alert ID for escalation, but got the same ID")
 		}
+		if escalatedAlert.Severity != model.AlertSeverityCritical {
+			t.Fatalf("Expected escalated alert severity to be critical, got %s", escalatedAlert.Severity)
+		}
 
 		// Verify old alert was automatically resolved
 		oldAlert, _ := engine.AlertSvc.FindAlertByID(ctx, firstAlert.ID)
@@ -233,6 +236,111 @@ func TestAlertWorkflow(t *testing.T) {
 		}
 		if activeAfterSecondDanger.ID != dangerAlert.ID {
 			t.Fatal("Expected second danger reading to respect danger cooldown and reuse current alert")
+		}
+	})
+
+	t.Run("Active danger escalates immediately to critical and switches to critical cooldown", func(t *testing.T) {
+		ctx := engine.ctx
+
+		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-DANGER-CRITICAL-%d", time.Now().UnixNano())
+
+		var deviceID string
+		err := engine.db.QueryRow(ctx, `
+			INSERT INTO devices (device_id, location, status, threshold, metadata)
+			VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5, $6)
+			RETURNING id
+		`, uniqueDeviceStr, 100.0, 10.0, "active", `{"danger": 1.5, "info": 3.0, "safe": 4.0}`, `{"notify_radius": 5.0, "rain_detection_enabled": true}`).Scan(&deviceID)
+		if err != nil {
+			t.Fatalf("Failed to insert device: %v", err)
+		}
+
+		device := &model.Device{
+			ID:       deviceID,
+			DeviceID: uniqueDeviceStr,
+			Threshold: model.Threshold{
+				Danger: 1.5,
+				Info:   3.0,
+				Safe:   4.0,
+			},
+			Metadata: model.Metadata{
+				NotifyRadius:         5.0,
+				RainDetectionEnabled: true,
+			},
+			Location: model.Location{Latitude: 10.0, Longitude: 100.0},
+		}
+
+		readingDanger := &model.DeviceReading{
+			WaterSurfaceDistance: 2.0,
+			RainDetected:         false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, readingDanger, device)
+
+		alerts, err := engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		if err != nil {
+			t.Fatalf("Failed to fetch alerts: %v", err)
+		}
+
+		var dangerAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				dangerAlert = &alertCopy
+				break
+			}
+		}
+		if dangerAlert == nil {
+			t.Fatal("Expected initial danger alert to be created, none found")
+		}
+		if dangerAlert.Severity != model.AlertSeverityDanger {
+			t.Fatalf("Expected initial alert severity to be danger, got %s", dangerAlert.Severity)
+		}
+
+		readingCritical := &model.DeviceReading{
+			WaterSurfaceDistance: 1.0,
+			RainDetected:         false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, readingCritical, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var criticalAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				criticalAlert = &alertCopy
+				break
+			}
+		}
+		if criticalAlert == nil {
+			t.Fatal("Expected critical alert to be created immediately after danger alert")
+		}
+		if criticalAlert.ID == dangerAlert.ID {
+			t.Fatal("Expected a new alert ID when escalating from danger to critical")
+		}
+		if criticalAlert.Severity != model.AlertSeverityCritical {
+			t.Fatalf("Expected escalated alert severity to be critical, got %s", criticalAlert.Severity)
+		}
+
+		resolvedDangerAlert, _ := engine.AlertSvc.FindAlertByID(ctx, dangerAlert.ID)
+		if resolvedDangerAlert.Status != model.AlertStatusResolved {
+			t.Fatalf("Expected danger alert to be resolved after critical escalation, got %s", resolvedDangerAlert.Status)
+		}
+
+		engine.AlertSvc.MonitorReadings(ctx, readingCritical, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var activeAfterSecondCritical *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				activeAfterSecondCritical = &alertCopy
+				break
+			}
+		}
+		if activeAfterSecondCritical == nil {
+			t.Fatal("Expected active critical alert to exist after second critical reading")
+		}
+		if activeAfterSecondCritical.ID != criticalAlert.ID {
+			t.Fatal("Expected second critical reading to respect critical cooldown and reuse current critical alert")
 		}
 	})
 }

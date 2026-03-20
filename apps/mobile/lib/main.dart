@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
@@ -34,42 +36,6 @@ void main() async {
 
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
-  FirebaseMessaging messaging = FirebaseMessaging.instance;
-
-  // Request location permission early
-  await Geolocator.requestPermission();
-
-  // Initialize notification service for foreground notifications
-  final notificationService = NotificationService();
-  await notificationService.initialize();
-
-  // Request notification permission (awesome_notifications handles this)
-  await notificationService.requestPermission();
-
-  // Also request FCM permission for iOS
-  await messaging.requestPermission(
-    alert: true,
-    announcement: true,
-    badge: true,
-    carPlay: false,
-    criticalAlert: false,
-    provisional: false,
-    sound: true,
-  );
-
-  // Get FCM token and store it
-  final fcmToken = await messaging.getToken();
-  if (fcmToken != null) {
-    await sharedPreferences.setString('fcm_device_token', fcmToken);
-    debugPrint('FCM Token: ${fcmToken.substring(0, 20)}...');
-  }
-
-  // Listen for token refresh
-  messaging.onTokenRefresh.listen((newToken) async {
-    await sharedPreferences.setString('fcm_device_token', newToken);
-    debugPrint('FCM Token refreshed: ${newToken.substring(0, 20)}...');
-  });
-
   // Run app wrapped in ProviderScope for Riverpod
   runApp(
     ProviderScope(
@@ -80,6 +46,102 @@ void main() async {
       child: const App(),
     ),
   );
+
+  // Keep startup non-blocking on slower devices.
+  // These services are still initialized with the same behavior.
+  _bootstrapStartupServices(sharedPreferences);
+}
+
+void _bootstrapStartupServices(SharedPreferences sharedPreferences) {
+  final messaging = FirebaseMessaging.instance;
+
+  messaging.onTokenRefresh.listen(
+    (newToken) => _cacheFcmToken(sharedPreferences, newToken, refreshed: true),
+    onError: (Object error, StackTrace stackTrace) {
+      debugPrint('FCM token refresh listener error: $error');
+    },
+  );
+
+  unawaited(_requestLocationPermissionSafely());
+  unawaited(_initializeNotificationStack(messaging, sharedPreferences));
+}
+
+Future<void> _requestLocationPermissionSafely() async {
+  try {
+    await Geolocator.requestPermission().timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    debugPrint('Location permission request timed out');
+  } catch (e) {
+    debugPrint('Location permission request failed: $e');
+  }
+}
+
+Future<void> _initializeNotificationStack(
+  FirebaseMessaging messaging,
+  SharedPreferences sharedPreferences,
+) async {
+  final notificationService = NotificationService();
+
+  try {
+    await notificationService.initialize().timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    debugPrint('Notification service initialization timed out');
+    return;
+  } catch (e) {
+    debugPrint('Notification service initialization failed: $e');
+    return;
+  }
+
+  try {
+    await notificationService.requestPermission().timeout(
+      const Duration(seconds: 10),
+    );
+  } on TimeoutException {
+    debugPrint('Notification permission request timed out');
+  } catch (e) {
+    debugPrint('Notification permission request failed: $e');
+  }
+
+  try {
+    await messaging
+        .requestPermission(
+          alert: true,
+          announcement: true,
+          badge: true,
+          carPlay: false,
+          criticalAlert: false,
+          provisional: false,
+          sound: true,
+        )
+        .timeout(const Duration(seconds: 10));
+  } on TimeoutException {
+    debugPrint('FCM permission request timed out');
+  } catch (e) {
+    debugPrint('FCM permission request failed: $e');
+  }
+
+  try {
+    final fcmToken = await messaging.getToken().timeout(
+      const Duration(seconds: 10),
+    );
+    if (fcmToken != null) {
+      await _cacheFcmToken(sharedPreferences, fcmToken);
+    }
+  } on TimeoutException {
+    debugPrint('FCM token retrieval timed out');
+  } catch (e) {
+    debugPrint('FCM token retrieval failed: $e');
+  }
+}
+
+Future<void> _cacheFcmToken(
+  SharedPreferences sharedPreferences,
+  String token, {
+  bool refreshed = false,
+}) async {
+  await sharedPreferences.setString('fcm_device_token', token);
+  final event = refreshed ? 'refreshed' : 'cached';
+  debugPrint('FCM Token $event: ${token.substring(0, 20)}...');
 }
 
 Future<void> _setupEnvironment() async {

@@ -127,4 +127,112 @@ func TestAlertWorkflow(t *testing.T) {
 			t.Errorf("Expected active alert to be auto-resolved when distance returns to safe threshold, got %s", finalAlert.Status)
 		}
 	})
+
+	t.Run("Resolved lower severity does not block immediate higher severity", func(t *testing.T) {
+		ctx := engine.ctx
+
+		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-RESOLVED-%d", time.Now().UnixNano())
+
+		var deviceID string
+		err := engine.db.QueryRow(ctx, `
+			INSERT INTO devices (device_id, location, status, threshold, metadata)
+			VALUES ($1, ST_SetSRID(ST_MakePoint($2, $3), 4326), $4, $5, $6)
+			RETURNING id
+		`, uniqueDeviceStr, 100.0, 10.0, "active", `{"danger": 1.5, "info": 3.0, "safe": 4.0}`, `{"notify_radius": 5.0, "rain_detection_enabled": true}`).Scan(&deviceID)
+		if err != nil {
+			t.Fatalf("Failed to insert device: %v", err)
+		}
+
+		device := &model.Device{
+			ID:       deviceID,
+			DeviceID: uniqueDeviceStr,
+			Threshold: model.Threshold{
+				Danger: 1.5,
+				Info:   3.0,
+				Safe:   4.0,
+			},
+			Metadata: model.Metadata{
+				NotifyRadius:         5.0,
+				RainDetectionEnabled: true,
+			},
+			Location: model.Location{Latitude: 10.0, Longitude: 100.0},
+		}
+
+		readingInfo := &model.DeviceReading{
+			WaterSurfaceDistance: 3.5,
+			RainDetected:         false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, readingInfo, device)
+
+		alerts, err := engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		if err != nil {
+			t.Fatalf("Failed to fetch alerts: %v", err)
+		}
+
+		var infoAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				infoAlert = &alertCopy
+				break
+			}
+		}
+		if infoAlert == nil {
+			t.Fatal("Expected initial info alert to be created, none found")
+		}
+
+		readingSafe := &model.DeviceReading{
+			WaterSurfaceDistance: 4.5,
+			RainDetected:         false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, readingSafe, device)
+
+		resolvedInfoAlert, _ := engine.AlertSvc.FindAlertByID(ctx, infoAlert.ID)
+		if resolvedInfoAlert.Status != model.AlertStatusResolved {
+			t.Fatalf("Expected info alert to be resolved after safe reading, got %s", resolvedInfoAlert.Status)
+		}
+
+		readingDanger := &model.DeviceReading{
+			WaterSurfaceDistance: 2.0,
+			RainDetected:         false,
+		}
+		engine.AlertSvc.MonitorReadings(ctx, readingDanger, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var dangerAlert *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				dangerAlert = &alertCopy
+				break
+			}
+		}
+		if dangerAlert == nil {
+			t.Fatal("Expected danger alert to be created immediately after resolved info alert")
+		}
+		if dangerAlert.ID == infoAlert.ID {
+			t.Fatal("Expected a new alert ID for higher severity after resolved alert")
+		}
+		if dangerAlert.Severity != model.AlertSeverityDanger {
+			t.Fatalf("Expected escalated alert severity to be danger, got %s", dangerAlert.Severity)
+		}
+
+		engine.AlertSvc.MonitorReadings(ctx, readingDanger, device)
+
+		alerts, _ = engine.AlertSvc.FindAlertsRecent(ctx, 50)
+		var activeAfterSecondDanger *model.Alert
+		for _, a := range alerts {
+			if a.Source == deviceID && a.Status == model.AlertStatusActive && a.Event == model.AlertEventFlood {
+				alertCopy := a
+				activeAfterSecondDanger = &alertCopy
+				break
+			}
+		}
+		if activeAfterSecondDanger == nil {
+			t.Fatal("Expected active danger alert to exist after second danger reading")
+		}
+		if activeAfterSecondDanger.ID != dangerAlert.ID {
+			t.Fatal("Expected second danger reading to respect danger cooldown and reuse current alert")
+		}
+	})
 }

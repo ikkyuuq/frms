@@ -67,6 +67,7 @@ func (s *AlertService) MonitorReadings(ctx context.Context, readings *model.Devi
 //
 // Rules:
 //   - No existing active alert -> create new alert
+//   - New severity higher than latest alert severity -> create immediately
 //   - Existing active alert with LOWER severity -> resolve old, create new (escalation)
 //   - Existing active alert with SAME severity and cooldown expired -> resolve old, create new
 //   - Existing active alert with SAME severity and within cooldown -> skip
@@ -90,6 +91,9 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 		return
 	}
 
+	existingLevel := util.SeverityLevel(latestAlert.Severity)
+	newLevel := util.SeverityLevel(severity)
+
 	// Auto-resolve stale alerts (>24h old)
 	if latestAlert.Status == model.AlertStatusActive && time.Since(latestAlert.CreatedAt) > 24*time.Hour {
 		log.Info().Str("alert_id", latestAlert.ID).Msg("Auto-resolving stale alert (>24h)")
@@ -98,8 +102,19 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 		return
 	}
 
-	// Alert is resolved/dismissed -> check cooldown before creating new
+	// Alert is resolved/dismissed -> higher severity should notify immediately.
+	// Otherwise, enforce cooldown for the incoming severity.
 	if latestAlert.Status != model.AlertStatusActive && latestAlert.Status != model.AlertStatusPending {
+		if newLevel > existingLevel {
+			log.Info().
+				Str("device_id", device.DeviceID).
+				Str("old_severity", string(latestAlert.Severity)).
+				Str("new_severity", string(severity)).
+				Msg("Severity increased since latest non-active alert, creating new alert immediately")
+			s.createAndDispatch(ctx, device, event, severity, message, true)
+			return
+		}
+
 		cooldown := alertCooldowns[severity]
 		if time.Since(latestAlert.CreatedAt) > cooldown {
 			log.Info().
@@ -119,9 +134,6 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 	}
 
 	// Alert is active/pending -> check severity
-	existingLevel := util.SeverityLevel(latestAlert.Severity)
-	newLevel := util.SeverityLevel(severity)
-
 	if newLevel > existingLevel {
 		// ESCALATION: higher severity -> resolve old, create new immediately
 		log.Info().

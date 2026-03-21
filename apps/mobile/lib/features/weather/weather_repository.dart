@@ -58,6 +58,8 @@ class WeatherRepository {
         '/api/v1/weather/hourly/$latitude/$longitude',
       );
 
+      // Support both enveloped ({data:{hourly:[...]}}) and direct payloads from
+      // different backend handler generations.
       final data = response['data'] as Map<String, dynamic>? ?? response;
       final list = data['hourly'] as List<dynamic>? ?? [];
       return list
@@ -80,6 +82,8 @@ class WeatherRepository {
         '/api/v1/weather/daily/$latitude/$longitude',
       );
 
+      // Support both enveloped ({data:{daily:[...]}}) and direct payloads from
+      // different backend handler generations.
       final data = response['data'] as Map<String, dynamic>? ?? response;
       final list = data['daily'] as List<dynamic>? ?? [];
       return list

@@ -23,7 +23,7 @@ func GetFloat64(metadata map[string]any, key string, defaultValue float64) float
 	case int64:
 		return float64(v)
 	case string:
-		// Try parsing string
+		// String fallback supports metadata coming from JSON-decoded dynamic payloads.
 		var parsed float64
 		if _, err := fmt.Sscanf(v, "%f", &parsed); err == nil {
 			return parsed
@@ -69,6 +69,7 @@ func GetInt(metadata map[string]any, key string, defaultValue int) int {
 	case int64:
 		return int(v)
 	case float64:
+		// Metadata numbers often arrive as float64 after JSON decoding.
 		return int(v)
 	case float32:
 		return int(v)

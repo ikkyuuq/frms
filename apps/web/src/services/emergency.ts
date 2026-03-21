@@ -6,6 +6,8 @@ export const emergencyService = {
 
   get: (id: string) => apiFetch<Emergency>(`/emergency/${id}`),
 
+  // Backend returns the caller's currently active emergency (if any), so this
+  // remains a single-object fetch instead of a list endpoint.
   getMine: () => apiFetch<Emergency>("/emergency/mine"),
 
   trigger: (payload: {
@@ -16,6 +18,7 @@ export const emergencyService = {
   }) =>
     apiFetch<Emergency>("/emergency/trigger", {
       method: "POST",
+      // Payload mirrors mobile/web trigger schema so shared validation applies.
       body: JSON.stringify(payload),
     }),
 
@@ -64,6 +67,7 @@ export const emergencyService = {
   resolve: (id: string, notes?: string) =>
     apiFetch<Emergency>(`/emergency/${id}/resolve`, {
       method: "POST",
+      // Send an object even without notes to keep JSON contract explicit.
       body: JSON.stringify(notes ? { notes } : {}),
     }),
 

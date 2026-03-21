@@ -180,6 +180,8 @@ export default function ProfilePage() {
                 }
                 disabled={disabled || updateNotifs.isPending}
                 onChange={(val) =>
+                  // Send both channel values together because endpoint replaces
+                  // the full preference object.
                   updateNotifs.mutate({
                     push_enabled:
                       key === "push_enabled"
@@ -245,6 +247,7 @@ export default function ProfilePage() {
             value={radius}
             min={1}
             max={50}
+            // Keep slider updates local; backend write happens only on explicit save.
             onChange={(val) => setRadius(val)}
           />
           <Button

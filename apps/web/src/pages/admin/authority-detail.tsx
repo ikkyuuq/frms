@@ -43,12 +43,14 @@ export default function AdminAuthorityDetailPage() {
   const { data: authority, isLoading } = useQuery({
     queryKey: ["authority", id],
     queryFn: () => authorityService.get(id!),
+    // Route param may be absent briefly during router transitions.
     enabled: !!id,
   });
 
   const updateAuthority = useMutation({
     mutationFn: () => authorityService.update(id!, editForm),
     onSuccess: () => {
+      // Refresh both detail and list views so badges/counts stay in sync.
       qc.invalidateQueries({ queryKey: ["authority", id] });
       qc.invalidateQueries({ queryKey: ["authorities"] });
       setIsEditing(false);
@@ -59,6 +61,7 @@ export default function AdminAuthorityDetailPage() {
     mutationFn: () => authorityService.assignAdmin(id!, adminUserId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["authority", id] });
+      // Keep typed ID transient so operators do not accidentally reassign twice.
       setAdminUserId("");
     },
   });
@@ -203,6 +206,8 @@ export default function AdminAuthorityDetailPage() {
                         style={{ width: "100%", height: 260 }}
                         onClick={handleMapPick}
                       >
+                        {/* Picking from map avoids precision issues from manual
+                            coordinate entry and keeps center/radius aligned. */}
                         <NavigationControl position="bottom-right" />
                         {editForm.center_latitude != null &&
                           editForm.center_longitude != null && (
@@ -272,6 +277,8 @@ export default function AdminAuthorityDetailPage() {
                   type="button"
                   variant="outline"
                   onClick={() => {
+                    // Cancel exits edit mode without mutating cached authority data.
+                    // Query cache remains source of truth until Save succeeds.
                     setIsEditing(false);
                     setLocationPickerOpen(false);
                   }}
@@ -368,6 +375,7 @@ export default function AdminAuthorityDetailPage() {
                   className="flex items-center gap-2"
                 >
                   <Input
+                    // API expects backend user UUID for reassignment.
                     placeholder="Enter new admin user ID"
                     value={adminUserId}
                     onChange={(e) => setAdminUserId(e.target.value)}

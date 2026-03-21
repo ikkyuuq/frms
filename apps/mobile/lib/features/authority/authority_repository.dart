@@ -21,6 +21,7 @@ class AuthorityRepository {
       return Authority.fromJson(data as Map<String, dynamic>);
     } catch (e) {
       debugPrint('AuthorityRepository.getMyAuthority error: $e');
+      // Fail soft so responder_admin UI can render assignment-empty states.
       return null;
     }
   }

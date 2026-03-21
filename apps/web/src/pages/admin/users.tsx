@@ -17,6 +17,7 @@ export default function AdminUsersPage() {
   const assignRole = useMutation({
     mutationFn: () => userService.assignRole(userId, role),
     onSuccess: () => {
+      // Auto-hide success badge to avoid stale confirmation after subsequent edits.
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     },
@@ -46,6 +47,7 @@ export default function AdminUsersPage() {
             <div>
               <label className="mb-1 block text-sm font-medium">User ID</label>
               <Input
+                // Current admin API expects backend UUID, not email lookup.
                 placeholder="Enter user UUID"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
@@ -58,6 +60,8 @@ export default function AdminUsersPage() {
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
               >
+                {/* Keep options explicit (instead of generated) so display order
+                    matches privilege escalation semantics in the UI copy below. */}
                 <option value="user">User</option>
                 <option value="responder">Responder</option>
                 <option value="responder_admin">Responder Admin</option>

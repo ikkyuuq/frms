@@ -24,10 +24,12 @@ export function AuthGuard({ children, minRole }: AuthGuardProps) {
   if (!user) return <Navigate to="/login" replace />;
 
   if (requiresEmailVerification(firebaseUser)) {
+    // Keep unverified users inside login flow so verification actions stay visible.
     return <Navigate to="/login" replace />;
   }
 
   if (minRole && !hasRole(user, minRole)) {
+    // Redirect to home (not login) because user is authenticated but unauthorized.
     return <Navigate to="/" replace />;
   }
 

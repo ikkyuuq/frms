@@ -36,6 +36,8 @@ class _RegisterState extends ConsumerState<Register> {
     setState(() => _isLoading = true);
     try {
       final authRepo = ref.read(authRepositoryProvider);
+      // Trim user-entered identity fields so backend/auth records stay canonical
+      // across retries and different input keyboards.
       final email = _emailController.text.trim();
       final displayName = _nameController.text.trim();
       await authRepo.createUserWithEmailAndPassword(
@@ -44,6 +46,7 @@ class _RegisterState extends ConsumerState<Register> {
         displayName: displayName,
       );
       if (mounted) {
+        // Registration success still requires email ownership proof.
         context.go(AppRoutes.emailVerification, extra: {'email': email});
       }
     } catch (e) {

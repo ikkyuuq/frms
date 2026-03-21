@@ -732,6 +732,7 @@ _ProviderConfig _providerConfig(SocialProvider provider, bool isDark) {
           'https://www.google.com/favicon.ico',
           width: 20,
           height: 20,
+          // Network icon fetch can fail offline; fallback keeps button readable.
           errorBuilder: (_, __, ___) => Icon(
             Icons.g_mobiledata,
             size: 24,
@@ -754,6 +755,7 @@ Widget _providerIcon(SocialProvider provider, bool isDark) {
         'https://www.google.com/favicon.ico',
         width: 24,
         height: 24,
+        // Same offline fallback as full-width button for visual consistency.
         errorBuilder: (_, __, ___) => Icon(
           Icons.g_mobiledata,
           size: 28,

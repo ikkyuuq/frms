@@ -38,6 +38,8 @@ class ApiException implements Exception {
         );
       case 422:
         return ApiException(
+          // Keep generic wording here; field-level details should come from
+          // backend `message` when available.
           message: message ?? 'Validation error.',
           statusCode: statusCode,
         );

@@ -21,6 +21,8 @@ func (h *AlertHandler) GetRecentAlerts(w http.ResponseWriter, r *http.Request) {
 
 	log.Debug().Msg("Fetching recent alerts")
 
+	// Cap keeps payload predictable for dashboard polling and avoids expensive
+	// wide scans when alert volume spikes.
 	alerts, err := h.alertService.FindAlertsRecent(r.Context(), 50)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to get recent alerts")
@@ -45,6 +47,8 @@ func (h *AlertHandler) GetAlertByID(w http.ResponseWriter, r *http.Request) {
 
 	alert, err := h.alertService.FindAlertByID(r.Context(), alertID)
 	if err != nil {
+		// Repository maps missing rows and access denials into handler-level not-found
+		// responses to avoid leaking internal alert existence patterns.
 		log.Warn().Err(err).Str("alert_id", alertID).Msg("Alert not found")
 		respondNotFound(w, "Alert not found")
 		return

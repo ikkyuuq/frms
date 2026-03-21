@@ -20,6 +20,8 @@ class BackendUser {
     return BackendUser(
       id: json['id'] as String,
       firebaseUid: json['firebase_uid'] as String,
+      // Backend defaults unknown/missing roles to user for least-privilege
+      // behavior in client gating.
       role: json['role'] as String? ?? 'user',
       email: json['email'] as String?,
       displayName: json['display_name'] as String?,

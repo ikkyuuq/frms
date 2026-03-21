@@ -83,6 +83,8 @@ func scanEmergencyWithNames(scanner interface{ Scan(dest ...any) error }) (*mode
 		return nil, err
 	}
 
+	// Keep nullable DB columns as nil pointers so API responses can distinguish
+	// "unset" from empty values produced by zero-value structs.
 	if locationLongitude != nil && locationLatitude != nil {
 		e.Location = &model.Location{Longitude: *locationLongitude, Latitude: *locationLatitude}
 	}
@@ -150,6 +152,7 @@ func (r *EmergencyRepository) LoadTeamAssignments(ctx context.Context, emergenci
 	}
 
 	for i := range emergencies {
+		// Populate by index because emergencies contains value types, not pointers.
 		emergencies[i].TeamAssignments = assignmentMap[emergencies[i].ID]
 	}
 	return nil
@@ -173,6 +176,7 @@ func (r *EmergencyRepository) CreateTeamAssignment(ctx context.Context, emergenc
 	query := `
 		INSERT INTO emergency_team_assignments (emergency_id, team_id, assigned_by)
 		VALUES ($1, $2, $3)
+		-- Idempotent insert so repeated assign clicks/retries do not duplicate rows.
 		ON CONFLICT (emergency_id, team_id) DO NOTHING
 	`
 	_, err := r.db.Exec(ctx, query, emergencyID, teamID, assignerID)
@@ -244,6 +248,8 @@ func (r *EmergencyRepository) CreateEmergency(ctx context.Context, emergency *mo
 		return "", err
 	}
 
+	// Normalize to internal user ID so downstream code never mixes firebase UID
+	// and relational user identifiers.
 	emergency.RequesterID = userID
 	return userID, nil
 }
@@ -264,6 +270,8 @@ func (r *EmergencyRepository) FindByID(ctx context.Context, id string) (*model.E
 
 func (r *EmergencyRepository) FindRecentByUser(ctx context.Context, firebaseUID string, _ int) (*model.Emergency, error) {
 	log := util.GetLogger()
+	// The minute window is currently fixed by active-status filtering; keep the
+	// arg for API compatibility with older callers.
 
 	query := `
 		SELECT ` + emergencySelectCols + `
@@ -294,6 +302,7 @@ func (r *EmergencyRepository) FindNearby(ctx context.Context) ([]model.Emergency
 		LEFT JOIN authorities a ON a.id = e.authority_id
 		WHERE e.status IN ('pending', 'accepted', 'assigned', 'dispatched')
 		ORDER BY e.created_at DESC
+		-- Cap payload for map/list consumers; deeper history is accessed per-item.
 		LIMIT 200
 	`
 	rows, err := r.db.Query(ctx, query)
@@ -557,6 +566,8 @@ func (r *EmergencyRepository) AssignEmergency(ctx context.Context, emergencyID, 
 // UpdateEmergencyLifecycle updates status generically.
 func (r *EmergencyRepository) UpdateEmergencyLifecycle(ctx context.Context, emergencyID string, newStatus model.EmergencyStatus) error {
 	log := util.GetLogger()
+	// Transition validation is enforced at service/model layer; repository keeps
+	// this path generic for worker/admin flows.
 	_, err := r.db.Exec(ctx,
 		`UPDATE emergencies SET status = $1, updated_at = NOW() WHERE id = $2`,
 		newStatus, emergencyID,
@@ -692,6 +703,8 @@ func (r *EmergencyRepository) FindEventsByEmergencyID(ctx context.Context, emerg
 		}
 		if len(metadata) > 0 {
 			var parsed map[string]any
+			// Ignore malformed metadata so timeline rendering still has the core
+			// event row (type/status/time) even when JSON payload is corrupted.
 			if err := json.Unmarshal(metadata, &parsed); err == nil {
 				ev.Metadata = parsed
 			}

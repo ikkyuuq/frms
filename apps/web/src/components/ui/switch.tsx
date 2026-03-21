@@ -14,6 +14,7 @@ export function Switch({ checked, onChange, disabled, className }: SwitchProps) 
       role="switch"
       aria-checked={checked}
       disabled={disabled}
+      // Component is controlled by parent state to keep persisted preferences and UI in sync.
       onClick={() => onChange(!checked)}
       className={cn(
         "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-50",

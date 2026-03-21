@@ -1,3 +1,4 @@
+// Emergency widget barrel used by map/home flows.
 export 'admin_emergency_management_sheet.dart';
 export 'emergency_detail_sheet.dart';
 export 'emergency_request_sheet.dart';

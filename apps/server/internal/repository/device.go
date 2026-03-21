@@ -53,6 +53,7 @@ func (r *DeviceRepository) Create(ctx context.Context, device *model.Device) err
 		ctx,
 		query,
 		device.DeviceID,
+		// PostGIS expects point order (longitude, latitude).
 		device.Location.Longitude,
 		device.Location.Latitude,
 		device.Status,
@@ -258,6 +259,7 @@ func (r *DeviceRepository) FindByDeviceID(ctx context.Context, deviceID string) 
 
 func (r *DeviceRepository) UpdateDevice(ctx context.Context, id string, payload *model.ConfigurePayload) error {
 	log := util.GetLogger()
+	// payload is expected to be pre-merged and non-nil by service layer.
 
 	query := `
 		UPDATE devices
@@ -387,6 +389,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, opt
 				LIMIT $5
 			)
 			SELECT
+				-- Synthetic ID for aggregated buckets; not a persisted reading primary key.
 				ROW_NUMBER() OVER (ORDER BY s.bucket_time DESC) AS id,
 				$1 AS device_id,
 				s.bucket_time,
@@ -404,6 +407,8 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, opt
 			FROM sliced s
 			ORDER BY s.bucket_time DESC
 		`
+		// Bucketing in SQL avoids transferring large raw datasets just to aggregate
+		// per time slice in the API layer.
 
 		rows, err := r.db.Query(ctx, query, deviceID, options.SliceMinutes, options.StartTime, options.EndTime, samples)
 		if err != nil {
@@ -457,6 +462,7 @@ func (r *DeviceRepository) GetReadings(ctx context.Context, deviceID string, opt
 		return readings, nil
 	}
 
+	// Non-sliced mode returns raw samples for drill-down views and diagnostics.
 	query := `
 		SELECT
 			dr.id,

@@ -236,6 +236,7 @@ class NearbyEmergencySheet extends StatelessWidget {
           if (emergency.status == EmergencyStatus.pending) ...[
             const Spacer(),
             Text(
+              // Pending emergencies show countdown to highlight urgency window.
               emergency.formattedRemainingTime,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Colors.red,
@@ -250,6 +251,7 @@ class NearbyEmergencySheet extends StatelessWidget {
 
   Widget _buildSafetyNotice(BuildContext context) {
     final isPending = emergency.status == EmergencyStatus.pending;
+    // Guidance changes by lifecycle phase: assist safely while pending, otherwise stay clear.
     final message = isPending
         ? 'If you are nearby and can safely assist, approach with caution. Emergency responders have been notified.'
         : 'Emergency responders are handling this situation. Please keep the area clear.';

@@ -57,6 +57,7 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 	// Determine provider from token
 	provider := "firebase"
 	if signInProvider, ok := claims["firebase"].(map[string]any); ok {
+		// Firebase nests provider metadata under the "firebase" claim.
 		if p, ok := signInProvider["sign_in_provider"].(string); ok {
 			provider = p
 		}
@@ -77,14 +78,18 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 	var user *model.User
 	user, err = s.userRepo.FindByFirebaseUID(ctx, uid)
 	if err != nil && email != "" {
-		// Try finding by email as fallback
+		// Email fallback links legacy accounts created before Firebase UID existed.
 		user, err = s.userRepo.FindByEmail(ctx, email)
 	}
 
+	// NOTE: This branch treats lookup errors the same as "not found". If repo
+	// errors are transient (e.g., DB outage), create can fail or race with retry;
+	// current behavior favors eventual sign-in over hard failing early.
 	if user == nil || err != nil {
 		// User doesn't exist - create new user
 		displayName := name
 		if displayName == "" {
+			// Keep profile UIs usable even when provider omits "name" claim.
 			displayName = email
 			if displayName == "" {
 				displayName = phone
@@ -113,7 +118,7 @@ func (s *AuthService) FirebaseAuth(ctx context.Context, idToken string) (*model.
 			Str("email", email).
 			Msg("New user created from Firebase auth")
 	} else {
-		// User exists - update if needed
+		// User exists - only patch missing/stale fields to avoid clobbering local edits.
 		needsUpdate := false
 
 		if user.FirebaseUID == "" {
@@ -172,7 +177,7 @@ func (s *AuthService) VerifyIDToken(ctx context.Context, idToken string) (map[st
 	user, err := s.userRepo.FindByFirebaseUID(ctx, token.UID)
 	if err != nil {
 		log.Warn().Err(err).Str("uid", token.UID).Msg("User not found in database")
-		// Return basic claims even if user not in DB
+		// Middleware still needs identity context even if backend sync has not happened yet.
 		return map[string]interface{}{
 			"uid":            token.UID,
 			"email":          token.Claims["email"],
@@ -305,6 +310,8 @@ func (s *AuthService) DeleteDeviceToken(
 		return fmt.Errorf("notification endpoint repository not configured")
 	}
 
+	// Scope revocation to the current installation so logging out on one device
+	// does not silently disable notifications on the user's other devices.
 	if err := s.endpointRepo.RevokeEndpointByInstallation(ctx, userID, installationID, platform); err != nil {
 		log.Error().Err(err).
 			Str("user_id", userID).
@@ -324,6 +331,7 @@ func (s *AuthService) DeleteDeviceToken(
 }
 
 func isIdentityVerified(email string, emailVerified bool, phone string, provider string) bool {
+	// Explicit email/phone verification takes precedence over provider heuristics.
 	if emailVerified || strings.TrimSpace(phone) != "" {
 		return true
 	}
@@ -334,6 +342,7 @@ func isIdentityVerified(email string, emailVerified bool, phone string, provider
 
 	switch strings.TrimSpace(provider) {
 	case "google.com", "facebook.com", "apple.com":
+		// Federated providers are treated as already identity-vetted by policy.
 		return true
 	default:
 		return false

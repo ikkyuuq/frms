@@ -63,6 +63,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   void _onDisplayNameChanged(String value) {
     _displayNameDebounce?.cancel();
+    // Debounce avoids firing profile updates on every keystroke.
     _displayNameDebounce = Timer(const Duration(milliseconds: 800), () {
       _saveDisplayName();
     });
@@ -77,6 +78,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     ref.listen(userSettingsProvider, (previous, next) {
       if (next.hasValue && !_isEditingDisplayName) {
+        // Do not overwrite while typing; this prevents cursor jumps from async refreshes.
         final displayName = next.value!.displayName.isNotEmpty
             ? next.value!.displayName
             : user?.displayName ?? '';
@@ -98,6 +100,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final canUseEmailNotifications =
         settingsData?.email.isNotEmpty == true &&
         settingsData?.emailVerified == true;
+    // Surface why the toggle may be disabled so users know the next required action.
     final emailNotificationSubtitle = settingsData?.email.isEmpty != false
         ? 'Add an email address to enable email alerts'
         : !(settingsData?.emailVerified ?? false)
@@ -274,6 +277,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onPressed: () {
               Navigator.pop(ctx);
               ref.read(authProvider.notifier).signOut();
+              // Clear local settings cache so next account starts from clean defaults.
               ref.read(userSettingsProvider.notifier).clearSettings();
             },
             child: const Text('Sign Out'),

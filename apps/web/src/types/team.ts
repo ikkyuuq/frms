@@ -25,6 +25,7 @@ export interface TeamMember {
   role: TeamMemberRole;
   is_active: boolean;
   joined_at: string;
+  // Embedded user snapshot avoids extra joins/fetches in member management pages.
   user: User;
 }
 

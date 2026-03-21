@@ -41,6 +41,8 @@ func scanAuthority(scanner interface{ Scan(dest ...any) error }) (*model.Authori
 	if err != nil {
 		return nil, err
 	}
+	// Keep pointer-backed fields to preserve nullability semantics from SQL for
+	// partial authority profiles during onboarding.
 
 	if description != nil {
 		a.Description = *description
@@ -101,6 +103,7 @@ func (r *AuthorityRepository) FindAll(ctx context.Context, activeOnly bool) ([]m
 
 	query := `SELECT ` + authoritySelectCols + ` FROM authorities a`
 	if activeOnly {
+		// Soft-deleted authorities stay queryable for audits when activeOnly=false.
 		query += ` WHERE a.is_active = TRUE`
 	}
 	query += ` ORDER BY a.created_at DESC`
@@ -131,6 +134,7 @@ func (r *AuthorityRepository) FindByAdminUser(ctx context.Context, adminUserID s
 	authority, err := scanAuthority(r.db.QueryRow(ctx, query, adminUserID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			// Missing authority mapping is a valid state for some responder admins.
 			return nil, nil
 		}
 		log.Error().Err(err).Str("admin_user_id", adminUserID).Msg("Failed to find authority by admin")
@@ -220,6 +224,8 @@ func (r *AuthorityRepository) AssignEmergency(ctx context.Context, emergencyID, 
 		ON CONFLICT (emergency_id, authority_id) DO UPDATE SET
 			assigned_by = $3, assigned_at = NOW(), is_active = TRUE
 	`
+	// Upsert keeps reassignment idempotent when operators retry the same action
+	// from multiple clients.
 	_, err := r.db.Exec(ctx, query, emergencyID, authorityID, assignedBy)
 	if err != nil {
 		log.Error().Err(err).
@@ -269,6 +275,8 @@ func (r *AuthorityRepository) FindEmergenciesByAuthority(ctx context.Context, au
 		ORDER BY e.created_at DESC
 		LIMIT 100
 	`
+	// Hard cap protects authority dashboards from unbounded payloads while still
+	// surfacing the most recent incidents.
 	rows, err := r.db.Query(ctx, query, authorityID)
 	if err != nil {
 		log.Error().Err(err).Str("authority_id", authorityID).Msg("Failed to find emergencies by authority")

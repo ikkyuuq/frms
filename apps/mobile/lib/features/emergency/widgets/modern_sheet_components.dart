@@ -39,6 +39,7 @@ class ModernBottomSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       constraints: BoxConstraints(
+        // Leave part of the map/page visible behind the sheet for context.
         maxHeight: MediaQuery.of(context).size.height * 0.85,
       ),
       decoration: BoxDecoration(
@@ -63,6 +64,7 @@ class ModernBottomSheet extends StatelessWidget {
               child: child,
             ),
           ),
+          // Extra bottom spacing keeps actions above gesture/home indicators.
           SizedBox(height: MediaQuery.of(context).padding.bottom + 12),
         ],
       ),
@@ -190,6 +192,7 @@ class EmergencyTimelineIndicator extends StatelessWidget {
         return 4;
       case EmergencyStatus.expired:
       case EmergencyStatus.cancelled:
+        // Terminal non-success states still map to final step for consistent timeline width.
         return 4;
     }
   }
@@ -209,6 +212,7 @@ class EmergencyTimelineIndicator extends StatelessWidget {
           return Expanded(
             child: Container(
               height: 2,
+              // Terminal states switch to neutral connectors to avoid implying success progression.
               color: isActive
                   ? (isTerminal
                         ? context.scheme.outline

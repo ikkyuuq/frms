@@ -21,6 +21,7 @@ export interface CurrentWeather {
   wind_deg: number;
   wind_gust?: number;
   weather: WeatherCondition[];
+  // OpenWeather uses "1h" for rain accumulation in the last hour.
   rain?: { "1h"?: number };
 }
 
@@ -65,6 +66,7 @@ export interface DailyWeather {
 }
 
 export interface WeatherData {
+  // Mirrors upstream One Call payload so adapters can remain thin.
   lat: number;
   lon: number;
   timezone: string;

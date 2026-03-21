@@ -82,6 +82,8 @@ export default function EmergencyDetailPage() {
     enabled: !!id,
   });
 
+  // Prefer RTDB snapshot for near-real-time status transitions while keeping
+  // REST query as a reliable fallback.
   const em = rtData ?? emergency;
   const isAuthority = hasRole(user, "responder");
   const isAdmin = hasRole(user, "responder_admin");
@@ -120,6 +122,8 @@ export default function EmergencyDetailPage() {
   const isTeamLead = useMemo(() => {
     const hasAssignments = (em?.team_assignments?.length ?? 0) > 0;
     if (!hasAssignments || !isMemberAuthority) return false;
+    // NOTE: This is an optimistic UI gate. Actual team-lead authorization is
+    // enforced server-side on accept/reject/resolve endpoints.
     // The server validates actual team membership on the backend
     return true;
   }, [em, isMemberAuthority]);
@@ -131,10 +135,13 @@ export default function EmergencyDetailPage() {
       ),
     [em?.team_assignments],
   );
+  // Default to the first actionable assignment to keep one-click actions usable
+  // while still allowing manual team selection when multiple teams are involved.
   const actionTeamId = selectedActionTeamId || actionableAssignments[0]?.team_id || "";
   const requiresTeamSelection = actionableAssignments.length > 1;
 
   const invalidate = () => {
+    // Invalidate both detail and listing views to keep board + drawer states aligned.
     qc.invalidateQueries({ queryKey: ["emergency", id] });
     qc.invalidateQueries({ queryKey: ["emergencies"] });
   };
@@ -159,6 +166,7 @@ export default function EmergencyDetailPage() {
     onSuccess: async () => {
       const trimmed = actionNote.trim();
       if (trimmed) {
+        // Notes are appended as explicit timeline events for post-incident audits.
         await emergencyService.addNote(id!, trimmed);
         setActionNote("");
       }

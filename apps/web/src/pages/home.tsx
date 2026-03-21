@@ -121,6 +121,8 @@ function getWaterSurfaceDistance(reading?: {
   water_surface_distance?: number;
   water_level?: number;
 }) {
+  // Support legacy `water_level` while backend payloads converge on
+  // `water_surface_distance`.
   return reading?.water_surface_distance ?? reading?.water_level;
 }
 
@@ -141,6 +143,8 @@ function toDatetimeLocalValue(date: Date) {
 
 function parseDatetimeLocal(value: string) {
   if (!value) return null;
+  // Browser parses `datetime-local` in local timezone; keep this behavior so
+  // operators reason in wall-clock time when slicing incident windows.
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed;
@@ -302,6 +306,8 @@ export default function HomePage() {
     queryKey: ["emergencies"],
     queryFn: emergencyService.list,
     enabled: isAuthority,
+    // Poll only for authority roles; other users do not need high-frequency
+    // incident queue refresh on the home dashboard.
     refetchInterval: isAuthority ? 10000 : false,
   });
 
@@ -320,6 +326,7 @@ export default function HomePage() {
       authority?.center_latitude != null &&
       authority?.center_longitude != null
     ) {
+      // Authority admins operate on authority coverage, not personal location.
       return {
         label: authority.name,
         source: "authority" as ScopeSource,
@@ -336,6 +343,7 @@ export default function HomePage() {
       user?.longitude != null &&
       user.notify_radius_km
     ) {
+      // Regular responders/users fall back to their own configured notify radius.
       return {
         label: "Your radius",
         source: "user" as ScopeSource,
@@ -355,6 +363,8 @@ export default function HomePage() {
   const scopedDevices = useMemo(() => {
     if (!devices) return [];
     if (!scope.center || !scope.radiusKm) return devices;
+    // Client-side scoping keeps dashboards useful even when backend returns the
+    // full device list for privileged roles.
     return devices.filter((device) =>
       isWithinRadius(
         scope.center!,
@@ -378,6 +388,7 @@ export default function HomePage() {
       if (currentDistance == null) continue;
       const prev = prevWaterRef.current[deviceId];
       if (prev != null) {
+        // Positive delta means water moved farther from sensor; negative means rise.
         nextDeltas[deviceId] = currentDistance - prev;
       }
       prevWaterRef.current[deviceId] = currentDistance;
@@ -418,6 +429,7 @@ export default function HomePage() {
           : reading?.alert_severity === severityFilter,
       )
       .sort((a, b) => {
+        // Sort by severity first, then by nearest water distance to prioritize risk.
         const severityDiff =
           getSeverityRank(b.reading?.alert_severity) -
           getSeverityRank(a.reading?.alert_severity);
@@ -461,6 +473,8 @@ export default function HomePage() {
       if (focusDeviceId) setFocusDeviceId("");
       return;
     }
+    // Auto-select first available device to keep trend panel populated when
+    // scope/filter changes remove the current focus target.
     if (!focusDeviceId || !focusOptions.includes(focusDeviceId)) {
       setFocusDeviceId(focusOptions[0]);
     }
@@ -542,6 +556,7 @@ export default function HomePage() {
   }, [trendChart, trendView]);
 
   const exportRows = useMemo(() => {
+    // Fixed precision keeps CSV diffs stable for audits and spreadsheet tooling.
     return trendChart.map((point) => ({
       timestamp_iso: point.timestamp,
       time_label: point.time,
@@ -664,6 +679,7 @@ export default function HomePage() {
         .join(","),
     );
 
+    // Add UTF-8 BOM so Excel opens CSV without mangling headers/values.
     const csv = `\uFEFF${headers.join(",")}\n${rows.join("\n")}`;
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);

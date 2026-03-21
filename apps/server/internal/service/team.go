@@ -34,6 +34,7 @@ func (s *TeamService) CreateTeam(ctx context.Context, creatorUserID string, team
 		return fmt.Errorf("failed to authenticate creator: %w", err)
 	}
 	if !creator.HasRole(model.UserRoleResponderAdmin) {
+		// Role hierarchy intentionally allows global admins through this gate.
 		return fmt.Errorf("permission denied: only responder_admin or higher can create teams")
 	}
 
@@ -101,12 +102,14 @@ func (s *TeamService) AddMember(ctx context.Context, member *model.TeamMember) e
 	needsPromotion := user.Role == model.UserRoleUser
 
 	if needsPromotion {
-		// Use transaction for atomicity
+		// Membership + role promotion must be atomic to avoid partial state where
+		// user is in a responder team but still has base user privileges.
 		tx, err := s.db.Begin(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to begin transaction: %w", err)
 		}
 		defer tx.Rollback(ctx)
+		// Safe even after commit; pgx ignores rollback on closed transaction.
 
 		// Add member to team
 		if err := s.teamRepo.AddMemberTx(ctx, tx, member); err != nil {
@@ -143,6 +146,7 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 	log := util.GetLogger()
 
 	// Remove the member first
+	// Keep membership removal best-effort independent from any later role updates.
 	if err := s.teamRepo.RemoveMember(ctx, teamID, userID); err != nil {
 		return err
 	}
@@ -151,6 +155,7 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 	remainingTeams, err := s.teamRepo.FindTeamsByUser(ctx, userID)
 	if err != nil {
 		log.Error().Err(err).Str("user_id", userID).Msg("Failed to check remaining teams")
+		// Membership removal already succeeded; skip demotion checks on lookup error.
 		return nil // Don't fail the removal
 	}
 
@@ -173,6 +178,7 @@ func (s *TeamService) RemoveMember(ctx context.Context, teamID, userID string) e
 		}
 
 		if user.Role == model.UserRoleResponder {
+			// Only demote plain responder role; never auto-downgrade elevated admins.
 			log.Info().
 				Str("user_id", userID).
 				Str("old_role", string(user.Role)).

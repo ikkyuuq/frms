@@ -56,14 +56,16 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    if (kDebugMode) debugPrint('signInWithEmailAndPassword: Starting login for $email');
+    if (kDebugMode)
+      debugPrint('signInWithEmailAndPassword: Starting login for $email');
 
     // Authenticate with Firebase
     final credential = await _auth.signInWithEmailAndPassword(
       email: email,
       password: password,
     );
-    if (kDebugMode) debugPrint('signInWithEmailAndPassword: Firebase auth success');
+    if (kDebugMode)
+      debugPrint('signInWithEmailAndPassword: Firebase auth success');
 
     // Sync user data with backend
     await _syncUserWithBackend();
@@ -77,7 +79,8 @@ class AuthRepository {
     required String password,
     String? displayName,
   }) async {
-    if (kDebugMode) debugPrint('createUserWithEmailAndPassword: Creating account for $email');
+    if (kDebugMode)
+      debugPrint('createUserWithEmailAndPassword: Creating account for $email');
 
     // Create Firebase account
     final credential = await _auth.createUserWithEmailAndPassword(
@@ -92,7 +95,8 @@ class AuthRepository {
 
     // Send email verification
     await credential.user?.sendEmailVerification();
-    if (kDebugMode) debugPrint('createUserWithEmailAndPassword: Verification email sent');
+    if (kDebugMode)
+      debugPrint('createUserWithEmailAndPassword: Verification email sent');
 
     // Sync user data with backend
     await _syncUserWithBackend();
@@ -190,19 +194,22 @@ class AuthRepository {
       // Get Firebase ID token
       final idToken = await user.getIdToken();
       if (idToken == null) {
-        if (kDebugMode) debugPrint('_syncUserWithBackend: Failed to get ID token');
+        if (kDebugMode)
+          debugPrint('_syncUserWithBackend: Failed to get ID token');
         return;
       }
 
       // Set the ID token on API client for future requests
       _apiClient.setAuthToken(idToken);
-      if (kDebugMode) debugPrint('_syncUserWithBackend: ID token set on API client');
+      if (kDebugMode)
+        debugPrint('_syncUserWithBackend: ID token set on API client');
 
       // Sync with backend (creates user if not exists)
       final response = await _authApiService.firebaseAuth(idToken: idToken);
-      if (kDebugMode) debugPrint(
-        '_syncUserWithBackend: Backend sync success=${response.success}',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '_syncUserWithBackend: Backend sync success=${response.success}',
+        );
 
       if (response.success && response.userId != null) {
         // Save user data locally
@@ -213,7 +220,8 @@ class AuthRepository {
           displayName: response.displayName ?? user.displayName,
           verified: user.emailVerified,
         );
-        if (kDebugMode) debugPrint('_syncUserWithBackend: User data saved locally');
+        if (kDebugMode)
+          debugPrint('_syncUserWithBackend: User data saved locally');
 
         _ensureTokenRefreshListener();
 
@@ -221,8 +229,9 @@ class AuthRepository {
         await _registerDeviceToken();
       }
     } catch (e) {
-      if (kDebugMode) debugPrint('_syncUserWithBackend: Error syncing with backend: $e');
-      // Don't fail auth if backend sync fails
+      if (kDebugMode)
+        debugPrint('_syncUserWithBackend: Error syncing with backend: $e');
+      // Keep Firebase login successful even if backend is transiently unavailable.
     }
   }
 
@@ -236,23 +245,26 @@ class AuthRepository {
       final platform = _notificationPlatform();
 
       if (deviceToken != null) {
-        if (kDebugMode) debugPrint(
-          '_registerDeviceToken: Got FCM token ${deviceToken.substring(0, 20)}...',
-        );
+        if (kDebugMode)
+          debugPrint(
+            '_registerDeviceToken: Got FCM token ${deviceToken.substring(0, 20)}...',
+          );
 
         // Save locally
         await _tokenStorage.saveDeviceToken(deviceToken);
 
         // Register with backend
+        // Backend upsert makes this call idempotent across reinstalls/token rotations.
         final response = await _authApiService.registerDeviceToken(
           token: deviceToken,
           installationId: installationId,
           platform: platform,
         );
 
-        if (kDebugMode) debugPrint(
-          '_registerDeviceToken: Backend response success=${response.success}',
-        );
+        if (kDebugMode)
+          debugPrint(
+            '_registerDeviceToken: Backend response success=${response.success}',
+          );
       } else {
         if (kDebugMode) debugPrint('_registerDeviceToken: FCM token is null');
       }
@@ -272,44 +284,51 @@ class AuthRepository {
         installationId: installationId,
         platform: platform,
       );
-      if (kDebugMode) debugPrint(
-        '_deleteDeviceToken: Backend response success=${response.success}',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '_deleteDeviceToken: Backend response success=${response.success}',
+        );
     } catch (e) {
-      if (kDebugMode) debugPrint('_deleteDeviceToken: Failed to delete from backend: $e');
+      if (kDebugMode)
+        debugPrint('_deleteDeviceToken: Failed to delete from backend: $e');
     }
 
     try {
       await FirebaseMessaging.instance.deleteToken();
+      // Local token deletion ensures a fresh token on next sign-in session.
       if (kDebugMode) debugPrint('_deleteDeviceToken: Deleted Firebase token');
     } catch (e) {
-      if (kDebugMode) debugPrint('_deleteDeviceToken: Failed to delete Firebase token: $e');
+      if (kDebugMode)
+        debugPrint('_deleteDeviceToken: Failed to delete Firebase token: $e');
     }
   }
 
   void _ensureTokenRefreshListener() {
     if (_tokenRefreshSubscription != null) {
+      // Listener must be singleton to prevent duplicate backend registrations.
       return;
     }
 
-    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
-      (newToken) async {
-        if (kDebugMode) debugPrint(
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen((
+      newToken,
+    ) async {
+      if (kDebugMode)
+        debugPrint(
           'AuthRepository: FCM token refreshed ${newToken.substring(0, 20)}...',
         );
-        await _tokenStorage.saveDeviceToken(newToken);
+      await _tokenStorage.saveDeviceToken(newToken);
 
-        if (!isSignedIn) {
-          return;
-        }
+      if (!isSignedIn) {
+        return;
+      }
 
-        try {
-          await _registerDeviceToken();
-        } catch (e) {
-          if (kDebugMode) debugPrint('AuthRepository: Failed to sync refreshed token: $e');
-        }
-      },
-    );
+      try {
+        await _registerDeviceToken();
+      } catch (e) {
+        if (kDebugMode)
+          debugPrint('AuthRepository: Failed to sync refreshed token: $e');
+      }
+    });
   }
 
   String _notificationPlatform() {

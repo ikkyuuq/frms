@@ -26,6 +26,7 @@ let messaging: Messaging | null = null;
 try {
   messaging = getMessaging(app);
 } catch {
+  // Browsers without service worker/push support should keep core app functional.
   console.warn("FCM not supported in this browser");
 }
 export { messaging, getToken, onMessage, deleteToken };

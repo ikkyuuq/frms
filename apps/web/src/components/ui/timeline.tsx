@@ -44,6 +44,7 @@ export function Timeline({ items, className }: TimelineProps) {
     <div className={cn("space-y-0", className)}>
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
+        // Default to pending so partial payloads still render safely.
         const status = item.status || "pending";
         const styles = statusStyles[status];
 
@@ -126,6 +127,7 @@ export function StepIndicator({
       <div className="overflow-x-auto scrollbar-none -mx-1 px-1">
         <div
           className="flex items-start"
+          // Keep each step readable on narrow screens instead of squashing labels.
           style={{ minWidth: `${steps.length * 4.5}rem` }}
         >
           {steps.map((step, index) => {
@@ -143,6 +145,7 @@ export function StepIndicator({
                   <div
                     className={cn(
                       "absolute left-1/2 top-3 h-0.5 w-full",
+                      // Connectors represent completed progress, not "current" state.
                       isCompleted ? "bg-success-500" : "bg-gray-200",
                     )}
                   />

@@ -43,6 +43,7 @@ class _EmailVerificationScreenState
   }
 
   void _startCheckTimer() {
+    // Poll because the verification action happens outside the app (email link).
     _checkTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       _checkVerificationStatus();
     });
@@ -67,6 +68,7 @@ class _EmailVerificationScreenState
       final authRepo = ref.read(authRepositoryProvider);
       await authRepo.reloadUser();
       if (authRepo.isEmailVerified) {
+        // Stop polling immediately to avoid duplicate snackbars/navigation.
         _checkTimer?.cancel();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

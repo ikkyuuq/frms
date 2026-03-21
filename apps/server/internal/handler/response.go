@@ -20,6 +20,8 @@ func respondJSON(w http.ResponseWriter, statusCode int, response APIResponse) {
 	w.WriteHeader(statusCode)
 	if err := json.NewEncoder(w).Encode(response); err != nil {
 		log := util.GetLogger()
+		// Header/status are already sent at this point; we can only log encoding
+		// failure and let connection close naturally.
 		log.Error().Err(err).Msg("Failed to encode JSON response")
 	}
 }

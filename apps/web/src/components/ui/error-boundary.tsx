@@ -17,6 +17,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromError(error: Error): State {
+    // Store the thrown error so fallback UI can expose actionable diagnostics.
     return { hasError: true, error };
   }
 
@@ -33,6 +34,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </p>
           <button
             onClick={() => this.setState({ hasError: false, error: null })}
+            // Local reset is preferred over full reload to preserve in-memory app state.
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             Try again

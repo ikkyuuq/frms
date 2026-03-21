@@ -42,6 +42,7 @@ import 'auth_state.dart';
 /// ```
 class AuthNotifier extends Notifier<AuthState> {
   StreamSubscription<User?>? _authSubscription;
+  // Guards one-time startup token initialization per signed-in session.
   bool _isInitialized = false;
 
   AuthRepository get _repository => ref.read(authRepositoryProvider);
@@ -77,7 +78,8 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       _isInitialized = true;
       await _repository.initialize();
-      if (kDebugMode) debugPrint('AuthProvider: Auth initialized, token refreshed');
+      if (kDebugMode)
+        debugPrint('AuthProvider: Auth initialized, token refreshed');
 
       // Now transition to fully authenticated state
       state = Authenticated(user);
@@ -95,6 +97,7 @@ class AuthNotifier extends Notifier<AuthState> {
   /// Listen to Firebase auth state changes
   void _listenToAuthChanges() {
     _authSubscription?.cancel();
+    // Replace any prior subscription to avoid duplicate state transitions.
     _authSubscription = _repository.authStateChanges.listen(
       (user) async {
         if (user != null) {
@@ -126,7 +129,8 @@ class AuthNotifier extends Notifier<AuthState> {
       );
       if (kDebugMode) debugPrint('AuthProvider: Location tracking started');
     } catch (e) {
-      if (kDebugMode) debugPrint('AuthProvider: Failed to start location tracking: $e');
+      if (kDebugMode)
+        debugPrint('AuthProvider: Failed to start location tracking: $e');
     }
   }
 
@@ -137,11 +141,13 @@ class AuthNotifier extends Notifier<AuthState> {
       locationTracking.stopTracking();
       if (kDebugMode) debugPrint('AuthProvider: Location tracking stopped');
     } catch (e) {
-      if (kDebugMode) debugPrint('AuthProvider: Failed to stop location tracking: $e');
+      if (kDebugMode)
+        debugPrint('AuthProvider: Failed to stop location tracking: $e');
     }
   }
 
   void _clearSessionState() {
+    // Invalidate user-scoped providers so next account/session cannot see stale data.
     ref.invalidate(backendUserProvider);
     ref.invalidate(emergencyProvider);
     ref.invalidate(emergencyStreamProvider);
@@ -198,6 +204,7 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> signOut() async {
     try {
       await _repository.signOut();
+      // Final auth state is emitted by the auth stream listener.
       // State will be updated by the auth stream listener
     } catch (e) {
       state = AuthError('Sign out failed', e);

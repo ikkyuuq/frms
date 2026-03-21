@@ -29,6 +29,7 @@ export function Slider({ value, min, max, step = 1, onChange, className }: Slide
       </div>
       <div
         className="pointer-events-none absolute top-0 left-0 h-1.5 rounded-full bg-primary-500"
+        // Overlay fill mirrors value for themes where native range track styling is inconsistent.
         style={{ width: `${pct}%` }}
       />
     </div>

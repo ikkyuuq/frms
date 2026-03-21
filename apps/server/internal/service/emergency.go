@@ -67,6 +67,8 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		log.Error().Err(err).Str("firebase_uid", firebaseUID).Msg("Failed to check recent emergency")
 		return fmt.Errorf("failed to check recent emergency: %w", err)
 	}
+	// Enforce one active request per user to avoid duplicate dispatch fan-out when
+	// mobile clients retry on weak networks.
 	if recent != nil {
 		return fmt.Errorf("emergency already active - please wait for response")
 	}
@@ -92,6 +94,8 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		if !rollbackNeeded {
 			return
 		}
+		// Emergency trigger spans multiple systems (DB, alerts, RTDB); rollback keeps
+		// partial failures from leaving responders with orphaned records.
 		s.rollbackFailedTrigger(emergency.ID, createdAlertID)
 	}()
 
@@ -188,6 +192,8 @@ func (s *EmergencyService) AcceptEmergency(ctx context.Context, emergencyID, use
 
 	s.logEvent(ctx, emergencyID, &userID, "accepted", &oldStatus, strPtr("accepted"), nil)
 
+	// Post-write reload is best-effort for richer sync payloads (joined names);
+	// acceptance itself has already succeeded even if this query fails.
 	updated, _ := s.emergencyRepo.FindByIDWithNames(ctx, emergencyID)
 	if updated != nil {
 		s.syncToFirebase(ctx, updated, "set")
@@ -450,6 +456,8 @@ func (s *EmergencyService) ResolveEmergency(ctx context.Context, emergencyID, ac
 		map[string]any{"resolution_notes": notes})
 
 	if s.dbClient != nil {
+		// Resolution removes active-map projection only; canonical history remains
+		// in SQL and event log tables.
 		path := fmt.Sprintf("emergencies/%s", emergencyID)
 		if err := s.dbClient.Remove(ctx, path); err != nil {
 			log.Error().Err(err).Str("id", emergencyID).Msg("Failed to remove from Firebase RTDB")
@@ -595,6 +603,8 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 			return nil, err
 		}
 		if authority == nil {
+			// Responder admins without a bound authority are treated as global triage:
+			// they only see pending emergencies, never authority-owned in-progress ones.
 			allEmergencies, err := s.emergencyRepo.FindNearby(ctx)
 			if err != nil {
 				return nil, err
@@ -615,10 +625,13 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 
 		var visible []model.Emergency
 		for _, e := range allEmergencies {
+			// Pending items are always visible so any authority can claim them first.
 			if e.Status == model.EmergencyStatusPending {
 				visible = append(visible, e)
 				continue
 			}
+			// Non-pending emergencies are restricted to the owning authority to avoid
+			// conflicting actions across independent responder organizations.
 			if e.AuthorityID != nil && *e.AuthorityID == authority.ID {
 				visible = append(visible, e)
 			}
@@ -649,6 +662,8 @@ func (s *EmergencyService) FindForUser(ctx context.Context, user *model.User) ([
 // CanUserViewEmergency checks if a user can view a specific emergency.
 func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
 	if user.HasRole(model.UserRoleResponderAdmin) {
+		// Responder-admin listing is already authority-scoped in FindForUser; keep
+		// detail checks permissive to avoid mismatches between list/detail screens.
 		return true
 	}
 
@@ -674,6 +689,8 @@ func (s *EmergencyService) CanUserViewEmergency(ctx context.Context, user *model
 // CanUserActOnEmergency checks if a user can take actions on an emergency.
 func (s *EmergencyService) CanUserActOnEmergency(ctx context.Context, user *model.User, emergency *model.Emergency) bool {
 	if user.HasRole(model.UserRoleResponderAdmin) {
+		// Action-level authority ownership constraints are validated in specific
+		// mutating methods (accept/assign/cancel), not in this coarse gate.
 		return true
 	}
 
@@ -706,6 +723,8 @@ func (s *EmergencyService) FindRecentByUser(ctx context.Context, firebaseUID str
 		log.Info().Str("emergency_id", emergency.ID).Msg("Emergency expired, marking")
 		oldStatus := string(emergency.Status)
 		emergency.Status = model.EmergencyStatusExpired
+		// Expiry is enforced server-side so stale clients cannot keep a pending
+		// emergency alive beyond the SLA window.
 		s.emergencyRepo.UpdateStatus(ctx, emergency.ID, model.EmergencyStatusExpired)
 		s.logEvent(ctx, emergency.ID, nil, "expired", &oldStatus, strPtr("expired"), nil)
 		s.syncToFirebase(ctx, emergency, "delete")
@@ -770,6 +789,7 @@ func (s *EmergencyService) expirePendingEmergencies(ctx context.Context) {
 
 		s.logEvent(ctx, emergency.ID, nil, "expired", &oldStatus, strPtr("expired"), nil)
 		emergency.Status = model.EmergencyStatusExpired
+		// Delete from RTDB so map clients stop rendering outdated active incidents.
 		s.syncToFirebase(ctx, emergency, "delete")
 	}
 }
@@ -779,6 +799,8 @@ func (s *EmergencyService) syncEmergencyStrict(ctx context.Context, emergency *m
 		return nil
 	}
 
+	// Trigger path requires RTDB consistency; unlike best-effort sync helpers this
+	// returns errors so callers can rollback end-to-end.
 	path := fmt.Sprintf("emergencies/%s/info", emergency.ID)
 	if err := s.dbClient.Set(ctx, path, emergency); err != nil {
 		return err
@@ -793,6 +815,8 @@ func (s *EmergencyService) rollbackFailedTrigger(emergencyID, alertID string) {
 	rollbackCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// Rollback uses a detached timeout-bound context so cleanup can still run even
+	// when the original request context has already been cancelled.
 	if alertID != "" && s.alertService != nil {
 		if err := s.alertService.DeleteAlert(rollbackCtx, alertID); err != nil {
 			log.Error().Err(err).Str("alert_id", alertID).Msg("Failed to rollback alert")

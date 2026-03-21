@@ -24,6 +24,7 @@ func decodeCACert(ca string) []byte {
 	}
 	// Check if it looks like base64 (single line, no PEM headers visible)
 	if !strings.Contains(ca, "BEGIN CERTIFICATE") {
+		// Support envs that inject CA material as base64 to avoid multiline secrets.
 		decoded, err := base64.StdEncoding.DecodeString(ca)
 		if err == nil {
 			return decoded
@@ -90,6 +91,8 @@ func (s *MQTTService) Start(ctx context.Context) error {
 		if s.config.Topic != "" {
 			topic = s.config.Topic
 		}
+		// Subscription happens on every reconnect callback so the consumer recovers
+		// even if broker state is reset.
 
 		token := client.Subscribe(topic, 1, s.messageHandler)
 		if token.Wait() && token.Error() != nil {
@@ -140,6 +143,8 @@ func (s *MQTTService) messageHandler(client mqtt.Client, msg mqtt.Message) {
 
 	log.Debug().
 		Str("topic", msg.Topic()).
+		// Full payload logging stays at debug level for troubleshooting parser
+		// mismatches and should be disabled in production log verbosity.
 		Str("payload", string(msg.Payload())).
 		Msg("Received MQTT message")
 
@@ -183,7 +188,8 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 		Str("id", telemetry.DeviceID).
 		Msg("Processing telemetry for device")
 
-	// Create context with timeout for DB operations
+	// Use detached short-lived context so telemetry ingestion is bounded even if
+	// broker callback outlives upstream request scopes.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	device, err := s.deviceRepo.FindByDeviceID(ctx, telemetry.DeviceID)
@@ -204,11 +210,14 @@ func (s *MQTTService) ProcessTelemetry(topic string, payload []byte) error {
 	}
 
 	if telemetry.WaterSurfaceDistance == nil {
+		// Distance drives severity and flood logic; reject payloads that cannot be
+		// interpreted safely instead of inferring a potentially dangerous default.
 		return fmt.Errorf("missing water_surface_distance in payload")
 	}
 	distance := *telemetry.WaterSurfaceDistance
 
 	if telemetry.Severity == "" {
+		// Backfill severity for older firmware that only reports raw measurements.
 		telemetry.Severity = util.CreateSeverity(distance, device.Threshold)
 	}
 
@@ -286,7 +295,8 @@ func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 		return fmt.Errorf("missing id in payload")
 	}
 
-	// Create context with timeout
+	// Configure packets are processed out-of-band from HTTP requests, so enforce
+	// an explicit timeout to prevent slow DB operations from blocking MQTT loops.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	log.Info().Str("id", configurePayload.DeviceID).Msg("Processing device status/registration")
@@ -295,7 +305,8 @@ func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 	device, err := s.deviceRepo.FindByDeviceID(ctx, configurePayload.DeviceID)
 	if err != nil {
 		// Assume "no rows" error means device doesn't exist.
-		// Default values for new device
+		// Default values keep newly registered devices inert until an explicit
+		// threshold/config arrives, preventing accidental false alarms.
 		newDevice := &model.Device{
 			DeviceID:  configurePayload.DeviceID,
 			Status:    model.DeviceStatusActive,
@@ -330,6 +341,8 @@ func (s *MQTTService) ProcessConfigure(topic string, payload []byte) error {
 		}
 	} else {
 		// Device exists - merge incoming fields with existing values
+		// Merge strategy is partial-update friendly for constrained devices that
+		// only send changed fields in each configure packet.
 		status := device.Status
 		if configurePayload.Status != "" {
 			status = configurePayload.Status

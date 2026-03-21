@@ -50,5 +50,7 @@ export const ROLE_LEVEL: Record<UserRole, number> = {
 
 export function hasRole(user: User | null, minRole: UserRole): boolean {
   if (!user) return false;
+  // Numeric comparison keeps authorization checks consistent across route guards,
+  // menu rendering, and action-level permission gates.
   return ROLE_LEVEL[user.role] >= ROLE_LEVEL[minRole];
 }

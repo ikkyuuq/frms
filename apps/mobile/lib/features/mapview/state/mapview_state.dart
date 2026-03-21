@@ -27,6 +27,7 @@ enum MarkerAlertSeverity {
       'danger' => MarkerAlertSeverity.danger,
       'warning' => MarkerAlertSeverity.warning,
       'info' => MarkerAlertSeverity.info,
+      // Unknown values degrade to neutral marker styling instead of warning red.
       _ => MarkerAlertSeverity.none,
     };
   }

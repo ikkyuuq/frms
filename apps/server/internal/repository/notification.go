@@ -35,6 +35,8 @@ func (r *NotificationRepository) UpdateNotificationStatus(ctx context.Context, n
 	log := util.GetLogger()
 
 	query := `UPDATE notifications SET status = $1 WHERE id = $2`
+	// NOTE: sent_at is not updated here; channel pipelines currently use status as
+	// delivery signal and leave precise send timestamps to future enhancement.
 	_, err := r.db.Exec(ctx, query, string(notificationStatus), notificationID)
 	if err != nil {
 		log.Error().Err(err).Str("id", notificationID).Str("status", string(notificationStatus)).Msg("Failed to update notification status")
@@ -105,6 +107,7 @@ func (r *NotificationRepository) FindNotificationsRecent(ctx context.Context, li
 func (r *NotificationRepository) HasNotification(ctx context.Context, alertID, userID string) (bool, error) {
 	var count int
 	query := `SELECT COUNT(*) FROM notifications WHERE alert_id = $1 AND user_id = $2`
+	// Existence check underpins idempotent fan-out in NotificationService loops.
 	err := r.db.QueryRow(ctx, query, alertID, userID).Scan(&count)
 	if err != nil {
 		return false, err
@@ -158,6 +161,7 @@ func (r *NotificationRepository) FindNotificationByUserID(ctx context.Context, u
 func (r *NotificationRepository) FindNotificationsWithAlertByUserID(ctx context.Context, userID string) ([]model.NotificationWithAlert, error) {
 	log := util.GetLogger()
 
+	// Join with alerts to give clients one payload per row and avoid N+1 fetches.
 	query := `
 		SELECT 
 			n.id, n.alert_id, n.user_id, n.channel, n.status, n.is_read, n.error_message, n.sent_at, n.created_at,
@@ -193,7 +197,7 @@ func (r *NotificationRepository) FindNotificationsWithAlertByUserID(ctx context.
 			return nil, fmt.Errorf("failed to scan notification with alert: %w", err)
 		}
 
-		// Handle nullable error_message
+		// Keep nullable error details only when channel delivery failed.
 		if errorMessage != nil {
 			nwa.ErrorMessage = *errorMessage
 		}

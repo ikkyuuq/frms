@@ -7,6 +7,7 @@
 
 export 'home_provider.dart';
 
-// Re-export auth and weather for convenience when building home screens
+// Re-export feature dependencies so home screens can import one barrel without
+// leaking deep path knowledge into presentation code.
 export '../auth/auth.dart';
 export '../weather/weather.dart';

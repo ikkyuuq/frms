@@ -106,6 +106,8 @@ func (s *NotificationService) SendAlertToNearbyUsers(ctx context.Context, alert 
 			continue
 		}
 
+		// Emergency broadcasts intentionally bypass user channel preferences so
+		// critical incidents are not muted by opt-out settings.
 		var sent bool
 		if isEmergencyBroadcast {
 			// Force emergency broadcast so nearby users are always notified.
@@ -186,6 +188,8 @@ func (s *NotificationService) NotifyAuthorities(ctx context.Context, alert *mode
 			continue
 		}
 
+		// Authorities are sent through every viable channel to maximize delivery
+		// during escalation workflows.
 		sent := s.sendToUserAllChannels(ctx, user, alert)
 		if sent {
 			notifiedCount++
@@ -272,6 +276,7 @@ func (s *NotificationService) sendToUser(ctx context.Context, user *model.User, 
 			if len(tokens) == 0 {
 				continue
 			}
+			// Clone to avoid mutating shared user state that may be reused by callers.
 			copyUser := *user
 			copyUser.DeviceTokens = tokens
 			targetUser = &copyUser
@@ -319,6 +324,7 @@ func (s *NotificationService) sendToUserAllChannels(ctx context.Context, user *m
 			if len(tokens) == 0 {
 				continue
 			}
+			// Clone to avoid leaking transient token lists into cached user objects.
 			copyUser := *user
 			copyUser.DeviceTokens = tokens
 			targetUser = &copyUser
@@ -348,7 +354,8 @@ func (s *NotificationService) deliverViaChannel(
 		return false
 	}
 
-	// Create pending notification record
+	// Persist first so we keep an auditable delivery attempt even when channel
+	// transport fails after this point.
 	notification := &model.Notification{
 		UserID:    user.ID,
 		AlertID:   alert.ID,
@@ -365,7 +372,7 @@ func (s *NotificationService) deliverViaChannel(
 		return false
 	}
 
-	// Attempt delivery
+	// Attempt delivery after persistence to preserve idempotency checks.
 	if err := ch.Send(ctx, user, alert); err != nil {
 		log.Error().Err(err).
 			Str("user_id", user.ID).
@@ -400,6 +407,8 @@ func (s *NotificationService) isChannelEnabledForUser(channelType model.Notifica
 
 // shouldNotifyBySeverity checks if alert severity meets user's threshold.
 func shouldNotifyBySeverity(alertSeverity model.AlertSeverity, userThreshold string) bool {
+	// "warning" is treated as equivalent to "danger" for backward compatibility
+	// with clients that still send warning as their threshold value.
 	levels := map[string]int{"info": 1, "warning": 2, "danger": 2, "critical": 3}
 
 	alertLevel := levels[string(alertSeverity)]
@@ -461,6 +470,8 @@ func (s *NotificationService) CountUnreadByUserID(ctx context.Context, userID st
 
 // toSet converts a string slice to a set (map)
 func toSet(ids []string) map[string]bool {
+	// Duplicate IDs naturally collapse to one key, which keeps exclusion checks
+	// deterministic even when upstream inputs contain repeats.
 	m := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		m[id] = true

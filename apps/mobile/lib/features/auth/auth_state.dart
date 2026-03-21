@@ -29,6 +29,8 @@ class Authenticated extends AuthState {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
+    // UID equality keeps auth-state comparisons stable across token/profile
+    // refreshes for the same signed-in account.
     return other is Authenticated && other.user.uid == user.uid;
   }
 

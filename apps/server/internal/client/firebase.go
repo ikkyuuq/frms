@@ -36,6 +36,8 @@ func NewFirebaseApp(ctx context.Context, cfg *config.FirebaseConfig) *Firebase {
 
 	app, err := firebase.NewApp(ctx, &config, opt)
 	if err != nil {
+		// Firebase clients are foundational dependencies for auth/RTDB/FCM paths,
+		// so startup fails fast instead of running with partial capabilities.
 		log.Fatal().Err(err).Msg("Error initializing firebase app")
 	}
 
@@ -137,6 +139,8 @@ func (c *DatabaseClient) Remove(ctx context.Context, path string) error {
 
 func (c *DatabaseClient) Clear(ctx context.Context) error {
 	ref := c.client.NewRef("")
+	// Root delete is intentionally scoped to the configured RTDB instance used by
+	// environment cleanup tooling.
 	if err := ref.Delete(ctx); err != nil {
 		return err
 	}
@@ -152,6 +156,8 @@ func (c *MessagingClient) SendNotification(ctx context.Context, token string, ti
 	// Merge extra data into the payload (e.g. emergency_id, team_id, type)
 	for _, extra := range extraData {
 		for k, v := range extra {
+			// Caller-supplied keys can override defaults when channel-specific payload
+			// fields are required by clients.
 			data[k] = v
 		}
 	}
@@ -215,6 +221,8 @@ func (c *MessagingClient) SendMulticastNotification(ctx context.Context, tokens 
 		}
 	}
 
+	// SendEachForMulticast provides per-token outcomes so callers can invalidate
+	// bad tokens without dropping the whole batch.
 	_, err := c.client.SendEachForMulticast(ctx, &messaging.MulticastMessage{
 		Notification: &messaging.Notification{
 			Title: title,
@@ -250,6 +258,8 @@ func (c *MessagingClient) SendMulticastNotification(ctx context.Context, tokens 
 }
 
 func (c *MessagingClient) SendTopicNotification(ctx context.Context, topic string, title string, body string) error {
+	// Topic sends are used for coarse-grained fan-out (e.g. broadcast) where
+	// per-user token selection is unnecessary.
 	_, err := c.client.Send(ctx, &messaging.Message{
 		Notification: &messaging.Notification{
 			Title: title,

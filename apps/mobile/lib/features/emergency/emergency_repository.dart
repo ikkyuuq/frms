@@ -62,6 +62,8 @@ class EmergencyRepository {
       return Emergency.fromJson(data);
     } catch (e) {
       debugPrint('EmergencyRepository.getMyEmergency error: $e');
+      // Fail soft here so app startup can continue even if this optional call
+      // races with token refresh/network transitions.
       return null;
     }
   }
@@ -99,7 +101,8 @@ class EmergencyRepository {
       final data = response['data'] as List<dynamic>?;
       if (data == null) return [];
 
-      // Filter to only include emergencies that have a team assigned
+      // Server endpoint is shared; client-side filter keeps responder inbox focused
+      // on actionable team-linked incidents.
       final emergencies = data
           .map((e) => Emergency.fromJson(e as Map<String, dynamic>))
           .where((e) => e.teamAssignments.isNotEmpty)
@@ -265,7 +268,8 @@ class EmergencyRepository {
           final node = entry.value as Map<dynamic, dynamic>?;
           if (node == null) continue;
 
-          // Server stores at emergencies/{id}/info
+          // Server sync format may store payload under `info`; support both shapes
+          // so schema migrations do not break map streams.
           Map<dynamic, dynamic> emergencyData;
           if (node.containsKey('info')) {
             emergencyData = node['info'] as Map<dynamic, dynamic>;
@@ -275,6 +279,7 @@ class EmergencyRepository {
 
           emergencies.add(Emergency.fromRtdb(emergencyData));
         } catch (e) {
+          // Skip malformed nodes instead of dropping the full stream update.
           debugPrint('watchAllEmergencies: failed to parse entry: $e');
         }
       }
@@ -289,8 +294,7 @@ class EmergencyRepository {
       final data = event.snapshot.value as Map<dynamic, dynamic>?;
       if (data == null) return null;
 
-      // The RTDB stores the full emergency object directly
-      // (or under an 'info' key depending on server sync format)
+      // RTDB may contain either direct payload or `{info: ...}` wrapper.
       Map<dynamic, dynamic> emergencyData;
       if (data.containsKey('info')) {
         emergencyData = data['info'] as Map<dynamic, dynamic>;

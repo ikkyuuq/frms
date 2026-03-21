@@ -51,6 +51,7 @@ func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Al
 		if err := c.messaging.SendNotification(ctx, token, title, body, extraData); err != nil {
 			lastErr = err
 			if IsInvalidFCMToken(err) && c.endpointRepo != nil {
+				// Mark invalid eagerly so future fan-out skips dead endpoints.
 				if markErr := c.endpointRepo.MarkTokenInvalid(ctx, token, err.Error()); markErr != nil {
 					log.Error().Err(markErr).Msg("Failed to mark FCM token invalid")
 				}
@@ -72,6 +73,8 @@ func (c *FCMChannel) Send(ctx context.Context, user *model.User, alert *model.Al
 		}
 		return fmt.Errorf("failed to send to all FCM endpoints")
 	}
+	// Partial success is treated as success so one stale token does not block
+	// delivery to the user's other active installations.
 
 	return nil
 }
@@ -162,6 +165,7 @@ func uniqueTokens(tokens []string) []string {
 			continue
 		}
 		seen[token] = struct{}{}
+		// Preserve first-seen order to keep send attempts deterministic for logs.
 		unique = append(unique, token)
 	}
 

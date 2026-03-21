@@ -22,6 +22,7 @@ function buildReadingQuery(params: ReadingQueryOptions) {
     query.set("end_time", params.endTime);
   }
   if (params.sliceMinutes != null) {
+    // Slice controls server-side aggregation windows used by trend charts.
     query.set("slice_minutes", String(params.sliceMinutes));
   }
   if (params.samples != null) {
@@ -35,7 +36,10 @@ function buildReadingQuery(params: ReadingQueryOptions) {
 export const deviceService = {
   list: () => apiFetch<Device[]>("/devices"),
   get: (id: string) => apiFetch<Device>(`/devices/${id}`),
+  // Defaults to 50 rows to keep chart hydration fast on initial page load.
   getReadings: (deviceId: string, limitOrOptions: number | ReadingQueryOptions = 50) => {
+    // Backward-compatible overload lets older callers pass a simple limit while
+    // newer dashboards can request time-bounded slices.
     const query =
       typeof limitOrOptions === "number"
         ? buildReadingQuery({ limit: limitOrOptions })

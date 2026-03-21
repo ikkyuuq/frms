@@ -6,6 +6,8 @@ const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
     <div
       ref={ref}
       className={cn(
+        // Baseline card style is intentionally neutral so feature pages can layer
+        // urgency/status color accents without fighting defaults.
         "rounded-xl border border-gray-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900",
         className,
       )}

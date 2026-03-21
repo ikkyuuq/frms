@@ -8,6 +8,7 @@ export function useEmergencyRealtime(emergencyId: string | undefined) {
   const [data, setData] = useState<Emergency | null>(null);
 
   useEffect(() => {
+    // Skip subscription setup until route/query state has resolved an ID.
     if (!emergencyId) return;
     const dbRef = ref(db, `emergencies/${emergencyId}/info`);
     const unsub = onValue(dbRef, (snapshot) => {
@@ -24,6 +25,8 @@ export function useAllEmergenciesRealtime() {
   const [data, setData] = useState<Record<string, Emergency>>({});
 
   useEffect(() => {
+    // Limit protects the page from full-tree snapshots when historical emergency
+    // data grows over time.
     const dbRef = query(ref(db, "emergencies"), orderByKey(), limitToLast(100));
     const unsub = onValue(dbRef, (snapshot) => {
       const val = snapshot.val();
@@ -33,6 +36,8 @@ export function useAllEmergenciesRealtime() {
       }
       const result: Record<string, Emergency> = {};
       for (const [id, entry] of Object.entries(val)) {
+        // We only expose the normalized info node to keep hook consumers decoupled
+        // from RTDB implementation details.
         const info = (entry as Record<string, unknown>)?.info;
         if (info) result[id] = info as Emergency;
       }
@@ -48,6 +53,7 @@ export function useDeviceReadingsRealtime() {
   const [data, setData] = useState<Record<string, DeviceReading>>({});
 
   useEffect(() => {
+    // Keep this bounded because each device node includes metadata plus latest reading.
     const dbRef = query(ref(db, "devices"), orderByKey(), limitToLast(200));
     const unsub = onValue(dbRef, (snapshot) => {
       const val = snapshot.val();

@@ -51,6 +51,7 @@ func (c *EmailChannel) SendBatch(ctx context.Context, users []*model.User, alert
 
 // formatEmailContent creates a subject and body for email notifications.
 func formatEmailContent(alert *model.Alert) (subject, content string) {
+	// Keep subject compact for inbox triage; detailed context goes in body.
 	subject = fmt.Sprintf("[%s Alert] %s", strings.ToUpper(string(alert.Severity)), alert.Event)
 
 	content = fmt.Sprintf("Alert: %s\nSeverity: %s\nMessage: %s",

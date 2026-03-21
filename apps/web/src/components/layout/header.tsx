@@ -31,6 +31,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         {isSupported && permissionState === "default" && (
           <button
             onClick={requestPermission}
+            // Prompt only when permission is undecided to avoid noisy repeated asks.
             className="hidden items-center gap-2 rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 hover:bg-primary-100 dark:bg-primary-900/20 dark:text-primary-400 dark:hover:bg-primary-900/30 sm:flex"
           >
             <BellRing className="h-3.5 w-3.5" />

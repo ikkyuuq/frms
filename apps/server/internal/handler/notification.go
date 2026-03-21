@@ -39,6 +39,7 @@ func (h *NotificationHandler) GetNotificationsByID(w http.ResponseWriter, r *htt
 
 	// Ownership check: notification must belong to authenticated user
 	if notification.UserID != user.ID {
+		// Return forbidden to block cross-user reads even when ID is valid.
 		respondError(w, http.StatusForbidden, "Forbidden")
 		return
 	}
@@ -57,6 +58,8 @@ func (h *NotificationHandler) GetUserNotifications(w http.ResponseWriter, r *htt
 
 	notifications, err := h.notificationService.FindUserNotificationsWithAlerts(r.Context(), user.ID)
 	if err != nil {
+		// Repository/service errors are treated as read failures rather than empty
+		// lists so clients can surface retry states.
 		respondNotFound(w, "Notifications not found")
 		return
 	}
@@ -86,6 +89,7 @@ func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if notification.UserID != user.ID {
+		// Keep write permissions scoped to the owner to prevent read-state tampering.
 		respondError(w, http.StatusForbidden, "Forbidden")
 		return
 	}

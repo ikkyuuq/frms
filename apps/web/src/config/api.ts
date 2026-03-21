@@ -4,6 +4,8 @@ import { API_BASE_URL } from "./constants";
 async function getToken(): Promise<string | null> {
   const user = auth.currentUser;
   if (!user) return null;
+  // Let Firebase SDK decide refresh timing; forcing refresh on every request
+  // would add latency and extra auth traffic.
   return user.getIdToken();
 }
 
@@ -19,6 +21,8 @@ export async function apiFetch<T>(
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const controller = new AbortController();
+  // Frontend timeout is intentionally shorter than most infra timeouts so the UI
+  // can recover quickly instead of waiting for hung connections.
   const timeout = setTimeout(() => controller.abort(), 30000);
 
   let res: Response;
@@ -32,6 +36,8 @@ export async function apiFetch<T>(
     clearTimeout(timeout);
   }
 
+  // Parse from text first so we can surface a stable error when gateways return
+  // HTML/plain responses during outages.
   const text = await res.text();
   let json: { success: boolean; message?: string; data?: unknown };
   try {
@@ -41,6 +47,7 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok || !json.success) {
+    // Backend wraps domain failures in 200 responses with success=false.
     throw new Error(json.message || `API error ${res.status}`);
   }
 

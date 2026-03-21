@@ -38,6 +38,7 @@ export default function TeamListPage() {
   const { data: allAuthorities } = useQuery({
     queryKey: ["authorities"],
     queryFn: authorityService.list,
+    // Global admin can select from every authority when creating teams.
     enabled: isSuperAdmin,
   });
 
@@ -50,6 +51,8 @@ export default function TeamListPage() {
   const availableAuthorities = isSuperAdmin
     ? allAuthorities || []
     : managedAuthorities || [];
+  // Inactive authorities are hidden to prevent new teams from being attached to
+  // retired operational scopes.
   const selectableAuthorities = availableAuthorities.filter((authority) => authority.is_active);
 
   const { data: teams, isLoading } = useQuery({
@@ -57,6 +60,8 @@ export default function TeamListPage() {
     queryFn: teamService.list,
   });
 
+  // Keep this alias so future role/scope filtering can be introduced without
+  // touching render sections below.
   const visibleTeams = teams;
 
   const createTeam = useMutation({
@@ -73,6 +78,8 @@ export default function TeamListPage() {
       return teamService.create(payload);
     },
     onSuccess: () => {
+      // Refresh list instead of optimistic append because backend enriches team
+      // payload with computed member counts and timestamps.
       qc.invalidateQueries({ queryKey: ["teams"] });
       setShowCreate(false);
       setForm({ name: "", description: "", contact_email: "", authority_id: "" });
@@ -126,6 +133,8 @@ export default function TeamListPage() {
               onChange={(e) => setForm({ ...form, authority_id: e.target.value })}
               className="h-10"
             >
+              {/* Keep explicit placeholder option so accidental default authority
+                  selection does not create teams in the wrong scope. */}
               <option value="">Select an authority...</option>
               {selectableAuthorities.map((authority) => (
                 <option key={authority.id} value={authority.id}>

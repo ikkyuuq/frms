@@ -112,6 +112,8 @@ class TokenStorage {
     final installationId =
         '${DateTime.now().microsecondsSinceEpoch}-$randomPart';
 
+    // Persist once and reuse across sessions so backend can treat this as a
+    // stable push installation identity (independent from auth token refreshes).
     await saveInstallationId(installationId);
     return installationId;
   }
@@ -138,7 +140,8 @@ class TokenStorage {
     await _prefs.remove(_userEmailKey);
     await _prefs.remove(_userDisplayNameKey);
     await _prefs.remove(_userVerifiedKey);
-    // Keep device token as it's tied to the device, not the user
+    // Keep device token because FCM issues it per app installation; clearing it
+    // on logout would force unnecessary re-registration churn.
   }
 }
 

@@ -58,10 +58,13 @@ export default function EmergencyListPage() {
   const { data: emergencies, isLoading } = useQuery({
     queryKey: ["emergencies"],
     queryFn: emergencyService.list,
+    // Keep list hot for dispatch board workflows where status changes frequently.
     refetchInterval: 10000,
   });
 
   const filteredEmergencies = useMemo(() => {
+    // Status filtering is client-side because list endpoint currently returns
+    // one consolidated feed for board + map views.
     return emergencies?.filter((e) => {
       if (filter !== "all" && e.status !== filter) return false;
       return true;
@@ -73,6 +76,8 @@ export default function EmergencyListPage() {
 
     return {
       pending: emergencies.filter((e) => e.status === "pending").length,
+      // "Active" intentionally excludes pending so triage and in-progress counts
+      // are visible as separate operational signals.
       active: emergencies.filter((e) =>
         ["accepted", "assigned", "dispatched"].includes(e.status),
       ).length,
@@ -231,6 +236,8 @@ export default function EmergencyListPage() {
       ) : (
         <div className="grid gap-2 sm:gap-3 md:grid-cols-2">
           {filteredEmergencies.map((emergency) => {
+            // "Your Authority" badge logic mirrors detail/map screens so users
+            // see consistent ownership cues across navigation surfaces.
             const isMyAuth = !!(
               emergency.authority_id &&
               (isSuperAdmin ||

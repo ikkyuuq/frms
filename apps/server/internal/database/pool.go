@@ -29,6 +29,8 @@ func NewPool(db config.DatabaseConfig) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 
+	// Fail fast during startup so the service does not accept traffic with a
+	// broken DB connection that would only fail on first real query.
 	pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := conn.Ping(pingCtx); err != nil {

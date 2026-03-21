@@ -142,6 +142,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     });
     try {
       final authRepo = ref.read(authRepositoryProvider);
+      // Always use the latest verification ID because resending rotates it.
       final credential = PhoneAuthProvider.credential(
         verificationId: _currentVerificationId!,
         smsCode: code,
@@ -171,6 +172,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     } else if (value.isEmpty && index > 0) {
       _focusNodes[index - 1].requestFocus();
     }
+    // Auto-submit once all boxes are filled to reduce friction on mobile.
     if (_controllers.every((c) => c.text.isNotEmpty)) _verifyCode();
   }
 
@@ -250,6 +252,8 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                     height: 56,
                     child: KeyboardListener(
                       focusNode: FocusNode(),
+                      // This listener is only for hardware-key backspace handling;
+                      // text focus remains managed by _focusNodes.
                       onKeyEvent: (event) => _onKeyPressed(index, event),
                       child: TextField(
                         controller: _controllers[index],

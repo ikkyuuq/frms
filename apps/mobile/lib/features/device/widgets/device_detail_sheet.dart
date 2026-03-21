@@ -16,6 +16,7 @@ class DeviceDetailSheet extends ConsumerWidget {
     final deviceAsync = ref.watch(deviceStreamProvider(deviceId));
 
     return DraggableScrollableSheet(
+      // Start half-open to keep map context while surfacing key telemetry quickly.
       initialChildSize: 0.45,
       minChildSize: 0.3,
       maxChildSize: 0.85,
@@ -299,6 +300,8 @@ class _DeviceDetailContent extends StatelessWidget {
     final humidityA = reading?.humidityBme;
     final humidityB = reading?.humidityDht;
 
+    // Prefer averaged values for quick-glance cards while preserving per-probe
+    // readings below so calibration drift is still visible to operators.
     final avgTemp = _average(tempA, tempB);
     final avgHumidity = _average(humidityA, humidityB);
 
@@ -550,6 +553,7 @@ class _DeviceDetailContent extends StatelessWidget {
 
     final probeA = a?.toStringAsFixed(2) ?? '--';
     final probeB = b?.toStringAsFixed(2) ?? '--';
+    // Include delta only when both probes are present to flag sensor divergence.
     final delta = (a != null && b != null)
         ? ' • Δ ${(a - b).abs().toStringAsFixed(2)}$unit'
         : '';

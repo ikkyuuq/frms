@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 /// Safely convert dynamic value to double
 double _toDouble(dynamic value) {
+  // Parsing is intentionally forgiving because upstream weather payloads can vary
+  // between numeric and string values across providers/environments.
   if (value == null) return 0.0;
   if (value is double) return value;
   if (value is int) return value.toDouble();
@@ -11,6 +13,7 @@ double _toDouble(dynamic value) {
 
 /// Safely convert dynamic value to int
 int _toInt(dynamic value) {
+  // Keep integer parsing symmetric with _toDouble to avoid mixed-type crashes.
   if (value == null) return 0;
   if (value is int) return value;
   if (value is double) return value.toInt();
@@ -389,7 +392,7 @@ class WeatherData {
   });
 
   factory WeatherData.fromJson(Map<String, dynamic> json) {
-    // Handle API response format: { success, message, data: { current, hourly, daily } }
+    // Support both wrapped API responses and direct weather payloads.
     final data = json['data'] as Map<String, dynamic>? ?? json;
 
     return WeatherData(
@@ -433,6 +436,7 @@ class WeatherData {
         other.current == current &&
         other.hourly == hourly &&
         other.daily == daily &&
+        // Timestamp check ensures UI refresh when live values update in place.
         other.current.timestamp == current.timestamp;
   }
 

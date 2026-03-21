@@ -23,9 +23,14 @@ const teamSelectCols = `
 	t.contact_email, t.contact_phone, t.is_active, t.created_at, t.updated_at
 `
 
+// Keep this column list shared so every team query scans fields in the same order.
+// Any column-order change here must be mirrored in scanTeam* helpers below.
+
 // scanTeam scans a row into a Team. Assumes column order matches teamSelectCols + member_count.
 func scanTeamWithCount(scanner interface{ Scan(dest ...any) error }) (*model.Team, error) {
 	t := &model.Team{}
+	// Nullable DB columns are scanned into pointers first so we can distinguish
+	// "empty string" from actual NULL values.
 	var authorityID, description, contactEmail, contactPhone *string
 	err := scanner.Scan(
 		&t.ID, &authorityID, &t.Name, &description,
@@ -52,6 +57,7 @@ func scanTeamWithCount(scanner interface{ Scan(dest ...any) error }) (*model.Tea
 
 func scanTeam(scanner interface{ Scan(dest ...any) error }) (*model.Team, error) {
 	t := &model.Team{}
+	// Nullable DB columns are scanned into pointers first so we can preserve NULL semantics.
 	var authorityID, description, contactEmail, contactPhone *string
 	err := scanner.Scan(
 		&t.ID, &authorityID, &t.Name, &description,
@@ -229,6 +235,7 @@ func (r *TeamRepository) FindTeamsInRange(ctx context.Context, lat, lon float64)
 		      ) <= (a.response_radius_km * 1000)
 		ORDER BY t.name ASC
 	`
+	// ST_MakePoint expects (lon, lat), so parameters intentionally pass ($2, $1).
 
 	rows, err := r.db.Query(ctx, query, lat, lon)
 	if err != nil {
@@ -260,6 +267,7 @@ func (r *TeamRepository) AddMember(ctx context.Context, member *model.TeamMember
 		ON CONFLICT (team_id, user_id) DO UPDATE SET role = $3, is_active = TRUE
 		RETURNING id, joined_at
 	`
+	// Upsert allows reactivating a previously removed member without creating duplicates.
 	err := r.db.QueryRow(ctx, query,
 		member.TeamID, member.UserID, member.Role,
 	).Scan(&member.ID, &member.JoinedAt)
@@ -293,6 +301,7 @@ func (r *TeamRepository) RemoveMember(ctx context.Context, teamID, userID string
 		`UPDATE team_members SET is_active = FALSE WHERE team_id = $1 AND user_id = $2`,
 		teamID, userID,
 	)
+	// Membership removal is soft-delete so history/audit trails remain intact.
 	if err != nil {
 		log.Error().Err(err).Str("team_id", teamID).Str("user_id", userID).Msg("Failed to remove team member")
 	}
@@ -323,6 +332,7 @@ func (r *TeamRepository) FindMembers(ctx context.Context, teamID string) ([]mode
 		WHERE tm.team_id = $1 AND tm.is_active = TRUE
 		ORDER BY tm.role DESC, tm.joined_at ASC
 	`
+	// Role-first ordering keeps leads/admins at the top for operational screens.
 
 	rows, err := r.db.Query(ctx, query, teamID)
 	if err != nil {
@@ -352,6 +362,8 @@ func (r *TeamRepository) FindMembers(ctx context.Context, teamID string) ([]mode
 func (r *TeamRepository) FindTeamsByUser(ctx context.Context, userID string) ([]model.Team, error) {
 	log := util.GetLogger()
 
+	// Verbose debug lines below are intentional for role-mapping diagnostics
+	// between auth sessions and team membership joins.
 	log.Debug().Str("user_id", userID).Msg("[REPO DEBUG] FindTeamsByUser called")
 
 	query := `
@@ -362,6 +374,9 @@ func (r *TeamRepository) FindTeamsByUser(ctx context.Context, userID string) ([]
 		JOIN team_members tm ON tm.team_id = t.id
 		WHERE tm.user_id = $1 AND tm.is_active = TRUE AND t.is_active = TRUE
 	`
+	// Role is selected from team_members so clients can enforce lead-only actions
+	// without extra round trips.
+	// No explicit ORDER BY: caller treats this as a set and applies UI-level sort.
 	log.Debug().Str("query", query).Msg("[REPO DEBUG] Executing team query")
 
 	rows, err := r.db.Query(ctx, query, userID)
@@ -532,7 +547,8 @@ func (r *TeamRepository) GetTeamMemberRole(ctx context.Context, teamID, userID s
 	err := r.db.QueryRow(ctx, query, teamID, userID).Scan(&role)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", nil // Not a member
+			// Caller treats empty role as "not a current member" without surfacing an error.
+			return "", nil
 		}
 		log.Error().Err(err).Str("team_id", teamID).Str("user_id", userID).Msg("Failed to get team member role")
 		return "", err

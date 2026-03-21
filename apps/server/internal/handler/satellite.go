@@ -55,6 +55,8 @@ func (h *SatelliteHandler) GetSatelliteThumbnail(w http.ResponseWriter, r *http.
 		if z, err := strconv.Atoi(zoomStr); err == nil && z >= 0 && z <= 22 {
 			zoom = z
 		}
+		// Invalid values intentionally fall back to default to keep image cards
+		// resilient against malformed client query strings.
 	}
 
 	size := 350 // Default size (350x350)
@@ -77,5 +79,6 @@ func (h *SatelliteHandler) GetSatelliteThumbnail(w http.ResponseWriter, r *http.
 	w.Header().Set("Cache-Control", "public, max-age=2592000") // 30 days
 	w.Header().Set("X-Cache-TTL", "30d")
 	w.WriteHeader(http.StatusOK)
+	// Best-effort write; client disconnect errors are non-actionable here.
 	w.Write(imageBytes)
 }

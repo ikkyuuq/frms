@@ -21,6 +21,8 @@ func main() {
 	log := util.InitLogger(env)
 
 	if env == "production" && util.GetEnv("ALLOW_TEST_ACCOUNT_SEED_IN_PRODUCTION", "") != "true" {
+		// Explicit breaker prevents accidental QA credentials from being seeded in
+		// live environments via reused deployment scripts.
 		log.Fatal().Msg("Refusing to seed QA accounts in production without ALLOW_TEST_ACCOUNT_SEED_IN_PRODUCTION=true")
 	}
 
@@ -50,6 +52,8 @@ func main() {
 		log.Fatal().Msg("FIREBASE_DATABASE_URL is required")
 	}
 
+	// Shared root context is intentional: this command is short-lived and all
+	// operations should fail together if initialization is interrupted.
 	ctx := context.Background()
 
 	pool, err := database.NewPool(dbConfig)
@@ -71,6 +75,7 @@ func main() {
 		log.Fatal().Err(err).Msg("Failed to seed QA test accounts")
 	}
 
+	// Plain stdout output is consumed by onboarding docs and manual QA runbooks.
 	fmt.Fprintln(os.Stdout, "Seeded QA test accounts successfully")
 	fmt.Fprintf(os.Stdout, "Authority ID: %s\n", summary.AuthorityID)
 	fmt.Fprintf(os.Stdout, "Team ID: %s\n", summary.TeamID)

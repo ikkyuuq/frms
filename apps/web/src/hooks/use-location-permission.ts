@@ -4,6 +4,7 @@ import { userService } from "@/services/user";
 
 export function useLocationPermission() {
   const { user, refreshUser } = useAuth();
+  // One prompt per mount/session to avoid repeatedly interrupting navigation.
   const hasRequestedRef = useRef(false);
 
   useEffect(() => {
@@ -28,6 +29,8 @@ export function useLocationPermission() {
           const { latitude, longitude } = position.coords;
           try {
             await userService.updateLocation(latitude, longitude);
+            // Refresh is required because role-based scope decisions read
+            // location from the cached user profile.
             await refreshUser();
             console.log("Location updated successfully:", { latitude, longitude });
           } catch (error) {
@@ -38,6 +41,7 @@ export function useLocationPermission() {
           console.warn("Location permission denied or error:", error.message);
         },
         {
+          // Force a fresh GPS fix for emergency-radius features.
           enableHighAccuracy: true,
           timeout: 10000,
           maximumAge: 0,

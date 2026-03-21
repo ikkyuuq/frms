@@ -156,6 +156,7 @@ class DeviceReading {
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterSurfaceDistance:
           (json['water_surface_distance'] as num?)?.toDouble() ??
+          // Backward-compatible alias from older telemetry payloads.
           (json['water_level'] as num?)?.toDouble() ??
           0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
@@ -175,6 +176,7 @@ class DeviceReading {
       pressure: (json['pressure'] as num?)?.toDouble() ?? 0.0,
       waterSurfaceDistance:
           (json['water_surface_distance'] as num?)?.toDouble() ??
+          // Backward-compatible alias from older telemetry payloads.
           (json['water_level'] as num?)?.toDouble() ??
           0.0,
       rainDetected: json['rain_detected'] as bool? ?? false,
@@ -186,6 +188,7 @@ class DeviceReading {
     try {
       return DateTime.parse(timestamp!);
     } catch (_) {
+      // Keep parsing failures non-fatal for mixed firmware timestamp formats.
       return null;
     }
   }

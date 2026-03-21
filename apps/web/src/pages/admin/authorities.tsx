@@ -21,6 +21,7 @@ export default function AdminAuthoritiesPage() {
   const [newAuthority, setNewAuthority] = useState({
     name: "",
     description: "",
+    // Start with broad default; operators can tighten once coverage is validated.
     response_radius_km: 50,
     center_latitude: undefined as number | undefined,
     center_longitude: undefined as number | undefined,
@@ -30,6 +31,7 @@ export default function AdminAuthoritiesPage() {
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
   const handleAuthorityMapClick = useCallback((event: { lngLat: { lat: number; lng: number } }) => {
+    // Map click becomes the source of truth for center coords while picker is open.
     setNewAuthority((prev) => ({
       ...prev,
       center_latitude: event.lngLat.lat,
@@ -47,6 +49,7 @@ export default function AdminAuthoritiesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["authorities"] });
       setShowCreate(false);
+      // Reset form state so subsequent creates do not reuse stale coordinates.
       setNewAuthority({
         name: "",
         description: "",
@@ -63,6 +66,7 @@ export default function AdminAuthoritiesPage() {
   const deleteAuthority = useMutation({
     mutationFn: (id: string) => authorityService.delete(id),
     onSuccess: () => {
+      // Re-fetch list because backend may cascade team/admin cleanup counts.
       qc.invalidateQueries({ queryKey: ["authorities"] });
     },
   });
@@ -166,6 +170,8 @@ export default function AdminAuthoritiesPage() {
                         style={{ width: "100%", height: 260 }}
                         onClick={handleAuthorityMapClick}
                       >
+                        {/* Map click is the most reliable way to avoid manual
+                            coordinate typos when defining authority coverage. */}
                         <NavigationControl position="bottom-right" />
                         {newAuthority.center_latitude != null &&
                           newAuthority.center_longitude != null && (

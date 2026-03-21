@@ -20,6 +20,8 @@ class NotificationsScreen extends ConsumerWidget {
       body: RefreshIndicator(
         color: AppColors.primary,
         onRefresh: () async {
+          // Refresh both generic notifications and emergency inbox together so
+          // the two sections stay consistent after pull-to-refresh.
           ref
             ..invalidate(notificationProvider)
             ..invalidate(teamEmergencyInboxProvider);
@@ -220,6 +222,7 @@ class _EmergencyCard extends ConsumerWidget {
     return GestureDetector(
       onTap: () {
         if (emergency.location != null) {
+          // Pass a focus target into map view so users land directly on the incident.
           ref
               .read(mapFocusLocationProvider.notifier)
               .setLocation(
@@ -443,6 +446,7 @@ class _NotificationTile extends ConsumerWidget {
     return GestureDetector(
       onTap: () {
         if (!item.isRead) {
+          // Mark read optimistically on open to keep inbox state aligned with user intent.
           ref.read(notificationProvider.notifier).markAsRead(item.id);
         }
         final alert = item.alert;
@@ -664,6 +668,7 @@ class _ErrorState extends StatelessWidget {
 // =============================================================================
 (IconData, Color) _iconAndColor(NotificationItem item) {
   final severity = item.alert?.severity.toLowerCase() ?? 'info';
+  // Fallback to info visuals for unknown server values to keep UI resilient.
   return switch (severity) {
     'critical' || 'danger' => (Icons.error_rounded, AppColors.alert),
     'warning' => (Icons.warning_rounded, AppColors.warning),
@@ -674,6 +679,7 @@ class _ErrorState extends StatelessWidget {
 
 String _formatTime(DateTime time) {
   final diff = DateTime.now().difference(time);
+  // Compact relative timestamps keep dense inbox rows scannable on mobile.
   if (diff.inMinutes < 1) return 'now';
   if (diff.inMinutes < 60) return '${diff.inMinutes}m';
   if (diff.inHours < 24) return '${diff.inHours}h';

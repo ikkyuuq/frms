@@ -43,6 +43,8 @@ export default function TeamDetailPage() {
   const addMember = useMutation({
     mutationFn: () => teamService.addMember(id!, newUserId, newRole),
     onSuccess: () => {
+      // Re-read members from server because role defaults and audit metadata are
+      // normalized server-side.
       qc.invalidateQueries({ queryKey: ["team-members", id] });
       setShowAdd(false);
       setNewUserId("");
@@ -185,6 +187,7 @@ export default function TeamDetailPage() {
                       onChange={(e) => {
                         const newRole = e.target.value;
                         if (newRole !== m.role) {
+                          // Skip no-op mutations to avoid unnecessary audit noise.
                           updateRole.mutate({
                             userId: m.user_id,
                             role: newRole,
@@ -203,6 +206,8 @@ export default function TeamDetailPage() {
                       className="shrink-0 text-alert-500 hover:text-alert-700"
                       onClick={() => {
                         if (confirm("Remove this member?"))
+                          // Confirmation is intentional because removal can revoke
+                          // emergency action permissions immediately.
                           removeMember.mutate(m.user_id);
                       }}
                     >
@@ -229,6 +234,7 @@ export default function TeamDetailPage() {
           className="space-y-4"
         >
           <Input
+            // Current API expects backend user UUID (not email/phone lookup).
             placeholder="User UUID"
             value={newUserId}
             onChange={(e) => setNewUserId(e.target.value)}

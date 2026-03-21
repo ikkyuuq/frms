@@ -14,15 +14,17 @@ import 'package:fms/features/team/team_provider.dart';
 /// - responder_admin: sees all emergencies they can manage (including pending)
 final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
   final backendUser = ref.watch(currentBackendUserProvider);
-  if (kDebugMode) debugPrint(
-    '[INBOX] backendUser: ${backendUser?.id}, role: ${backendUser?.role}, isAuthority: ${backendUser?.isAuthority}',
-  );
+  if (kDebugMode)
+    debugPrint(
+      '[INBOX] backendUser: ${backendUser?.id}, role: ${backendUser?.role}, isAuthority: ${backendUser?.isAuthority}',
+    );
 
   if (backendUser == null) return [];
 
   // Only fetch for authority users (responder or responder_admin)
   if (!backendUser.isAuthority) {
-    if (kDebugMode) debugPrint('[INBOX] User is not authority, returning empty');
+    if (kDebugMode)
+      debugPrint('[INBOX] User is not authority, returning empty');
     return [];
   }
 
@@ -31,11 +33,13 @@ final teamEmergencyInboxProvider = FutureProvider<List<Emergency>>((ref) async {
     // Fetch all emergencies visible to this user
     // Server handles role-based filtering
     final emergencies = await repo.getNearbyEmergencies();
-    if (kDebugMode) debugPrint('[INBOX] API returned ${emergencies.length} emergencies');
+    if (kDebugMode)
+      debugPrint('[INBOX] API returned ${emergencies.length} emergencies');
     for (final e in emergencies) {
-      if (kDebugMode) debugPrint(
-        '[INBOX] Emergency ${e.id}: status=${e.status}, teamAssignments=${e.teamAssignments.length}',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '[INBOX] Emergency ${e.id}: status=${e.status}, teamAssignments=${e.teamAssignments.length}',
+        );
     }
 
     // For responder_admin: show all active emergencies they can manage
@@ -57,15 +61,18 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
   final teamsAsync = ref.watch(myTeamsProvider);
 
   if (kDebugMode) debugPrint('[MAP] filteredEmergenciesProvider building...');
-  if (kDebugMode) debugPrint(
-    '[MAP] backendUser: ${backendUser?.id}, role: ${backendUser?.role}',
-  );
-  if (kDebugMode) debugPrint(
-    '[MAP] emergenciesAsync: loading=${emergenciesAsync.isLoading}, value.count=${emergenciesAsync.value?.length}',
-  );
-  if (kDebugMode) debugPrint(
-    '[MAP] teamsAsync: loading=${teamsAsync.isLoading}, value.count=${teamsAsync.value?.length}',
-  );
+  if (kDebugMode)
+    debugPrint(
+      '[MAP] backendUser: ${backendUser?.id}, role: ${backendUser?.role}',
+    );
+  if (kDebugMode)
+    debugPrint(
+      '[MAP] emergenciesAsync: loading=${emergenciesAsync.isLoading}, value.count=${emergenciesAsync.value?.length}',
+    );
+  if (kDebugMode)
+    debugPrint(
+      '[MAP] teamsAsync: loading=${teamsAsync.isLoading}, value.count=${teamsAsync.value?.length}',
+    );
 
   if (backendUser == null) {
     if (kDebugMode) debugPrint('[MAP] No backendUser, returning empty');
@@ -74,12 +81,14 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
 
   // Wait for both to load
   if (emergenciesAsync.isLoading || teamsAsync.isLoading) {
+    // Keep map filtering deterministic by waiting for both data sources.
     if (kDebugMode) debugPrint('[MAP] Still loading, returning loading state');
     return const AsyncValue.loading();
   }
 
   if (emergenciesAsync.hasError) {
-    if (kDebugMode) debugPrint('[MAP] emergenciesAsync has error: ${emergenciesAsync.error}');
+    if (kDebugMode)
+      debugPrint('[MAP] emergenciesAsync has error: ${emergenciesAsync.error}');
     return AsyncValue.error(
       emergenciesAsync.error!,
       emergenciesAsync.stackTrace!,
@@ -90,36 +99,42 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
   final teams = teamsAsync.value ?? [];
   final myTeamIds = teams.map((t) => t.id).toSet();
 
-  if (kDebugMode) debugPrint('[MAP] allEmergencies count: ${allEmergencies.length}');
+  if (kDebugMode)
+    debugPrint('[MAP] allEmergencies count: ${allEmergencies.length}');
   if (kDebugMode) debugPrint('[MAP] myTeamIds: $myTeamIds');
-  if (kDebugMode) debugPrint(
-    '[MAP] isAuthority: ${backendUser.isAuthority}, isAdmin: ${backendUser.isAdmin}',
-  );
+  if (kDebugMode)
+    debugPrint(
+      '[MAP] isAuthority: ${backendUser.isAuthority}, isAdmin: ${backendUser.isAdmin}',
+    );
 
   // Apply filtering
   final filtered = allEmergencies.where((e) {
     // Never show terminal emergencies on map
     if (e.isTerminal) {
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isTerminal');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isTerminal');
       return false;
     }
 
     // Never show expired pending emergencies
     if (e.isExpired) {
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isExpired');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isExpired');
       return false;
     }
 
     // Never show the user's own emergency as a map annotation
     if (e.requesterId == backendUser.id ||
         e.requesterId == backendUser.firebaseUid) {
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isOwnEmergency');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} rejected: isOwnEmergency');
       return false;
     }
 
     // Pending: visible to ALL users (community awareness)
     if (e.status == EmergencyStatus.pending) {
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} accepted: isPending');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} accepted: isPending');
       return true;
     }
 
@@ -127,7 +142,8 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
 
     // Admin authority / admin: see ALL active emergencies (no area limit)
     if (backendUser.isAdmin) {
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} accepted: isAdmin');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} accepted: isAdmin');
       return true;
     }
 
@@ -136,28 +152,34 @@ final filteredEmergenciesProvider = Provider<AsyncValue<List<Emergency>>>((
       final hasTeamMatch = e.teamAssignments.any(
         (ta) => myTeamIds.contains(ta.teamId),
       );
-      if (kDebugMode) debugPrint(
-        '[MAP FILTER] Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, myTeamIds=$myTeamIds, hasTeamMatch=$hasTeamMatch',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '[MAP FILTER] Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, myTeamIds=$myTeamIds, hasTeamMatch=$hasTeamMatch',
+        );
       if (e.teamAssignments.isNotEmpty && hasTeamMatch) {
-        if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} accepted: team match');
+        if (kDebugMode)
+          debugPrint('[MAP FILTER] Emergency ${e.id} accepted: team match');
         return true;
       }
-      if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} rejected: no team match');
+      if (kDebugMode)
+        debugPrint('[MAP FILTER] Emergency ${e.id} rejected: no team match');
       return false;
     }
 
     // Normal user: cannot see accepted+ emergencies
-    if (kDebugMode) debugPrint('[MAP FILTER] Emergency ${e.id} rejected: normal user');
+    if (kDebugMode)
+      debugPrint('[MAP FILTER] Emergency ${e.id} rejected: normal user');
     return false;
   }).toList();
 
-  if (kDebugMode) debugPrint('[MAP] Filtered result: ${filtered.length} emergencies');
+  if (kDebugMode)
+    debugPrint('[MAP] Filtered result: ${filtered.length} emergencies');
   return AsyncValue.data(filtered);
 });
 
 /// Real-time stream of nearby emergencies from Firebase RTDB (raw, unfiltered)
 final nearbyEmergenciesStreamProvider = StreamProvider<List<Emergency>>((ref) {
+  // Persist stream subscription across navigation to reduce reconnect churn.
   ref.keepAlive();
   final repo = ref.watch(emergencyRepositoryProvider);
   return repo.watchAllEmergencies();
@@ -215,6 +237,7 @@ final teamRoleForEmergencyProvider =
     Provider.family<TeamMemberRole?, Emergency>((ref, emergency) {
       final myTeamRoles = ref.watch(myTeamRolesProvider);
       // Find the first team assignment where the user has a role
+      // (single emergency can involve multiple teams).
       for (final ta in emergency.teamAssignments) {
         final role = myTeamRoles[ta.teamId];
         if (role != null) return role;
@@ -323,13 +346,15 @@ final pendingTeamAssignmentsProvider = Provider<List<Emergency>>((ref) {
   }).toList();
 
   if (pending.isNotEmpty) {
-    if (kDebugMode) debugPrint(
-      '[ASSIGNMENT] Found ${pending.length} pending team assignments for user ${backendUser.id}',
-    );
-    for (final e in pending) {
-      if (kDebugMode) debugPrint(
-        '[ASSIGNMENT]   Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, hasTeamAccepted=${e.hasTeamAccepted}',
+    if (kDebugMode)
+      debugPrint(
+        '[ASSIGNMENT] Found ${pending.length} pending team assignments for user ${backendUser.id}',
       );
+    for (final e in pending) {
+      if (kDebugMode)
+        debugPrint(
+          '[ASSIGNMENT]   Emergency ${e.id}: teamAssignments=${e.teamAssignments.length}, hasTeamAccepted=${e.hasTeamAccepted}',
+        );
     }
   }
 

@@ -70,6 +70,8 @@ class SatelliteImageCacheNotifier extends Notifier<SatelliteImageCache> {
     final cached = getCachedImage(deviceId);
     if (cached != null) return cached;
 
+    // Cache is keyed by deviceId (not lat/lng) because markers are tied to a
+    // fixed device location in current product flows.
     // Fetch from backend
     final thumbUrl = '$_apiBaseUrl/map/satellite/$lat/$lng?zoom=18&size=350';
     final bytes = await _fetchBytes(thumbUrl);
@@ -82,11 +84,15 @@ class SatelliteImageCacheNotifier extends Notifier<SatelliteImageCache> {
 
   /// Clear all cached images
   void clearCache() {
+    // Full clear is preferred over per-key eviction because marker sets are
+    // typically refreshed in bulk after scope/location changes.
     state = state.clear();
   }
 
   Future<Uint8List> _fetchBytes(String url) async {
     final uri = Uri.parse(url);
+    // NetworkAssetBundle gives a lightweight byte fetch without introducing
+    // another HTTP client dependency inside this provider layer.
     final data = await NetworkAssetBundle(uri).load('');
     return data.buffer.asUint8List();
   }

@@ -40,6 +40,7 @@ export interface DeviceReading {
   air_quality?: "normal" | "moderate" | "unhealthy" | "very unhealthy";
   pressure?: number;
   water_surface_distance?: number;
+  // Legacy alias kept while older dashboards still consume water_level.
   water_level?: number;
   water_flow_rate?: number;
   rain_detected?: boolean;

@@ -1,6 +1,7 @@
 package model
 
 type WeatherResponse struct {
+	// Current/Hourly/Daily are optional because callers can request partial slices.
 	Lon     float64  `json:"lon"`
 	Lat     float64  `json:"lat"`
 	Current *Current `json:"current,omitempty"`
@@ -16,6 +17,7 @@ type Weather struct {
 }
 
 type OneHourRain struct {
+	// OpenWeather uses numeric keys ("1h"), so field name cannot mirror JSON key.
 	OneHour float64 `json:"1h"`
 }
 
@@ -36,24 +38,28 @@ type Temp struct {
 }
 
 type Current struct {
-	Dt        int64       `json:"dt"`
-	Temp      float64     `json:"temp"`
-	FeelsLike float64     `json:"feels_like"`
-	TempMin   float64     `json:"temp_min"`
-	TempMax   float64     `json:"temp_max"`
-	Pressure  int         `json:"pressure"`
-	Humidity  int         `json:"humidity"`
-	Uvi       float64     `json:"uvi"`
-	Weather   []Weather   `json:"weather"`
-	WindSpeed float64     `json:"wind_speed"`
-	WindDeg   int         `json:"wind_deg"`
-	Sunrise   int64       `json:"sunrise"`
-	Sunset    int64       `json:"sunset"`
-	Clouds    int         `json:"clouds"`
-	Rain      OneHourRain `json:"rain"`
+	// Dt/Sunrise/Sunset follow OpenWeather's Unix-seconds convention.
+	Dt        int64     `json:"dt"`
+	Temp      float64   `json:"temp"`
+	FeelsLike float64   `json:"feels_like"`
+	TempMin   float64   `json:"temp_min"`
+	TempMax   float64   `json:"temp_max"`
+	Pressure  int       `json:"pressure"`
+	Humidity  int       `json:"humidity"`
+	Uvi       float64   `json:"uvi"`
+	Weather   []Weather `json:"weather"`
+	WindSpeed float64   `json:"wind_speed"`
+	WindDeg   int       `json:"wind_deg"`
+	Sunrise   int64     `json:"sunrise"`
+	Sunset    int64     `json:"sunset"`
+	Clouds    int       `json:"clouds"`
+	// Rain unmarshals to zero values when omitted by upstream, which the app
+	// treats the same as no rainfall.
+	Rain OneHourRain `json:"rain"`
 }
 
 type Hourly struct {
+	// Dt follows OpenWeather's Unix-seconds convention.
 	Dt                         int64       `json:"dt"`
 	Temp                       float64     `json:"temp"`
 	TempMin                    float64     `json:"temp_min"`
@@ -71,6 +77,7 @@ type Hourly struct {
 }
 
 type Daily struct {
+	// Dt/Sunrise/Sunset follow OpenWeather's Unix-seconds convention.
 	Dt                         int64     `json:"dt"`
 	Sunrise                    int64     `json:"sunrise"`
 	Sunset                     int64     `json:"sunset"`

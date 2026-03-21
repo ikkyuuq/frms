@@ -35,6 +35,8 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
+        // Horizontal overflow keeps filters usable on narrow screens without
+        // wrapping labels into unreadable multi-line chips.
         "inline-flex max-w-full overflow-x-auto rounded-lg bg-gray-100 scrollbar-none dark:bg-zinc-800",
         sizeClasses[size],
         className,
@@ -57,6 +59,7 @@ export function SegmentedControl<T extends string>({
             {option.icon && <span className="shrink-0">{option.icon}</span>}
             <span>{option.label}</span>
             {option.badge !== undefined && option.badge > 0 && (
+              // Zero badges are hidden intentionally to reduce visual noise.
               <span
                 className={cn(
                   "rounded-full px-1.5 py-0 text-[10px] font-semibold",

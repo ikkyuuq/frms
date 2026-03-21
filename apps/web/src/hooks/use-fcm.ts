@@ -101,6 +101,8 @@ function buildMessagingServiceWorkerURL() {
 
   for (const [key, value] of Object.entries(config)) {
     if (value) {
+      // Pass config via query params so the static worker can bootstrap Firebase
+      // without bundling environment-specific values at build time.
       url.searchParams.set(key, value);
     }
   }
@@ -126,6 +128,8 @@ async function registerFCMToken(maxAttempts = TOKEN_REGISTRATION_RETRY_DELAYS_MS
     }
 
     try {
+      // Always register before getToken to avoid races where messaging asks for
+      // a worker that is still installing.
       const sw = await navigator.serviceWorker.register(buildMessagingServiceWorkerURL());
       await waitForActiveServiceWorker(sw);
 
@@ -158,6 +162,8 @@ async function registerFCMToken(maxAttempts = TOKEN_REGISTRATION_RETRY_DELAYS_MS
           error instanceof Error &&
           (error.message.includes("user not found") || error.message.includes("404"))
         ) {
+          // Token belongs to a stale auth session; caller can clear local state
+          // and retry once identity is re-established.
           console.warn("FCM: Server rejected token (user not found), will retry after re-login");
           return { success: false, token: null, shouldClear: true };
         }
@@ -210,6 +216,7 @@ function useFCMController(): FCMContextValue {
 
     const attemptRegistration = async () => {
       const result = await registerFCMToken();
+      // Effect can unmount on logout/navigation while registration is in flight.
       if (cancelled) return;
 
       if (result.success && result.token) {
@@ -275,6 +282,8 @@ function useFCMController(): FCMContextValue {
       await deleteToken(messaging);
       setCurrentToken(null);
       setIsRegistered(false);
+      // Force fresh token issuance so backend can rotate endpoint records when
+      // browser push credentials change.
       console.log("FCM: Old token deleted, requesting new token...");
 
       const result = await registerFCMToken();
@@ -304,6 +313,8 @@ function useFCMController(): FCMContextValue {
 
       if (getPermissionState() === "granted" && payload.notification) {
         try {
+          // Browser notification is only shown in foreground; background delivery
+          // is handled by the service worker notification handler.
           new Notification(payload.notification.title || "FRMS Alert", {
             body: payload.notification.body || "",
             icon: "/frms-logo.png",
@@ -325,6 +336,8 @@ function useFCMController(): FCMContextValue {
       reRegister,
       isRegistered,
       isSupported,
+      // Expose masked token only; full token stays internal to reduce accidental
+      // leakage in UI/debug surfaces.
       currentToken: currentToken ? currentToken.substring(0, 20) + "..." : null,
     }),
     [currentToken, isRegistered, isSupported, permissionState, reRegister, requestPermission],

@@ -13,18 +13,20 @@ const (
 )
 
 type Alert struct {
-	ID             string          `json:"id"`
-	Event          AlertEvent      `json:"event"`
-	Severity       AlertSeverity   `json:"severity"`
-	Source         string          `json:"source"`      // UUID: device_id, user_id, or system entity id
-	SourceType     AlertSourceType `json:"source_type"` // discriminator: 'device' | 'user' | 'system'
-	Location       *Location       `json:"location"`
-	Status         AlertStatus     `json:"status"`
-	Message        string          `json:"message"`
-	Metadata       map[string]any  `json:"metadata,omitempty"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	ExcludeUserIDs []string        `json:"-"`
+	ID         string          `json:"id"`
+	Event      AlertEvent      `json:"event"`
+	Severity   AlertSeverity   `json:"severity"`
+	Source     string          `json:"source"`      // UUID: device_id, user_id, or system entity id
+	SourceType AlertSourceType `json:"source_type"` // discriminator: 'device' | 'user' | 'system'
+	Location   *Location       `json:"location"`
+	Status     AlertStatus     `json:"status"`
+	Message    string          `json:"message"`
+	Metadata   map[string]any  `json:"metadata,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
+	UpdatedAt  time.Time       `json:"updated_at"`
+	// ExcludeUserIDs is transient delivery control and intentionally not exposed
+	// in API responses or persisted with the alert payload.
+	ExcludeUserIDs []string `json:"-"`
 }
 
 type Location struct {

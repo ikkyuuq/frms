@@ -31,6 +31,7 @@ const userSelectCols = `
 	provider,
 	verified,
 	is_active,
+	-- PostGIS stores coordinates as (lon, lat); expose as conventional API fields.
 	ST_Y(location) as latitude,
 	ST_X(location) as longitude,
 	notify_radius_km,
@@ -59,6 +60,8 @@ func scanUserRow(scanner interface{ Scan(dest ...any) error }) (*model.User, err
 	if err != nil {
 		return nil, err
 	}
+	// Preserve nullable DB fields as optional values to avoid conflating "missing"
+	// with empty strings in API responses and business rules.
 	if firebaseUID != nil {
 		user.FirebaseUID = *firebaseUID
 	}
@@ -170,6 +173,7 @@ func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Locat
 	FROM users u
 	WHERE u.is_active = TRUE
 		AND (
+			-- Null location users are treated as opt-in global recipients.
 			u.location IS NULL
 			OR (
 				(
@@ -187,6 +191,8 @@ func (r *UserRepository) FindInRadius(ctx context.Context, location *model.Locat
 			)
 		)
 	`
+	// Distance check uses LEAST($3, u.notify_radius_km) so both system radius and
+	// user preference must agree before notification eligibility is granted.
 
 	rows, err := r.db.Query(ctx, query, location.Latitude, location.Longitude, radius)
 	if err != nil {
@@ -247,6 +253,7 @@ func (r *UserRepository) UpsertLocation(ctx context.Context, userID string, lati
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
 		`UPDATE users SET location = ST_SetSRID(ST_MakePoint($2, $1), 4326), updated_at = NOW() WHERE id = $3`,
+		// ST_MakePoint expects (lon, lat), so placeholders intentionally flip inputs.
 		latitude, longitude, userID,
 	)
 	if err != nil {
@@ -258,6 +265,7 @@ func (r *UserRepository) UpsertLocation(ctx context.Context, userID string, lati
 func (r *UserRepository) UpsertNotificationChannelPreferences(ctx context.Context, userID string, pushEnabled, emailEnabled bool) error {
 	log := util.GetLogger()
 	_, err := r.db.Exec(ctx,
+		// SMS is intentionally pinned off until channel infrastructure is complete.
 		`UPDATE users SET push_enabled = $1, email_enabled = $2, sms_enabled = FALSE, updated_at = NOW() WHERE id = $3`,
 		pushEnabled, emailEnabled, userID,
 	)
@@ -297,6 +305,7 @@ func (r *UserRepository) FindByRole(ctx context.Context, role string) ([]*model.
 	SELECT DISTINCT u.id, u.email, u.country_code, u.phone_number, u.role
 	FROM users u WHERE u.role = $1 AND u.is_active = TRUE
 	`
+	// Minimal projection keeps fan-out recipient lookups cheap.
 	rows, err := r.db.Query(ctx, query, role)
 	if err != nil {
 		log.Error().Err(err).Str("role", role).Msg("Failed to find users by role")

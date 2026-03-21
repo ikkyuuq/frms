@@ -25,7 +25,9 @@ type SatelliteService struct {
 func NewSatelliteService(cfg *config.MapboxConfig) *SatelliteService {
 	return &SatelliteService{
 		accessToken: cfg.AccessToken,
-		cache:       gocache.New(satelliteCacheTTL, satelliteCacheTTL),
+		// Long cleanup interval matches TTL because entries are intentionally
+		// long-lived and low-churn.
+		cache: gocache.New(satelliteCacheTTL, satelliteCacheTTL),
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -46,6 +48,7 @@ func (s *SatelliteService) GetSatelliteThumbnail(lat, lng float64, zoom int, wid
 		log.Trace().
 			Str("cache_key", cacheKey).
 			Msg("Satellite image cache hit (30 day TTL)")
+		// Type assertion is safe because this key is only ever written with []byte.
 		return cached.([]byte), nil
 	}
 

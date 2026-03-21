@@ -44,6 +44,8 @@ func (r *NotificationEndpointRepository) UpsertActiveEndpoint(
 			last_validated_at = NOW(),
 			updated_at = NOW()
 	`
+	// Conflict key uses installation identity instead of token because FCM/APNS
+	// tokens rotate; we still want one active endpoint record per app install.
 
 	if _, err := r.db.Exec(ctx, query, userID, token, platform, installationID, appVersion); err != nil {
 		log.Error().Err(err).
@@ -82,6 +84,7 @@ func (r *NotificationEndpointRepository) RevokeEndpointByInstallation(
 			Msg("Failed to revoke notification endpoint")
 		return err
 	}
+	// No-op when already revoked or missing endpoint keeps logout/revoke idempotent.
 
 	return nil
 }
@@ -94,6 +97,7 @@ func (r *NotificationEndpointRepository) FindActiveTokensByUserID(ctx context.Co
 		  AND status = 'active'
 		  AND token <> ''
 	`
+	// DISTINCT deduplicates historical rows where rotated installations reuse token.
 
 	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
@@ -127,6 +131,7 @@ func (r *NotificationEndpointRepository) MarkTokenInvalid(ctx context.Context, t
 		    updated_at = NOW()
 		WHERE token = $1
 	`
+	// We keep invalid tokens for diagnostics and churn analysis instead of hard-deleting.
 
 	if _, err := r.db.Exec(ctx, query, token, errorMessage); err != nil {
 		return fmt.Errorf("failed to mark token invalid: %w", err)
@@ -146,6 +151,8 @@ func (r *NotificationEndpointRepository) MarkTokenDelivered(ctx context.Context,
 		    updated_at = NOW()
 		WHERE token = $1
 	`
+	// Successful delivery resets failure counters so transient provider outages do
+	// not permanently suppress a healthy endpoint.
 
 	if _, err := r.db.Exec(ctx, query, token); err != nil {
 		return fmt.Errorf("failed to mark token delivered: %w", err)

@@ -35,6 +35,8 @@ type User struct {
 
 // HasRole checks if the user has the given role or higher in the hierarchy.
 func (u *User) HasRole(required UserRole) bool {
+	// Hierarchical comparison lets handlers ask for the minimum privilege level
+	// without duplicating role lists in every authorization check.
 	return RoleLevel(u.Role) >= RoleLevel(required)
 }
 
@@ -74,6 +76,7 @@ func RoleLevel(r UserRole) int {
 	case UserRoleUser:
 		return 1
 	default:
+		// Unknown roles are treated as least-privileged so access checks fail safe.
 		return 0
 	}
 }

@@ -145,6 +145,8 @@ func run(opts cleanupOptions) error {
 	}
 
 	if !opts.execute {
+		// Dry-run is the default guardrail so operators can verify the exact target
+		// before any destructive command is allowed to execute.
 		fmt.Fprintln(os.Stdout, "Dry run only. Re-run with --execute --yes and the matching confirmation flags to perform cleanup.")
 		return nil
 	}
@@ -182,6 +184,8 @@ func run(opts cleanupOptions) error {
 	}
 
 	if hasComponent(components, componentFirebaseAuth) || hasComponent(components, componentFirebaseRTDB) {
+		// Reuse one Firebase app so auth/RTDB cleanup runs against the same project
+		// identity and does not drift when env vars are misconfigured.
 		firebaseApp := client.NewFirebaseApp(ctx, &firebaseConfig)
 
 		if hasComponent(components, componentFirebaseAuth) {
@@ -283,6 +287,7 @@ func parseComponents(value string) ([]string, error) {
 	}
 
 	sort.SliceStable(components, func(i, j int) bool {
+		// Keep deterministic execution order to make dry-run output and logs easy to compare.
 		return componentOrder(components[i]) < componentOrder(components[j])
 	})
 
@@ -366,6 +371,8 @@ func validateExecution(opts cleanupOptions, plan cleanupPlan) error {
 	}
 
 	if plan.target == "production" {
+		// Production cleanup requires two explicit opt-ins (env + CLI phrase) to
+		// protect against scripted invocations with copied flags.
 		if util.GetEnv("ALLOW_PRODUCTION_CLEANUP", "") != "true" {
 			return fmt.Errorf("set ALLOW_PRODUCTION_CLEANUP=true before production cleanup")
 		}
@@ -407,6 +414,8 @@ func truncateApplicationTables(ctx context.Context, pool *pgxpool.Pool) (int, er
 	}
 
 	statement := "TRUNCATE TABLE " + strings.Join(tables, ", ") + " RESTART IDENTITY CASCADE"
+	// RESTART IDENTITY + CASCADE restores a clean QA baseline and avoids dangling
+	// foreign-key chains between domain tables.
 	if _, err := pool.Exec(ctx, statement); err != nil {
 		return 0, err
 	}
@@ -437,6 +446,7 @@ func deleteAllFirebaseUsers(ctx context.Context, authClient *client.AuthClient) 
 
 		deleted += result.SuccessCount
 		if end < len(uids) {
+			// Small pause helps stay below Firebase Admin API quota bursts on large projects.
 			time.Sleep(userDeleteBatchDelay)
 		}
 	}

@@ -30,6 +30,7 @@ class SocialAuthService {
 
       if (googleUser == null) {
         debugPrint('SocialAuthService: Google Sign-In cancelled by user');
+        // Treat user cancellation as a controlled failure for upstream UX handling.
         throw Exception('Google Sign-In cancelled');
       }
 
@@ -89,6 +90,7 @@ class SocialAuthService {
       }
 
       if (result.accessToken == null) {
+        // Defensive guard for plugin edge cases where login status succeeds but token is missing.
         debugPrint('SocialAuthService: Facebook access token is null');
         throw Exception('Facebook access token is null');
       }
@@ -155,6 +157,7 @@ class SocialAuthService {
       debugPrint('SocialAuthService: Successfully linked $provider account');
     } on FirebaseAuthException catch (e) {
       if (e.code == 'credential-already-in-use') {
+        // Keep error actionable so caller can prompt account-switch/recovery path.
         throw Exception(
           'This $provider account is already linked to another user',
         );

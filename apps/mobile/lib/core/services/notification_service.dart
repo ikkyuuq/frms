@@ -29,6 +29,8 @@ class NotificationService {
   /// Stream controller for notification actions (taps, accept/reject buttons)
   static final StreamController<ReceivedAction> _actionStreamController =
       StreamController<ReceivedAction>.broadcast();
+  // Static stream allows listeners created before service instance wiring to
+  // receive action callbacks from notification entry points.
   static Stream<ReceivedAction> get actionStream =>
       _actionStreamController.stream;
 
@@ -67,6 +69,7 @@ class NotificationService {
     );
 
     // Set up FCM message handlers
+    // Must be registered once per process to avoid duplicate local notifications.
     _setupMessageHandlers();
 
     // Set foreground notification presentation options (iOS)
@@ -248,6 +251,7 @@ class NotificationService {
 
       if (hasEmergencyId) {
         // We delay slightly to let the app initialize before broadcasting
+        // (router/providers may not be ready immediately at cold start).
         Future.delayed(const Duration(milliseconds: 500), () {
           _emergencyNotificationController.add(initialMessage.data);
         });

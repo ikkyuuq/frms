@@ -73,7 +73,7 @@ func (h *UserHandler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate coordinates
+	// Reject impossible coordinates early so downstream geo queries remain predictable.
 	if req.Latitude < -90 || req.Latitude > 90 {
 		respondBadRequest(w, "Invalid latitude: must be between -90 and 90")
 		return
@@ -143,6 +143,7 @@ func (h *UserHandler) UpdateNotificationChannelPreferences(w http.ResponseWriter
 
 	if err := h.userService.UpdateNotificationChannelPreferences(r.Context(), user.ID, req.PushEnabled, req.EmailEnabled); err != nil {
 		if errors.Is(err, service.ErrEmailNotificationsRequireVerifiedEmail) {
+			// Keep this as a client-correctable error (400) instead of generic server failure.
 			respondBadRequest(w, err.Error())
 			return
 		}
@@ -174,6 +175,7 @@ func (h *UserHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 
 	if err := h.userService.UpdatePreferences(r.Context(), user.ID, req.RadiusKM, req.AlertSeverity, req.Channels); err != nil {
 		if errors.Is(err, service.ErrEmailNotificationsRequireVerifiedEmail) {
+			// Full preference updates still enforce verified-email policy for email channel opt-in.
 			respondBadRequest(w, err.Error())
 			return
 		}

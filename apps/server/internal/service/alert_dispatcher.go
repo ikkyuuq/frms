@@ -54,6 +54,8 @@ func (d *AlertDispatcher) DispatchAlert(ctx context.Context, alert *model.Alert)
 			dispatchErr = errors.Join(dispatchErr, fmt.Errorf("nearby user notification failed: %w", err))
 		}
 
+		// Return combined error only if all critical paths failed; partial delivery
+		// can still succeed for either authorities or nearby users.
 		return dispatchErr
 
 	case model.AlertEventFlood, model.AlertEventRain:

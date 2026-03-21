@@ -19,6 +19,7 @@ func TestAlertWorkflow(t *testing.T) {
 		ctx := engine.ctx
 
 		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-%d", time.Now().UnixNano())
+		// Unique device IDs keep runs isolated when tests share a real integration DB.
 
 		// 1. Setup a test device directly in the DB
 		var deviceID string
@@ -135,6 +136,7 @@ func TestAlertWorkflow(t *testing.T) {
 		ctx := engine.ctx
 
 		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-RESOLVED-%d", time.Now().UnixNano())
+		// Unique device IDs keep runs isolated when tests share a real integration DB.
 
 		var deviceID string
 		err := engine.db.QueryRow(ctx, `
@@ -243,6 +245,7 @@ func TestAlertWorkflow(t *testing.T) {
 		ctx := engine.ctx
 
 		uniqueDeviceStr := fmt.Sprintf("TEST-DEV-ALERT-DANGER-CRITICAL-%d", time.Now().UnixNano())
+		// Unique device IDs keep runs isolated when tests share a real integration DB.
 
 		var deviceID string
 		err := engine.db.QueryRow(ctx, `

@@ -25,7 +25,9 @@ type WeatherService struct {
 func NewWeatherService(client *c.OpenWeatherMapClient) *WeatherService {
 	return &WeatherService{
 		client: client,
-		cache:  gocache.New(currentCacheTTL, currentCacheTTL*2),
+		// Cleanup interval at 2x current TTL keeps cache housekeeping cheap while
+		// reclaiming expired entries in a timely manner.
+		cache: gocache.New(currentCacheTTL, currentCacheTTL*2),
 	}
 }
 
@@ -49,10 +51,14 @@ func (s *WeatherService) fetchAndCacheWeather(lat, lon float64) (*model.WeatherR
 	}
 
 	// Cache each part separately with different TTLs
+	// Coordinate keys are rounded to 2 decimals (~1.1 km) to increase cache
+	// hit rate for nearby requests while preserving neighborhood-level relevance.
 	currentKey := fmt.Sprintf("opm:current:%.2f_%.2f", lat, lon)
 	hourlyKey := fmt.Sprintf("opm:hourly:%.2f_%.2f", lat, lon)
 	dailyKey := fmt.Sprintf("opm:daily:%.2f_%.2f", lat, lon)
 
+	// Split caches by section because volatility differs: current changes fastest,
+	// daily forecast changes slowest.
 	s.cache.Set(currentKey, resp.Current, currentCacheTTL)
 	s.cache.Set(hourlyKey, resp.Hourly, hourlyCacheTTL)
 	s.cache.Set(dailyKey, resp.Daily, dailyCacheTTL)
@@ -166,7 +172,8 @@ func (s *WeatherService) GetWeather(lat, lon float64) (model.WeatherResponse, er
 	hourlyCached, hourlyFound := s.cache.Get(hourlyKey)
 	dailyCached, dailyFound := s.cache.Get(dailyKey)
 
-	// If all caches hit, return combined data without API call
+	// Full response can be served only when all slices are present; partial cache
+	// misses trigger a single refetch to keep sections temporally consistent.
 	if currentFound && hourlyFound && dailyFound {
 		current, cOk := currentCached.(*model.Current)
 		hourly, hOk := hourlyCached.([]model.Hourly)
@@ -202,6 +209,8 @@ func (s *WeatherService) GetWeather(lat, lon float64) (model.WeatherResponse, er
 // GetRainPrecipitationLayer fetches precipitation tile from OpenWeatherMap
 func (s *WeatherService) GetRainPrecipitationLayer(z, x, y int) ([]byte, error) {
 	log := util.GetLogger()
+	// Tile requests are keyed by z/x/y only; OpenWeather tiles are globally
+	// addressed and not tied to caller coordinates.
 	key := fmt.Sprintf("opm:tile:%d_%d_%d", z, x, y)
 
 	if cached, found := s.cache.Get(key); found {

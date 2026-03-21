@@ -47,6 +47,7 @@ class DashboardWeatherState {
       current: current ?? this.current,
       hourly: hourly ?? this.hourly,
       daily: daily ?? this.daily,
+      // Keep location sticky across partial weather refreshes.
       location: location ?? this.location,
       lastUpdated: lastUpdated ?? this.lastUpdated,
     );
@@ -55,6 +56,9 @@ class DashboardWeatherState {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
+    // NOTE: List equality here is reference-based (not deep element equality).
+    // This is intentional for now to keep comparison cheap, but callers should
+    // avoid recreating equal-content lists unless they intend a new state signal.
     return other is DashboardWeatherState &&
         other.current == current &&
         other.hourly == hourly &&

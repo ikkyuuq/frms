@@ -56,11 +56,13 @@ func main() {
 
 	messagingClient, err := firebaseApp.NewMessagingClient(ctx)
 	if err != nil {
+		// Keep API available even when push infrastructure is temporarily unavailable.
 		log.Error().Err(err).Msg("Failed to initialize FCM client - push notifications will be disabled")
 	}
 
 	databaseClient, err := firebaseApp.NewDatabaseClient(ctx)
 	if err != nil {
+		// Real-time sync is optional; core REST workflows still operate without RTDB.
 		log.Error().Err(err).Msg("Failed to initialize Firebase RTDB client - real-time sync will be disabled")
 	}
 
@@ -146,6 +148,7 @@ func main() {
 
 	allowedOrigins := []string{}
 	if origins := os.Getenv("ALLOWED_ORIGINS"); origins != "" {
+		// Comma-separated env keeps deployment-specific CORS policy out of source code.
 		allowedOrigins = strings.Split(origins, ",")
 	}
 	r.Use(cors.Handler(cors.Options{
@@ -324,6 +327,7 @@ func main() {
 	}
 
 	go func() {
+		// Serve in background so main goroutine can block on shutdown signals.
 		log.Info().Str("address", server.Addr).Msg("HTTP server starting")
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal().Err(err).Msg("HTTP server failed")

@@ -42,6 +42,8 @@ class ApiClient {
   final Dio _dio;
   final FirebaseAuth _firebaseAuth;
   bool _isRefreshing = false;
+  // Potential issue: this queue is currently unused; concurrent requests that
+  // fail with 401 while refresh is in-flight are not retried automatically.
   final List<Future<void> Function()> _pendingRetryQueue = [];
 
   /// Create interceptor that handles token refresh on 401 errors
@@ -50,6 +52,8 @@ class ApiClient {
       onRequest: (options, handler) async {
         // Before each request, ensure we have a fresh token
         // This proactively refreshes if the token is about to expire
+        // Errors are swallowed in _ensureFreshToken so transient auth checks do
+        // not block unrelated requests.
         await _ensureFreshToken();
         handler.next(options);
       },
@@ -70,6 +74,8 @@ class ApiClient {
               // Retry the original request with new token
               final req = error.requestOptions;
               final token = _dio.options.headers['Authorization'];
+              // Re-attach the refreshed Authorization header because Dio keeps
+              // the original request headers when replaying requests.
               req.headers['Authorization'] = token;
 
               final response = await _dio.fetch<dynamic>(req);
@@ -123,6 +129,10 @@ class ApiClient {
       // Force refresh the token
       final idToken = await user.getIdToken(true);
       if (idToken != null) {
+        // Refresh backend session cookie/token pair as well so Firebase and API
+        // auth state remain aligned after long-lived app sessions.
+        // Uses the same Dio instance so base URL/environment routing stays
+        // consistent with all other API calls.
         await _dio.post('/api/v1/auth/firebase', data: {'id_token': idToken});
         setAuthToken(idToken);
         debugPrint('ApiClient: Token refreshed and set');
@@ -226,7 +236,11 @@ class ApiClient {
     if (parser != null) {
       return parser(response.data);
     }
+    // Allow callers to opt into raw response objects without forcing parser
+    // boilerplate for simple primitive/list payloads.
     if (response.data is T) {
+      // Runtime type check keeps generic call sites concise while still failing
+      // fast when the expected shape drifts.
       return response.data as T;
     }
     throw ApiException(

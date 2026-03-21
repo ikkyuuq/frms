@@ -19,6 +19,7 @@ class HomeScreen extends ConsumerWidget {
     final weatherState = weatherAsync.value;
 
     return RefreshIndicator(
+      // Pull-to-refresh triggers a provider refresh without rebuilding navigation state.
       onRefresh: () => ref.read(weatherProvider.notifier).refresh(),
       color: AppColors.primary,
       child: ListView(
@@ -193,6 +194,7 @@ class _WeatherHero extends StatelessWidget {
 
   String _windDirection(int degrees) {
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    // Offset by half a sector so boundary values round to the nearest compass bucket.
     return dirs[((degrees + 22.5) / 45).floor() % 8];
   }
 
@@ -587,6 +589,7 @@ class _HourlyGlimpse extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = context.isDark;
+    // Keep this preview compact; full horizon is available from Dashboard.
     final next6 = hourly.take(6).toList();
 
     return Column(
@@ -691,6 +694,7 @@ class _MapCard extends StatelessWidget {
 
   String get _mapUrl {
     final token = dotenv.env['MAPBOX_ACCESS_TOKEN'];
+    // Gracefully degrade to placeholder when static-map token is unavailable.
     if (token == null || token.isEmpty) return '';
     return 'https://api.mapbox.com/styles/v1/mapbox/dark-v11/static/'
         '$longitude,$latitude,13,0/600x300@2x?access_token=$token';

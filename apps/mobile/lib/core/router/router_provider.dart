@@ -59,6 +59,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // If initializing, allow current route (don't redirect yet)
       // The router will refresh when state changes to Authenticated
       if (isInitializing) {
+        // Avoid redirect flicker while Firebase restores persisted session.
         return null;
       }
 
@@ -75,6 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // If authenticated but email not verified, allow auth routes
       // (User may need to go to email verification screen)
       if (isAuthenticated && !isEmailVerified && isAuthRoute) {
+        // Keeps users in the verification funnel instead of bouncing to home.
         return null; // Allow staying on auth routes
       }
 
@@ -315,6 +317,7 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
     if (emergencyId == null) return;
 
     // Avoid re-handling the same emergency within one session
+    // (foreground stream + notification tap can deliver the same payload twice).
     if (_handledIds.contains(emergencyId)) return;
     _handledIds.add(emergencyId);
 
@@ -477,6 +480,8 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
     ) {
       if (next.isEmpty) return;
 
+      // Diff previous vs next so provider refreshes do not retrigger navigation
+      // for assignments already handled in this session.
       final previousIds = (previous ?? []).map((e) => e.id).toSet();
       for (final emergency in next) {
         if (!previousIds.contains(emergency.id)) {
@@ -484,6 +489,7 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar> {
             '[ASSIGNMENT] New pending assignment detected: ${emergency.id} — navigating to map',
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            // Defer navigation side effects until after current frame settles.
             if (mounted) {
               _focusEmergencyOnMap(emergency);
             }

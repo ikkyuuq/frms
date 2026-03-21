@@ -27,6 +27,7 @@ export const authorityService = {
   assignAdmin: (id: string, adminUserId: string) =>
     apiFetch<void>(`/authorities/${id}/assign-admin`, {
       method: "POST",
+      // Contract uses admin_user_id to match backend DTO and audit logs.
       body: JSON.stringify({ admin_user_id: adminUserId }),
     }),
 
@@ -37,5 +38,6 @@ export const authorityService = {
 
   // Responder Admin endpoints
   getMine: () => apiFetch<AuthorityWithAdmin>("/authorities/mine"),
+  // Multi-authority support endpoint for users who administer more than one authority.
   getMineAll: () => apiFetch<AuthorityWithAdmin[]>("/authorities/mine-all"),
 };

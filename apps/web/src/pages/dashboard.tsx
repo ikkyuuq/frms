@@ -51,6 +51,7 @@ function getWeatherIcon(icon: string) {
     "50d": <CloudFog className="h-5 w-5 text-gray-400" />,
     "50n": <CloudFog className="h-5 w-5 text-gray-400" />,
   };
+  // Unknown codes fall back to neutral cloud icon rather than failing render.
   return map[icon] ?? <Cloud className="h-5 w-5 text-gray-400" />;
 }
 
@@ -58,6 +59,8 @@ function calcFloodRisk(hourly: HourlyWeather[]) {
   const next6 = hourly.slice(0, 6);
   const totalRain = next6.reduce((s, h) => s + (h.rain?.["1h"] ?? 0), 0);
   const peakRate = Math.max(...next6.map((h) => h.rain?.["1h"] ?? 0));
+  // Thresholds are operational heuristics tuned for early warning visibility,
+  // not hydrology-grade flood prediction.
   if (totalRain >= 50 || peakRate >= 15)
     return {
       level: "High",
@@ -88,6 +91,8 @@ function calcFloodRisk(hourly: HourlyWeather[]) {
 }
 
 export default function DashboardPage() {
+  // Dashboard intentionally uses a fixed center to provide consistent regional
+  // situational awareness even before per-user location permissions are granted.
   const { data: weather, isLoading } = useQuery({
     queryKey: ["weather", "full", DEFAULT_CENTER.lat, DEFAULT_CENTER.lng],
     queryFn: () =>
@@ -127,6 +132,7 @@ export default function DashboardPage() {
       hour: "numeric",
     }),
     rain: h.rain?.["1h"] ?? 0,
+    // API returns probability in 0..1, but chart labels are shown as percent.
     pop: Math.round(h.pop * 100),
   }));
 

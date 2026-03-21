@@ -125,6 +125,7 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 function getWaterSurfaceDistance(reading?: DeviceReading) {
+  // Support both the newer canonical field and legacy payloads during migration.
   return reading?.water_surface_distance ?? reading?.water_level;
 }
 
@@ -860,6 +861,8 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const isAuthority = hasRole(user, "responder");
   const isAdmin = hasRole(user, "responder_admin");
   const isSuperAdmin = hasRole(user, "admin");
+  // Terminal states disable workflow actions to avoid offering stale mutations
+  // after the incident is already closed or no longer actionable.
   const isTerminal = ["resolved", "expired", "cancelled"].includes(
     emergency.status,
   );
@@ -870,6 +873,7 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const { data: myAuthority } = useQuery({
     queryKey: ["authority-mine"],
     queryFn: () => authorityService.getMine(),
+    // Super admin can act across authorities, so a scoped "mine" lookup is unnecessary.
     enabled: isAdmin && !isSuperAdmin,
   });
 
@@ -882,10 +886,12 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const { data: allTeams } = useQuery({
     queryKey: ["teams"],
     queryFn: teamService.list,
+    // Team operations are only exposed in admin workflows.
     enabled: isAdmin,
   });
 
   const myTeams = allTeams?.filter(
+    // Super admin can assign any team; responder_admin is constrained to their authority.
     (t) => isSuperAdmin || t.authority_id === myAuthority?.id,
   );
   const isMyAuthority =
@@ -894,6 +900,7 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
       (myAuthority && emergency.authority_id === myAuthority.id));
 
   const onSuccess = () => {
+    // Keep list and detail views coherent after every transition mutation.
     qc.invalidateQueries({ queryKey: ["emergencies"] });
     qc.invalidateQueries({ queryKey: ["emergency", emergency.id] });
   };
@@ -944,6 +951,8 @@ function EmergencyPanel({ emergency }: { emergency: Emergency }) {
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const actionTeamId =
+    // Prefer pending assignment first, then accepted, then first available entry.
+    // This matches workflow intent when multiple team assignments exist.
     emergency.team_assignments?.find((ta) => ta.status === "pending")?.team_id ||
     emergency.team_assignments?.find((ta) => ta.status === "accepted")?.team_id ||
     emergency.team_assignments?.[0]?.team_id ||
@@ -1468,6 +1477,8 @@ export default function MapPage() {
       return { latitude: stateLat, longitude: stateLng };
     }
 
+    // Accept both navigation state and query params so deep links and in-app
+    // "focus this location" actions resolve through the same center logic.
     const params = new URLSearchParams(location.search);
     const latRaw = params.get("lat") ?? params.get("focusLat");
     const lngRaw = params.get("lng") ?? params.get("focusLng");
@@ -1487,6 +1498,8 @@ export default function MapPage() {
   }, [location.search, location.state]);
 
   const initialMapCenter = useMemo(() => {
+    // Priority: explicit focus target > user's saved/manual location > app default.
+    // This prevents persisted location from overriding a deliberate deep-link target.
     if (externalFocusLocation) {
       return {
         longitude: externalFocusLocation.longitude,
@@ -1511,12 +1524,15 @@ export default function MapPage() {
   }, [externalFocusLocation, persistedLocation]);
 
   const requestCurrentLocation = useCallback((shouldFly: boolean) => {
+    // Saved profile location is the deterministic fallback when live GPS is
+    // unavailable; otherwise fall back to app defaults.
     const fallbackLocation = persistedLocation || {
       latitude: DEFAULT_CENTER.lat,
       longitude: DEFAULT_CENTER.lng,
     };
 
     if (!navigator.geolocation) {
+      // Browsers without geolocation still get a usable map centered on saved/default coords.
       setLocationMode(persistedLocation ? "manual" : "default");
       setUserLocation(persistedLocation);
       setManualPin((current) => current || fallbackLocation);
@@ -1548,6 +1564,7 @@ export default function MapPage() {
         }
       },
       () => {
+        // Permission denied / timeout follows the same fallback path to keep UX deterministic.
         setLocationMode(persistedLocation ? "manual" : "default");
         setUserLocation(persistedLocation);
         setManualPin((current) => current || fallbackLocation);
@@ -1570,6 +1587,8 @@ export default function MapPage() {
 
   useEffect(() => {
     if (persistedLocation) {
+      // Persisted profile coordinates represent an explicit user choice, so they
+      // win over ad-hoc GPS samples on initial hydration.
       setUserLocation(persistedLocation);
       setManualPin((current) => current || persistedLocation);
       setLocationMode("manual");
@@ -1582,6 +1601,8 @@ export default function MapPage() {
   useEffect(() => {
     if (!mapRef.current || externalFocusLocation || !persistedLocation) return;
 
+    // Re-entering the route should re-center on saved location unless a stronger
+    // external focus target (deep link/navigation state) is active.
     mapRef.current.flyTo({
       center: [persistedLocation.longitude, persistedLocation.latitude],
       zoom: 14,
@@ -1597,6 +1618,8 @@ export default function MapPage() {
     setManualPin((current) => {
       if (current) return current;
 
+      // Seed from visible center so "set location" starts where the user is
+      // currently inspecting, not from a distant default.
       const center = mapRef.current?.getMap().getCenter();
       if (center) {
         return {
@@ -1615,6 +1638,8 @@ export default function MapPage() {
 
   const handleMapClick = useCallback(
     (event: { lngLat: { lat: number; lng: number } }) => {
+      // Any map click exits existing detail selection to avoid stale side panels
+      // when the user pivots to spatial exploration.
       setSelected(null);
 
       if (!manualOpen) return;
@@ -1657,6 +1682,7 @@ export default function MapPage() {
     });
 
     try {
+      // Persist manual pin so nearby-alert calculations remain stable across sessions.
       await userService.updateLocation(latitude, longitude);
       await refreshUser();
     } catch (error) {
@@ -1680,6 +1706,8 @@ export default function MapPage() {
 
   const precipSource = {
     type: "raster" as const,
+    // Keep tile URL anchored to API base so staging/prod environments switch
+    // overlays automatically with the same frontend build.
     tiles: [`${API_BASE_URL}/api/v1/weather/tiles/precipitation/{z}/{x}/{y}`],
     tileSize: 256,
   };
@@ -1692,6 +1720,8 @@ export default function MapPage() {
     <div className="relative -m-3 -mb-20 h-[calc(100dvh-3.5rem-5rem)] sm:-m-4 sm:-mb-4 sm:h-[calc(100dvh-4rem)] md:-m-6 md:-mb-6 md:h-[calc(100dvh-4rem)]">
       <MapGL
         ref={mapRef}
+        // Recreate map instance on theme switch to guarantee style-controlled
+        // layers/icons update consistently across Mapbox style boundaries.
         key={dark ? "dark" : "light"}
         initialViewState={{
           longitude: initialMapCenter.longitude,
@@ -1786,6 +1816,7 @@ export default function MapPage() {
             latitude={userLocation.latitude}
             anchor="center"
           >
+            {/* Keep user marker visible regardless of device/emergency filters. */}
             <div className="relative flex items-center justify-center">
               <span className="absolute h-10 w-10 rounded-full bg-info-500/30 animate-ping" />
               <div className="relative z-10 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-info-500 shadow-lg" />
@@ -1799,6 +1830,7 @@ export default function MapPage() {
             latitude={manualPin.latitude}
             anchor="bottom"
           >
+            {/* Temporary pin previews unsaved manual location before persistence. */}
             <div className="relative flex flex-col items-center">
               <span className="absolute top-1 h-8 w-8 rounded-full bg-warning-400/30 animate-ping" />
               <MapPin className="relative z-10 h-8 w-8 text-warning-600 drop-shadow" />
@@ -1834,6 +1866,7 @@ export default function MapPage() {
             setManualOpen(false);
             return;
           }
+          // Opening picker seeds the pin from map center/user fallback.
           openManualPicker();
         }}
         className="absolute bottom-20 right-36 z-10 rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-700 shadow sm:bottom-6 sm:right-44 sm:text-[11px]"

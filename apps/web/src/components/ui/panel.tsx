@@ -47,8 +47,10 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
       if (!floating) return;
       const mql = window.matchMedia("(max-width: 639px)");
       if (mql.matches) {
+        // Prevent background page scroll while mobile bottom-sheet is open.
         document.body.style.overflow = "hidden";
         return () => {
+          // Always restore overflow to avoid trapping scroll after unmount.
           document.body.style.overflow = "";
         };
       }
@@ -66,6 +68,7 @@ const Panel = forwardRef<HTMLDivElement, PanelProps>(
             ? cn(
                 // Mobile: bottom sheet
                 "fixed inset-x-0 bottom-0 z-20 max-h-[70dvh] w-full rounded-t-2xl border-t sm:relative sm:inset-auto sm:rounded-xl sm:border",
+                // 70dvh keeps contextual map/page content visible behind the sheet.
                 // Desktop: absolute positioned panel
                 position === "left"
                   ? "sm:absolute sm:left-4 sm:top-4 sm:z-10 sm:max-h-[calc(100vh-6rem)]"

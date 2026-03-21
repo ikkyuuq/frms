@@ -7,7 +7,8 @@ import 'package:fms/features/team/team_model.dart';
 /// Provider for fetching teams the current user belongs to with their roles
 final myTeamsProvider = FutureProvider<List<Team>>((ref) async {
   final backendUser = ref.watch(currentBackendUserProvider);
-  if (kDebugMode) debugPrint('[TEAMS] myTeamsProvider called, user: ${backendUser?.id}');
+  if (kDebugMode)
+    debugPrint('[TEAMS] myTeamsProvider called, user: ${backendUser?.id}');
 
   if (backendUser == null) {
     if (kDebugMode) debugPrint('[TEAMS] No backendUser, returning empty');
@@ -31,14 +32,16 @@ final myTeamsProvider = FutureProvider<List<Team>>((ref) async {
         .toList();
     if (kDebugMode) debugPrint('[TEAMS] Parsed ${teams.length} teams:');
     for (final team in teams) {
-      if (kDebugMode) debugPrint(
-        '[TEAMS]   - ${team.id}: ${team.name}, myRole: ${team.myRole}',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '[TEAMS]   - ${team.id}: ${team.name}, myRole: ${team.myRole}',
+        );
     }
     return teams;
   } catch (e, stack) {
     if (kDebugMode) debugPrint('[TEAMS] Failed to fetch teams: $e');
     if (kDebugMode) debugPrint('[TEAMS] Stack: $stack');
+    // Fail soft: downstream screens can render empty-state UI and retry later.
     return [];
   }
 });
@@ -57,6 +60,7 @@ final myTeamRolesProvider = Provider<Map<String, TeamMemberRole>>((ref) {
       }
       return roles;
     },
+    // Keep derived providers pure and non-throwing during load/error phases.
     loading: () => {},
     error: (_, __) => {},
   );

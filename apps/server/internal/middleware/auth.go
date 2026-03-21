@@ -45,6 +45,8 @@ func AuthMiddleware(authService *service.AuthService) func(http.Handler) http.Ha
 			}
 
 			parts := strings.SplitN(authHeader, " ", 2)
+			// Enforce strict "Bearer <token>" shape to avoid ambiguous parsing of
+			// malformed multi-space/multi-part headers.
 			if len(parts) != 2 || parts[0] != "Bearer" {
 				respondUnauthorized(w, "Invalid Authorization header format")
 				return
@@ -59,6 +61,7 @@ func AuthMiddleware(authService *service.AuthService) func(http.Handler) http.Ha
 
 			uid, _ := claims["uid"].(string)
 			if uid == "" {
+				// UID is the only stable cross-system key between Firebase and our DB.
 				respondUnauthorized(w, "Invalid token: missing uid")
 				return
 			}
@@ -70,6 +73,7 @@ func AuthMiddleware(authService *service.AuthService) func(http.Handler) http.Ha
 				return
 			}
 
+			// Inject fully hydrated user so handlers avoid repeat DB lookups per request.
 			ctx := context.WithValue(r.Context(), userObjectKey, user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

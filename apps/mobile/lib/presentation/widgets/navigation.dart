@@ -67,6 +67,8 @@ class MinimalNavigation extends StatelessWidget {
                                     ? scheme.onPrimaryContainer
                                     : scheme.onSecondaryContainer),
                           onPressed: () {
+                            // Skip redundant route pushes to preserve current
+                            // screen state (scroll positions, map camera, etc.).
                             if (currentRoute != '/') {
                               context.go('/');
                             }
@@ -121,6 +123,8 @@ class MinimalNavigation extends StatelessWidget {
                               ? scheme.onPrimaryContainer
                               : scheme.onSecondaryContainer,
                           onPressed: () {
+                            // Profile remains always navigable to re-open account
+                            // actions quickly, even if already on profile route.
                             context.go('/profile');
                           },
                         ),

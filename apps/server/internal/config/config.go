@@ -75,6 +75,8 @@ type AppConfig struct {
 
 func Load() (*Config, error) {
 	// Load .env file if exists (development)
+	// Missing file is acceptable in container/prod environments where config is
+	// injected directly via process env.
 	_ = godotenv.Load()
 
 	cfg := &Config{
@@ -133,6 +135,8 @@ func Load() (*Config, error) {
 }
 
 func (c *Config) Validate() error {
+	// Validation intentionally focuses on hard requirements; optional tuning values
+	// rely on defaults so new environments can bootstrap with minimal config.
 	if c.Database.URL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
 	}

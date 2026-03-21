@@ -134,6 +134,8 @@ class LocationService {
 
     try {
       await _updateLocationOnBackend(position.latitude, position.longitude);
+      // Advance local baseline only after backend success so retries continue
+      // from the last acknowledged coordinate.
       _lastSentPosition = position;
       debugPrint(
         'LocationService: Location updated on backend: ${position.latitude}, ${position.longitude}',

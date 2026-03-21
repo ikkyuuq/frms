@@ -21,6 +21,7 @@ export function getPushInstallationId(): string {
   }
 
   if (inMemoryInstallationId && inMemoryInstallationId.length > 0) {
+    // Fallback keeps identifier stable for this session when storage is blocked.
     return inMemoryInstallationId;
   }
 

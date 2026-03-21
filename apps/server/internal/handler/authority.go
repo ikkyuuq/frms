@@ -108,6 +108,8 @@ func (h *AuthorityHandler) GetAuthority(w http.ResponseWriter, r *http.Request) 
 	// Check permissions: admin or the authority's admin can view
 	if user.Role != model.UserRoleAdmin {
 		if authority.AdminUserID == nil || *authority.AdminUserID != user.ID {
+			// Responder admins are isolated to their own authority to avoid
+			// cross-authority data exposure.
 			respondError(w, http.StatusForbidden, "You don't have permission to view this authority")
 			return
 		}
@@ -163,6 +165,8 @@ func (h *AuthorityHandler) UpdateAuthority(w http.ResponseWriter, r *http.Reques
 	}
 
 	authority.Name = req.Name
+	// Update uses full replacement payload from admin UI; omitted fields are
+	// intentionally reset by client defaults.
 	authority.Description = req.Description
 	authority.AdminUserID = req.AdminUserID
 	authority.CenterLatitude = req.CenterLatitude
@@ -284,7 +288,8 @@ func (h *AuthorityHandler) GetMyAuthority(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Only responder_admin users can view their authority
+	// NOTE: HasRole(responder_admin) also matches super-admin due to role
+	// hierarchy; this endpoint therefore serves both admin tiers.
 	if !user.HasRole(model.UserRoleResponderAdmin) {
 		respondError(w, http.StatusForbidden, "Only responder admins can view their authority")
 		return
@@ -312,6 +317,7 @@ func (h *AuthorityHandler) GetMyAuthorities(w http.ResponseWriter, r *http.Reque
 	}
 
 	if !user.HasRole(model.UserRoleResponderAdmin) {
+		// Role hierarchy means global admins are also permitted here.
 		respondError(w, http.StatusForbidden, "Only responder admins can view their authorities")
 		return
 	}

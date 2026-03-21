@@ -44,6 +44,8 @@ class NotificationRepository {
   /// Mark all notifications as read for the authenticated user.
   /// NEW: PUT /api/v1/notifications/mark-all-read (no firebase_uid).
   Future<void> markAllAsRead() async {
+    // Endpoint is idempotent; repeated calls from pull-to-refresh or multiple
+    // screens are safe.
     await _api.put<Map<String, dynamic>>('/api/v1/notifications/mark-all-read');
   }
 }

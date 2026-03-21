@@ -78,6 +78,8 @@ func (e *AlertEngine) processPending(ctx context.Context) {
 		if err := e.alertService.alertDispatcher.DispatchAlert(ctx, &alert); err != nil {
 			log.Error().Err(err).Str("alert_id", alert.ID).Msg("Failed to dispatch alert on retry")
 			// Revert to pending so it can be retried next cycle
+			// This keeps retries idempotent while avoiding duplicate concurrent
+			// workers for the same alert.
 			e.alertRepo.UpdateAlertStatus(ctx, alert.ID, model.AlertStatusPending)
 		}
 	}

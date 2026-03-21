@@ -50,6 +50,8 @@ func (s *UserService) GetUserPreferences(ctx context.Context, firebaseUID string
 	}
 
 	if !canUseEmailNotifications(pref.Email, pref.EmailVerified) {
+		// Force-disable email channel in response payload so clients cannot re-enable
+		// it locally when account data is stale.
 		pref.Notifications.EmailEnabled = false
 	}
 
@@ -78,6 +80,8 @@ func (s *UserService) UpdateLocationByFirebaseUID(ctx context.Context, firebaseU
 	log := util.GetLogger()
 
 	// Find user by Firebase UID first
+	// This keeps write paths on internal UUIDs while allowing auth middleware to
+	// pass Firebase identity directly.
 	user, err := s.userRepo.FindByFirebaseUID(ctx, firebaseUID)
 	if err != nil {
 		log.Error().Err(err).Str("firebase_uid", firebaseUID).Msg("User not found for location update")
@@ -107,11 +111,13 @@ func (s *UserService) UpdatePreferences(ctx context.Context, userID string, radi
 	email := false
 	push := false
 
+	// Start from all-disabled and enable only explicit channel selections.
 	for _, ch := range channels {
 		switch ch {
 		case "email":
 			email = true
 		case "push", "fcm":
+			// Accept both labels to stay compatible with older clients.
 			push = true
 		}
 	}
@@ -128,6 +134,7 @@ func (s *UserService) UpdatePreferences(ctx context.Context, userID string, radi
 }
 
 func (s *UserService) validateEmailNotificationPreference(ctx context.Context, userID string, emailEnabled bool) error {
+	// Skip DB lookup unless caller is trying to enable the email channel.
 	if !emailEnabled {
 		return nil
 	}
@@ -138,6 +145,7 @@ func (s *UserService) validateEmailNotificationPreference(ctx context.Context, u
 	}
 
 	if !canUseEmailNotifications(user.Email, user.Verified) {
+		// Explicit domain error lets handlers return actionable validation feedback.
 		return ErrEmailNotificationsRequireVerifiedEmail
 	}
 

@@ -21,6 +21,8 @@ class SubscribedLocation {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is SubscribedLocation &&
+        // Identity is coordinate-based; labels can change without affecting the
+        // subscribed point itself.
         other.latitude == latitude &&
         other.longitude == longitude;
   }
@@ -112,6 +114,8 @@ class HomeNotifier extends Notifier<HomeState> {
 
   /// Add a subscribed location
   void addSubscription(SubscribedLocation location) {
+    // Contains() uses coordinate equality, so duplicate named aliases collapse
+    // to one subscription entry.
     if (state.subscriptions.contains(location)) return;
     state = state.copyWith(subscriptions: [...state.subscriptions, location]);
   }
@@ -138,6 +142,8 @@ class HomeNotifier extends Notifier<HomeState> {
   /// Reorder subscriptions
   void reorderSubscriptions(int oldIndex, int newIndex) {
     final subscriptions = List<SubscribedLocation>.from(state.subscriptions);
+    // Flutter's reorder callback reports the target index before removal.
+    // Shift it back when moving downward to land in the expected slot.
     if (newIndex > oldIndex) newIndex--;
     final item = subscriptions.removeAt(oldIndex);
     subscriptions.insert(newIndex, item);
@@ -177,6 +183,7 @@ final isHomeReadyProvider = Provider<bool>((ref) {
   final weatherAsync = ref.watch(weatherProvider);
 
   final isAuthenticated = authState is Authenticated;
+  // `hasValue` is enough for readiness; weather may still background-refresh.
   final hasWeather = weatherAsync.hasValue;
 
   return isAuthenticated && hasWeather;
@@ -187,6 +194,7 @@ final isHomeLoadingProvider = Provider<bool>((ref) {
   final authState = ref.watch(authProvider);
   final weatherAsync = ref.watch(weatherProvider);
 
+  // Either dependency loading blocks the composed home shell from stabilizing.
   return authState is AuthLoading || weatherAsync.isLoading;
 });
 
@@ -220,7 +228,8 @@ final homeLocationProvider = Provider<String>((ref) {
 final refreshHomeProvider = Provider<Future<void> Function()>((ref) {
   return () async {
     await ref.read(weatherProvider.notifier).refresh();
-    // Reload user data if needed
+    // Keep profile-linked badges/counters fresh after pull-to-refresh without
+    // forcing a user reload for signed-out sessions.
     final authState = ref.read(authProvider);
     if (authState is Authenticated) {
       await ref.read(authProvider.notifier).reloadUser();

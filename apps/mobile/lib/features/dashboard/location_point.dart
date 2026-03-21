@@ -33,6 +33,8 @@ class LocationPoint {
     String? name,
     String? country,
   }) {
+    // `country` uses null as "keep current", so this helper cannot explicitly
+    // clear country to null; construct a new instance when clearing is needed.
     return LocationPoint(
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,

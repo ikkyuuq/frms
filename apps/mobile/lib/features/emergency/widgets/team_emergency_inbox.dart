@@ -46,6 +46,7 @@ class _TeamEmergencyInboxState extends ConsumerState<TeamEmergencyInbox>
 
     // Only show for authority users
     if (backendUser == null || !backendUser.isAuthority) {
+      // Hide entire widget for regular users to avoid empty/irrelevant dashboard chrome.
       return const SizedBox.shrink();
     }
 
@@ -149,6 +150,7 @@ class _TeamEmergencyInboxState extends ConsumerState<TeamEmergencyInbox>
 
           // Tab content
           SizedBox(
+            // Fixed viewport keeps inbox compact inside the home screen card layout.
             height: 280,
             child: teamEmergenciesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),

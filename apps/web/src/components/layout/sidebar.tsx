@@ -22,6 +22,7 @@ interface SidebarProps {
 }
 
 const navItems = [
+  // Order reflects primary workflow frequency on desktop and mobile nav surfaces.
   { to: "/", icon: Home, label: "Dashboard", minRole: null },
   { to: "/map", icon: Map, label: "Map", minRole: null },
   { to: "/dashboard", icon: CloudSun, label: "Weather", minRole: null },
@@ -95,6 +96,8 @@ export function Sidebar({ collapsed, onToggle, onMobileClose }: SidebarProps) {
       {/* Nav */}
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
         {navItems
+          // Filter once to keep role gating consistent between desktop sidebar
+          // and mobile bottom navigation.
           .filter((item) => !item.minRole || hasRole(user, item.minRole))
           .map((item) => (
             <NavLink

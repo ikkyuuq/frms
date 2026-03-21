@@ -321,6 +321,8 @@ func (h *EmergencyHandler) UpdateEmergencyStatus(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Team-level authorization is enforced against current assignment, not just role,
+	// so users cannot act on emergencies outside their team's scope.
 	if !h.emergencyService.CanUserActOnEmergency(r.Context(), user, emergency) {
 		respondError(w, http.StatusForbidden, "Only team leads can update emergency status")
 		return
@@ -370,6 +372,7 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Reuse the same policy gate as status updates to keep "who can act" consistent.
 	if !h.emergencyService.CanUserActOnEmergency(r.Context(), user, emergency) {
 		respondError(w, http.StatusForbidden, "Only team leads can resolve emergencies")
 		return
@@ -378,6 +381,8 @@ func (h *EmergencyHandler) ResolveEmergency(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		Notes string `json:"notes"`
 	}
+	// Notes are optional during resolution; decode errors are ignored intentionally
+	// to preserve backward compatibility with older clients that send empty bodies.
 	json.NewDecoder(r.Body).Decode(&req)
 
 	if err := h.emergencyService.ResolveEmergency(r.Context(), emergencyID, user.ID, req.Notes); err != nil {
@@ -476,6 +481,8 @@ func (h *EmergencyHandler) AddEmergencyNote(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// NOTE: service error is currently ignored here; keep behavior unchanged,
+	// but this should ideally return an explicit failure response.
 	h.emergencyService.AddNote(r.Context(), emergencyID, user.ID, req.Note)
 	respondSuccess(w, "Note added", nil)
 }

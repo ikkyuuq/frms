@@ -66,7 +66,8 @@ class UserSettingsRepository {
 
     final settings = UserSettingsState.fromJson(data);
 
-    // Save to local storage for offline support and subsequent updates
+    // Cache the server-validated shape so subsequent optimistic local updates
+    // start from a complete payload (avoids dropping untouched fields).
     await saveLocalSettings(settings);
 
     return settings;
@@ -113,6 +114,8 @@ class UserSettingsRepository {
   Future<void> _updateLocalField(String field, dynamic value) async {
     final localSettings = await loadLocalSettings();
     final currentJson = localSettings?.toJson() ?? {};
+    // Patch individual keys to keep local cache in sync with optimistic edits
+    // without requiring a full round-trip fetch.
     currentJson[field] = value;
 
     final prefs = _prefs ?? await SharedPreferences.getInstance();

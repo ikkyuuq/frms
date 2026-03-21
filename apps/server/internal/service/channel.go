@@ -56,5 +56,7 @@ func (r *ChannelRegistry) All() []NotificationChannel {
 	for _, ch := range r.channels {
 		out = append(out, ch)
 	}
+	// Order is map-iteration dependent; callers must not rely on stable channel
+	// execution sequence.
 	return out
 }

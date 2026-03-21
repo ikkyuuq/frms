@@ -41,6 +41,7 @@ class DashboardScreen extends ConsumerWidget {
             ),
             data: (state) {
               if (!state.hasData) {
+                // Distinguish "no selected location" from network failures.
                 return const SliverFillRemaining(child: _EmptyState());
               }
               return _DashboardContent(state: state);
@@ -479,6 +480,8 @@ class _FloodRiskCard extends StatelessWidget {
         .take(12)
         .fold<double>(0, (max, h) => h.rain > max ? h.rain : max);
 
+    // Lightweight client-side heuristic for quick UX guidance;
+    // operational decisions should still rely on backend alerts.
     final risk = _calculateFloodRisk(currentRain, next6HoursRain, maxIntensity);
     final riskColor = _getRiskColor(risk);
 
@@ -569,6 +572,7 @@ class _HourlyRainSlider extends StatelessWidget {
         final time = DateFormat('HH:mm').format(hour.timestamp);
         final rain = hour.rain;
         final pop = hour.precipitationProbability;
+        // Normalize to 0..1 for bar rendering so extreme values do not overflow.
         final intensity = rain.clamp(0.0, 1.0);
         final rainColor = _getRainIntensityColor(intensity);
 
@@ -835,6 +839,7 @@ String _calculateFloodRisk(
   double next6HoursRain,
   double maxIntensity,
 ) {
+  // Thresholds are tuned for conservative early warning, not hydrology-grade modeling.
   if (next6HoursRain >= 50 || currentRain >= 15 || maxIntensity >= 20) {
     return 'high';
   }
@@ -903,6 +908,7 @@ String _formatLastUpdated(DateTime? time) {
 }
 
 Icon _getWeatherIcon(String? code, double size, Color color) {
+  // OpenWeather icon codes are used directly to avoid localization ambiguities.
   switch (code) {
     case '01d':
       return Icon(Symbols.sunny_rounded, size: size, color: color);

@@ -101,6 +101,8 @@ func TestRoleWorkflow(t *testing.T) {
 
 		// Verify demotion back to user
 		userInDB, _ = engine.UserRepo.FindByID(superAdmin.Context(), normalUser.ID)
+		// Regression guard: removing authority admin should not leave orphaned
+		// responder_admin privileges.
 		if userInDB.Role != model.UserRoleUser {
 			t.Errorf("Expected ex-admin to be demoted to user, got %s", userInDB.Role)
 		}

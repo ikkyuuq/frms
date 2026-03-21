@@ -47,6 +47,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!recaptchaVerifierRef.current && recaptchaRef.current) {
+      // ReCAPTCHA verifier must be singleton per page lifecycle; recreating it
+      // on every submit leaks widgets and can break phone auth flows.
       recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaRef.current, {
         size: "invisible",
       });
@@ -61,6 +63,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (authMethod === "email") {
+      // Dropping phone flow state prevents stale OTP sessions when user switches
+      // back from phone to email sign-in.
       setConfirmation(null);
       setOtp("");
     }
@@ -68,6 +72,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (mode === "register" && authMethod === "phone") {
+      // Phone registration is disabled because backend onboarding currently
+      // depends on verified email fields for profile initialization.
       setAuthMethod("email");
     }
   }, [mode, authMethod]);
@@ -102,6 +108,8 @@ export default function LoginPage() {
   const handleCheckVerification = async () => {
     if (!firebaseUser) return;
     await firebaseUser.reload();
+    // Re-evaluate against fresh auth state; firebaseUser in memory can be stale
+    // until reload completes.
     if (!requiresEmailVerification(firebaseUser)) {
       navigate("/");
       return;
@@ -114,9 +122,11 @@ export default function LoginPage() {
     if (!recaptchaVerifierRef.current) return;
     if (!confirmation) {
       const result = await startPhoneSignIn(
+        // Normalize whitespace because users often paste formatted local numbers.
         `${countryCode}${phone}`.replace(/\s/g, ""),
         recaptchaVerifierRef.current,
       );
+      // Keep confirmation result in state so OTP verification can survive rerenders.
       setConfirmation(result);
       return;
     }
@@ -302,6 +312,8 @@ export default function LoginPage() {
                 variant="ghost"
                 className="h-12 w-full rounded-xl text-gray-600 hover:text-gray-800 dark:text-gray-300"
                 onClick={async () => {
+                  // Hard sign-out clears partially verified sessions before user
+                  // switches accounts.
                   await signOut();
                   setMode("login");
                   setAuthMethod("email");

@@ -103,6 +103,8 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 
 		parsed, err := time.Parse(time.RFC3339, value)
 		if err != nil {
+			// Accept nanosecond precision from newer clients while preserving strict
+			// RFC parsing for invalid strings.
 			parsedNano, nanoErr := time.Parse(time.RFC3339Nano, value)
 			if nanoErr != nil {
 				return nil, err
@@ -153,6 +155,8 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if parsedSamples > maxSliceSamples {
+			// Clamp instead of rejecting so existing dashboards with stale settings
+			// keep working while still enforcing backend query safety limits.
 			samples = maxSliceSamples
 		} else {
 			samples = parsedSamples
@@ -169,6 +173,8 @@ func (h *DeviceHandler) GetDeviceReadings(w http.ResponseWriter, r *http.Request
 
 		if startTime != nil && endTime != nil {
 			if endTime.Sub(*startTime) > maxDuration {
+				// Clamp instead of rejecting to keep dashboard requests resilient when
+				// users drag broad time ranges in the UI.
 				clampedEnd := startTime.Add(maxDuration)
 				endTime = &clampedEnd
 			}

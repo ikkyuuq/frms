@@ -18,10 +18,12 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
     };
     if (open) {
       document.addEventListener("keydown", handleEsc);
+      // Lock body scroll to prevent background interaction when sheet is open.
       document.body.style.overflow = "hidden";
     }
     return () => {
       document.removeEventListener("keydown", handleEsc);
+      // Always restore body scroll, including unmount while dialog is open.
       document.body.style.overflow = "";
     };
   }, [open, onClose]);
@@ -33,6 +35,7 @@ export function Dialog({ open, onClose, children, className }: DialogProps) {
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
       onClick={(e) => {
+        // Only close on backdrop clicks; content clicks should not dismiss.
         if (e.target === overlayRef.current) onClose();
       }}
     >

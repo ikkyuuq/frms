@@ -34,14 +34,17 @@ class EmergencyNotifier extends AsyncNotifier<Emergency?> {
     ) {
       final live = next.asData?.value;
       if (live == null || live.status.isTerminal) {
+        // Force a repository re-fetch so UI does not keep stale active-emergency
+        // state after backend transitions (resolved/expired/cancelled).
         ref.invalidateSelf();
       }
     });
 
     if (emergency.isExpired) {
-      if (kDebugMode) debugPrint(
-        '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
-      );
+      if (kDebugMode)
+        debugPrint(
+          '[EMERGENCY PROVIDER] Emergency ${emergency.id} is expired (status: ${emergency.status}), treating as null',
+        );
       return null;
     }
 
@@ -56,6 +59,7 @@ class EmergencyNotifier extends AsyncNotifier<Emergency?> {
     if (remainingTime > Duration.zero) {
       _expiryTimer = Timer(remainingTime, () {
         // When timer expires, refresh the state to check if it's really expired
+        // because backend can still transition earlier/later due to clock drift.
         ref.invalidateSelf();
       });
     }
@@ -77,6 +81,8 @@ final currentEmergencyProvider = Provider<Emergency?>((ref) {
 
   return emergencyAsync.when(
     data: (emergency) => emergency,
+    // Surface "no active emergency" during transient loading/error states so
+    // callers can keep a stable nullable contract.
     loading: () => null,
     error: (error, stackTrace) => null,
   );
@@ -90,6 +96,8 @@ final emergencyStreamProvider = StreamProvider.family<Emergency?, String?>((
   ref.keepAlive();
 
   final repo = ref.watch(emergencyRepositoryProvider);
+  // Returning a null stream lets widgets keep simple stream subscriptions even
+  // before an emergency ID is known.
   if (emergencyId == null) return Stream.value(null);
   return repo.watchEmergency(emergencyId);
 });

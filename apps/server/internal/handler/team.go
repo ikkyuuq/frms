@@ -58,6 +58,7 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.AuthorityID == nil || *req.AuthorityID == "" {
+		// Require explicit authority selection so team ownership is never implicit.
 		respondBadRequest(w, "authority_id is required")
 		return
 	}
@@ -80,6 +81,8 @@ func (h *TeamHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if !canUseAuthority {
+			// Responder admins are scoped to their own authorities to prevent cross-org
+			// team creation in shared deployments.
 			respondError(w, http.StatusForbidden, "You can only create teams for authorities you manage")
 			return
 		}
@@ -113,7 +116,7 @@ func (h *TeamHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
 	} else if user.Role == model.UserRoleResponderAdmin {
 		teams, err = h.teamService.GetTeamsByAdminUser(r.Context(), user.ID)
 	} else {
-		// Other users see teams they're members of
+		// Other users only see memberships to avoid leaking organization structure.
 		teams, err = h.teamService.GetTeamsByUser(r.Context(), user.ID)
 	}
 
@@ -167,6 +170,7 @@ func (h *TeamHandler) UpdateTeam(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Name != nil {
+		// PATCH-style behavior: only provided fields override existing values.
 		existing.Name = *req.Name
 	}
 	if req.Description != nil {
@@ -223,6 +227,7 @@ func (h *TeamHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Role == "" {
+		// Default to least-privilege membership when role is omitted by client.
 		req.Role = model.TeamMemberRoleMember
 	}
 

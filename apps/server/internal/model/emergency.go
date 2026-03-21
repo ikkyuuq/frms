@@ -168,6 +168,8 @@ func (st EmergencyType) String() string {
 // --- Valid status transitions ---
 // Workflow: pending -> accepted -> assigned -> dispatched -> resolved
 var validTransitions = map[EmergencyStatus][]EmergencyStatus{
+	// Terminal states are intentionally omitted so any attempt to move out of
+	// resolved/expired/cancelled is rejected by default.
 	EmergencyStatusPending:    {EmergencyStatusAccepted, EmergencyStatusExpired, EmergencyStatusCancelled},
 	EmergencyStatusAccepted:   {EmergencyStatusAssigned, EmergencyStatusCancelled},
 	EmergencyStatusAssigned:   {EmergencyStatusDispatched, EmergencyStatusCancelled},
@@ -176,6 +178,8 @@ var validTransitions = map[EmergencyStatus][]EmergencyStatus{
 
 // CanTransitionTo checks if a status transition is valid.
 func (s EmergencyStatus) CanTransitionTo(target EmergencyStatus) bool {
+	// Unknown current statuses and terminal states both resolve to no entries in
+	// validTransitions, which intentionally makes this deny-by-default.
 	for _, valid := range validTransitions[s] {
 		if valid == target {
 			return true

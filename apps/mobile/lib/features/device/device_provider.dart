@@ -39,6 +39,8 @@ final devicesProvider = Provider<List<Device>>((ref) {
     data: (infos) {
       final readings = readingsAsync.when(
         data: (r) => r,
+        // Keep stale-friendly rendering: static device cards still show while
+        // realtime stream reconnects.
         loading: () => <String, DeviceReading>{},
         error: (_, __) => <String, DeviceReading>{},
       );

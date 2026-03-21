@@ -33,6 +33,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     final emergencyAsync = ref.watch(emergencyStreamProvider(emergency.id));
     final liveEmergency = emergencyAsync.value ?? emergency;
     final detailAsync = ref.watch(emergencyDetailProvider(emergency.id));
+    // Keep event-log/contact sections populated even while detail query refreshes.
     final detail = detailAsync.value ?? liveEmergency;
 
     // Get user's role in assigned teams
@@ -499,6 +500,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
     return emergency.events
         .where((event) => event.eventType == 'note_added')
         .toList()
+      // Show newest instructions first for field teams.
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
@@ -509,6 +511,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
   String? _buildPhoneNumber(String? countryCode, String? phone) {
     if (phone == null || phone.trim().isEmpty) return null;
     final trimmed = phone.trim();
+    // Normalize to dialable format before invoking tel: URI.
     if (trimmed.startsWith('+')) return trimmed;
     if (countryCode != null && countryCode.trim().isNotEmpty) {
       final code = countryCode.trim();
@@ -534,6 +537,7 @@ class TeamAssignedEmergencySheet extends ConsumerWidget {
   void _tryPop(BuildContext context) {
     if (!context.mounted) return;
     final route = ModalRoute.of(context);
+    // Avoid dismissing a parent sheet when a dialog is currently active.
     if (route == null || !route.isCurrent) return;
     if (Navigator.canPop(context)) {
       Navigator.maybePop(context);

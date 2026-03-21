@@ -25,6 +25,8 @@ class _LoginState extends ConsumerState<Login> {
 
   bool _isPasswordVisible = false;
   bool _isLoading = false;
+  // Tracks social-provider loading independently so email/phone button can stay
+  // idle while OAuth handshakes are in progress.
   String? _loadingProvider;
   LoginMethod _loginMethod = LoginMethod.email;
   String _countryCode = '+66';
@@ -63,10 +65,13 @@ class _LoginState extends ConsumerState<Login> {
     setState(() => _isLoading = true);
     try {
       final authRepo = ref.read(authRepositoryProvider);
+      // Firebase phone auth expects E.164 format (+<country><number>).
       final phoneNumber = '$_countryCode${_phoneController.text.trim()}';
       await authRepo.verifyPhoneNumber(
         phoneNumber: phoneNumber,
         verificationCompleted: (credential) async {
+          // Auto-verification can complete instantly on trusted Android devices,
+          // so we handle sign-in here without waiting for manual OTP entry.
           await authRepo.signInWithPhoneCredential(credential);
           if (mounted) context.go(AppRoutes.home);
         },
@@ -81,6 +86,8 @@ class _LoginState extends ConsumerState<Login> {
         codeSent: (verificationId, _) {
           if (mounted) {
             setState(() => _isLoading = false);
+            // Persist method in route extras so verification screen can render
+            // provider-specific UX and analytics labels.
             context.go(
               AppRoutes.verification,
               extra: {
@@ -122,6 +129,8 @@ class _LoginState extends ConsumerState<Login> {
         context.go(AppRoutes.home);
         return;
       }
+      // If the repository still reports null, surface notifier error state instead
+      // of silently navigating with a half-initialized auth session.
       final authState = ref.read(authProvider);
       if (authState is AuthError && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -330,6 +339,7 @@ class _LoginState extends ConsumerState<Login> {
                         onPressed: _loginMethod == LoginMethod.email
                             ? _signInWithEmail
                             : _signInWithPhone,
+                        // Provider sign-in uses the social buttons' own spinners.
                         isLoading: _isLoading && _loadingProvider == null,
                       ),
                     ],

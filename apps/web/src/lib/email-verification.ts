@@ -18,8 +18,11 @@ export function requiresEmailVerification(user: FirebaseUser | null): boolean {
   );
 
   if (hasTrustedSocialProvider) {
+    // Mirrors backend auth policy so web gating stays consistent with server
+    // identity_verified decisions.
     return false;
   }
 
+  // Password-based accounts are the only flow that must verify email ownership.
   return true;
 }

@@ -174,6 +174,8 @@ abstract final class AppTheme {
     final isDark = brightness == Brightness.dark;
 
     // Base color scheme from seed
+    // We still pin primary/error explicitly so generated tonal palettes do not
+    // drift away from the app's semantic status colors.
     final scheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
@@ -296,6 +298,7 @@ abstract final class AppTheme {
       // ============================================
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
+        // Inputs are tinted by local widgets; keep theme fill transparent as a neutral base.
         fillColor: Colors.transparent,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(defaultRadius),
@@ -535,6 +538,7 @@ extension ThemeColorsExtension on BuildContext {
   Color get surfaceElevated => AppColors.surfaceElevated(isDark);
 
   /// Get status colors
+  // Centralized helpers keep status palettes consistent across screens/components.
   Color statusBg(StatusType type) => AppColors.statusIndicatorBg(isDark, type);
   Color statusBorder(StatusType type) =>
       AppColors.statusIndicatorBorder(isDark, type);

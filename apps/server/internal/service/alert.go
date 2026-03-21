@@ -79,6 +79,8 @@ func (s *AlertService) processAlert(ctx context.Context, device *model.Device, e
 	latestAlert, err := s.alertRepo.FindLatestAlertBySourceAndEvent(ctx, device.ID, event)
 	if err != nil {
 		log.Error().Err(err).Str("device_id", device.ID).Msg("Failed to find latest alert")
+		// Continue with best-effort flow; dropping all alerts on lookup failure is worse
+		// than occasionally creating an extra alert.
 	}
 
 	// No existing alert -> create
@@ -244,6 +246,8 @@ func (s *AlertService) autoResolve(ctx context.Context, deviceID string, event m
 	log := util.GetLogger()
 
 	latestAlert, _ := s.alertRepo.FindLatestAlertBySourceAndEvent(ctx, deviceID, event)
+	// Lookup errors are intentionally ignored here; auto-resolve is opportunistic
+	// and must not block the hot monitoring path.
 	if latestAlert != nil && latestAlert.Status == model.AlertStatusActive {
 		if err := s.alertRepo.UpdateAlertStatus(ctx, latestAlert.ID, model.AlertStatusResolved); err != nil {
 			log.Error().Err(err).Str("alert_id", latestAlert.ID).Msg("Failed to auto-resolve alert")

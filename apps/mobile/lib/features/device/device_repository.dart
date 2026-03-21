@@ -54,6 +54,7 @@ class DeviceRepository {
         if (deviceData is Map) {
           final latestData = deviceData['latest'] as Map<dynamic, dynamic>?;
           if (latestData != null) {
+            // Keep key from RTDB node path as canonical device identifier.
             readings[deviceId as String] = DeviceReading.fromJson(latestData);
           }
         }

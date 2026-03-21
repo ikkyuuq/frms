@@ -108,6 +108,9 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
   void _startAutoRefreshTimers() {
     _cancelAllTimers();
 
+    // Timers mirror backend cache TTLs to avoid redundant polling while keeping
+    // data fresh enough for dashboard/home cards.
+
     // Timer for current weather (every 5 minutes)
     _currentTimer = Timer.periodic(WeatherTTL.current, (_) {
       _refreshCurrentWeather();
@@ -142,7 +145,7 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
         );
       }
     } catch (e) {
-      // Silently fail for background refresh
+      // Silently fail for background refresh to avoid interrupting UI flow.
     }
   }
 
@@ -161,7 +164,7 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
         state = AsyncValue.data(currentState.copyWith(hourly: hourly));
       }
     } catch (e) {
-      // Silently fail for background refresh
+      // Silent retry on next timer tick.
     }
   }
 
@@ -180,7 +183,7 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
         state = AsyncValue.data(currentState.copyWith(daily: daily));
       }
     } catch (e) {
-      // Silently fail for background refresh
+      // Silent retry on next timer tick.
     }
   }
 
@@ -188,6 +191,8 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
   Future<WeatherState> _fetchWeatherForCurrentLocation() async {
     try {
       // Get current position
+      // Permission prompts are handled by getCurrentPosition utility so this
+      // provider can stay focused on data orchestration.
       final position = await getCurrentPosition();
 
       // Get location name from coordinates
@@ -201,6 +206,7 @@ class WeatherNotifier extends AsyncNotifier<WeatherState> {
 
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
+        // Prefer locality for user-facing labels; fallback keeps rural areas named.
         locationName = place.locality ?? place.subAdministrativeArea;
         country = place.country;
       }

@@ -92,7 +92,8 @@ class DashboardWeatherNotifier extends AsyncNotifier<DashboardWeatherState> {
 
   @override
   Future<DashboardWeatherState> build() async {
-    // Cancel timers when provider is disposed
+    // Location changes can rebuild this notifier; disposal cleanup prevents
+    // orphaned periodic timers from continuing in the background.
     ref.onDispose(_cancelAllTimers);
 
     // Watch the selected location - this creates a dependency
@@ -144,6 +145,8 @@ class DashboardWeatherNotifier extends AsyncNotifier<DashboardWeatherState> {
     _dailyTimer = Timer.periodic(DashboardTTL.daily, (_) {
       _refreshDailyWeather();
     });
+    // Split timers mirror backend cache partitions so we avoid refetching full
+    // payloads when only one section is stale.
   }
 
   /// Silently refresh current weather without showing loading state
@@ -158,7 +161,8 @@ class DashboardWeatherNotifier extends AsyncNotifier<DashboardWeatherState> {
         longitude: location.longitude,
       );
 
-      // Only update if we still have valid state
+      // Guard against race conditions where a slower request resolves after
+      // location changed and state was reset/rebuilt.
       if (state.value != null) {
         state = AsyncValue.data(
           currentState.copyWith(current: current, lastUpdated: DateTime.now()),
@@ -238,6 +242,8 @@ class DashboardWeatherNotifier extends AsyncNotifier<DashboardWeatherState> {
     final location = ref.read(selectedLocationProvider);
     if (location == null) return;
 
+    // Manual refresh intentionally surfaces a loading state so users get clear
+    // feedback that an explicit action is in progress.
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(() => _fetchWeatherForLocation(location));
 

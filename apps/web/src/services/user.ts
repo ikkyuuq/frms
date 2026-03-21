@@ -2,10 +2,12 @@ import { apiFetch } from "@/config/api";
 import type { UserSettings, User } from "@/types/user";
 
 export const userService = {
+  // Returns backend-normalized settings, including defaults for missing fields.
   getSettings: () => apiFetch<UserSettings>("/user/settings"),
   updateLocation: (latitude: number, longitude: number) =>
     apiFetch<void>("/user/location", {
       method: "PUT",
+      // Server expects canonical numeric fields to keep geospatial updates idempotent.
       body: JSON.stringify({ latitude, longitude }),
     }),
   updateNotifyRadius: (notify_radius: number) =>
@@ -19,6 +21,7 @@ export const userService = {
   }) =>
     apiFetch<void>("/user/settings/notifications", {
       method: "PUT",
+      // Send full channel object to keep updates idempotent across retries.
       body: JSON.stringify(channels),
     }),
   assignRole: (userId: string, role: string) =>

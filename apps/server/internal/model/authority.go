@@ -6,9 +6,10 @@ import "time"
 // Super admins create authorities and assign responder_admin users to manage them.
 // Each authority can have multiple teams under it.
 type Authority struct {
-	ID               string    `json:"id"`
-	Name             string    `json:"name"`
-	Description      string    `json:"description,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// AdminUserID may be nil during authority bootstrap before ownership is set.
 	AdminUserID      *string   `json:"admin_user_id,omitempty"` // The responder_admin user managing this authority
 	CenterLatitude   *float64  `json:"center_latitude,omitempty"`
 	CenterLongitude  *float64  `json:"center_longitude,omitempty"`

@@ -32,6 +32,7 @@ export interface ButtonProps
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, ...props }, ref) => (
     <button
+      // cva centralizes variant logic so design tweaks propagate consistently.
       className={cn(buttonVariants({ variant, size, className }))}
       ref={ref}
       {...props}

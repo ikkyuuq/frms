@@ -11,6 +11,7 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
+  // Requests location once so radius-based dashboards can scope data early.
   useLocationPermission();
 
   // Close mobile sidebar on route change
@@ -46,13 +47,13 @@ export function AppLayout() {
           "fixed inset-y-0 left-0 z-50 transition-transform duration-200 md:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
-      >
-        <Sidebar
-          collapsed={collapsed}
-          onToggle={() => setCollapsed(!collapsed)}
-          onMobileClose={() => setMobileOpen(false)}
-        />
-      </div>
+        >
+          <Sidebar
+            collapsed={collapsed}
+            onToggle={() => setCollapsed(!collapsed)}
+            onMobileClose={() => setMobileOpen(false)}
+          />
+        </div>
 
       {/* Main content */}
       <div

@@ -21,6 +21,8 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
+  // Keep the most frequently used routes first because overflow trimming uses
+  // array order before MAX_ITEMS slicing.
   { to: "/", icon: Home, label: "Home", minRole: null },
   { to: "/map", icon: Map, label: "Map", minRole: null },
   { to: "/dashboard", icon: CloudSun, label: "Weather", minRole: null },
@@ -43,6 +45,7 @@ export function MobileNav() {
 
   const visibleItems = navItems
     .filter((item) => !item.minRole || hasRole(user, item.minRole))
+    // Hard cap avoids crowding and preserves tap targets on small phones.
     .slice(0, MAX_ITEMS);
 
   return (

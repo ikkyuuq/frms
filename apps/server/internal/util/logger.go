@@ -26,6 +26,7 @@ func InitLogger(env string) zerolog.Logger {
 		case "development":
 			level = zerolog.TraceLevel
 		default:
+			// Unknown envs default to debug to favor observability during misconfig.
 			level = zerolog.DebugLevel
 		}
 
@@ -34,6 +35,7 @@ func InitLogger(env string) zerolog.Logger {
 
 		var logger zerolog.Logger
 		if env == "development" {
+			// Human-readable console logs speed up local debugging and incident triage.
 			consoleWriter := zerolog.ConsoleWriter{
 				Out:        os.Stdout,
 				TimeFormat: "15:04:05",
@@ -46,6 +48,7 @@ func InitLogger(env string) zerolog.Logger {
 				Caller().
 				Logger()
 		} else {
+			// Structured JSON logs are preferred outside development for indexing in log backends.
 			logger = zerolog.New(os.Stdout).
 				Level(level).
 				With().

@@ -8,6 +8,8 @@ class NotificationSettings {
   final bool emailEnabled;
 
   const NotificationSettings({
+    // Default to push on / email off to match current product behavior and
+    // avoid surprising existing users with new email traffic.
     this.pushEnabled = true,
     this.emailEnabled = false,
   });
@@ -112,6 +114,7 @@ class UserSettingsState {
       notifications: notifications ?? this.notifications,
       alertSeverity: alertSeverity ?? this.alertSeverity,
       notifyRadius: notifyRadius ?? this.notifyRadius,
+      // clearError allows optimistic updates to reset stale failure banners.
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -140,6 +143,8 @@ class UserSettingsState {
             )
           : const NotificationSettings(),
       notifyRadius: (json['notify_radius'] as num?)?.toDouble() ?? 10.0,
+      // Keep permissive default for backward compatibility with older payloads
+      // that may not include alert severity yet.
       alertSeverity: json['alert_severity'] as String? ?? 'info',
     );
   }

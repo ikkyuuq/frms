@@ -180,11 +180,13 @@ func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) 
 	otherAuthorities, err := s.authorityRepo.FindAll(ctx, true)
 	if err != nil {
 		log.Error().Err(err).Str("user_id", removedAdminID).Msg("Failed to check other authorities")
+		// Admin link has already been removed; demotion is best-effort follow-up.
 		return nil // Don't fail the removal, just log the error
 	}
 
 	isAdminElsewhere := false
 	for _, auth := range otherAuthorities {
+		// Exclude current authority from demotion decision; admin link was already removed above.
 		if auth.AdminUserID != nil && *auth.AdminUserID == removedAdminID {
 			isAdminElsewhere = true
 			break
@@ -199,7 +201,7 @@ func (s *AuthorityService) RemoveAdmin(ctx context.Context, authorityID string) 
 			return nil // Don't fail the removal
 		}
 
-		// Don't demote admins
+		// Only demote responder_admin role; global admin retains elevated privileges.
 		if user.Role == model.UserRoleResponderAdmin {
 			log.Info().
 				Str("user_id", removedAdminID).

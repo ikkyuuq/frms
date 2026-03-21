@@ -24,6 +24,8 @@ import NotFoundPage from "@/pages/not-found";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // Short stale window avoids over-fetching while keeping operational data
+      // fresh enough for dashboard workflows.
       staleTime: 30_000,
       gcTime: 30 * 60_000,
       retry: 1,
@@ -54,6 +56,7 @@ function AppRoutes() {
         <Route
           path="emergencies"
           element={
+            // Route-level guards protect deep links in addition to sidebar navigation.
             <AuthGuard minRole="responder">
               <EmergencyListPage />
             </AuthGuard>

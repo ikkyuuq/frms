@@ -1,6 +1,7 @@
-// Dashboard feature barrel file
+// Dashboard feature barrel file.
 //
-// This file exports all dashboard-related modules for easy importing.
+// Keep this as the stable import surface so presentation layers do not depend on
+// internal file layout changes inside the dashboard feature.
 // Usage:
 //   import 'package:fms/features/dashboard/dashboard.dart';
 

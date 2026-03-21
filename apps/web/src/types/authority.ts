@@ -17,6 +17,7 @@ export interface Authority {
 }
 
 export interface AuthorityWithAdmin extends Authority {
+  // Present only on enriched admin endpoints to avoid over-fetching user payloads.
   admin?: User;
 }
 

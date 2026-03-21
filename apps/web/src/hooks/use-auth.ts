@@ -50,6 +50,7 @@ export function useAuthProvider(): AuthContextType {
   const syncWithBackend = useCallback(async (fbUser: FirebaseUser) => {
     try {
       const token = await fbUser.getIdToken();
+      // Backend sync resolves role/profile metadata not present in Firebase ID token.
       const user = await authService.loginWithFirebase(token);
       setState((s) => ({ ...s, user, loading: false, error: null }));
     } catch (err) {
@@ -64,6 +65,8 @@ export function useAuthProvider(): AuthContextType {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
+        // Keep Firebase user immediately so UI can render verification gates while
+        // backend profile sync is still in flight.
         setState((s) => ({ ...s, firebaseUser: fbUser, loading: true }));
         await syncWithBackend(fbUser);
       } else {
@@ -175,6 +178,8 @@ export function useAuthProvider(): AuthContextType {
       if (messaging) {
         try {
           // Delete token from backend
+          // Do this before Firebase sign-out so the request still carries a
+          // valid bearer token for endpoint ownership checks.
           await apiFetch("/auth/device-token", {
             method: "DELETE",
             body: JSON.stringify({
@@ -212,7 +217,7 @@ export function useAuthProvider(): AuthContextType {
       const user = await authService.getMe();
       setState((s) => ({ ...s, user }));
     } catch {
-      /* ignore */
+      // Best-effort refresh should never interrupt current session interactions.
     }
   }, []);
 

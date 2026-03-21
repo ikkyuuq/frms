@@ -9,6 +9,7 @@ import type {
 export const teamService = {
   list: () => apiFetch<Team[]>("/teams"),
   get: (id: string) => apiFetch<Team>(`/teams/${id}`),
+  // Scope teams to the authenticated user (member/admin) for dashboard views.
   getMine: () => apiFetch<Team[]>("/teams/mine"),
   create: (payload: CreateTeamPayload) =>
     apiFetch<Team>("/teams", {
@@ -32,6 +33,7 @@ export const teamService = {
   ) =>
     apiFetch<TeamMember>(`/teams/${id}/members`, {
       method: "POST",
+      // Default role keeps existing API contract for callers that only provide user_id.
       body: JSON.stringify({ user_id, role: role || "member" }),
     }),
   updateMemberRole: (teamId: string, userId: string, role: string) =>

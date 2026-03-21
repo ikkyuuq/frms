@@ -1,4 +1,5 @@
 export type EmergencyStatus =
+  // Ordered to mirror backend workflow progression and timeline rendering.
   | "pending"
   | "accepted"
   | "assigned"
@@ -40,6 +41,8 @@ export interface TeamAssignment {
   team_id: string;
   team_name?: string;
   status: TeamAssignmentStatus;
+  // Audit fields are optional because older records/events may predate
+  // assignment-level actor tracking.
   assigned_by?: string;
   assigned_at: string;
   accepted_by?: string;
@@ -128,6 +131,8 @@ export const TERMINAL_STATUSES: EmergencyStatus[] = [
 
 /** Statuses that represent active response */
 export const ACTIVE_STATUSES: EmergencyStatus[] = [
+  // `pending` is excluded intentionally: incident exists but no authority has
+  // committed to active response yet.
   "accepted",
   "assigned",
   "dispatched",

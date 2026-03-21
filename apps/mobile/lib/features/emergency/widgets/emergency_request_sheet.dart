@@ -103,6 +103,7 @@ class _EmergencyRequestSheetState extends ConsumerState<EmergencyRequestSheet> {
       );
 
       await ref.read(emergencyRepositoryProvider).trigger(payload);
+      // Force fresh emergency state so map/status sheets reflect the new request immediately.
       ref.invalidate(emergencyProvider);
 
       if (mounted && Navigator.canPop(context)) {
@@ -273,6 +274,7 @@ class _EmergencyRequestSheetState extends ConsumerState<EmergencyRequestSheet> {
                 : () => setState(() => _selectedType = type),
             borderRadius: BorderRadius.circular(14),
             child: Container(
+              // Two-card grid that adapts to current sheet width without hardcoding breakpoints.
               width: (MediaQuery.of(context).size.width - 60) / 2,
               padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
               decoration: BoxDecoration(
@@ -318,6 +320,7 @@ class _EmergencyRequestSheetState extends ConsumerState<EmergencyRequestSheet> {
               ? null
               : () {
                   final current = int.tryParse(_peopleController.text) ?? 1;
+                  // Keep lower bound at 1 to avoid invalid zero-person alerts.
                   if (current > 1) {
                     setState(() {
                       _peopleController.text = (current - 1).toString();
@@ -356,6 +359,7 @@ class _EmergencyRequestSheetState extends ConsumerState<EmergencyRequestSheet> {
               ? null
               : () {
                   final current = int.tryParse(_peopleController.text) ?? 1;
+                  // Soft-cap to prevent accidental extreme values from rapid taps.
                   if (current < 50) {
                     setState(() {
                       _peopleController.text = (current + 1).toString();

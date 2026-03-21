@@ -11,6 +11,7 @@ export default function NotFoundPage() {
       </p>
       <Link
         to="/"
+        // Home is the safest universal recovery route for all role types.
         className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
       >
         Go home

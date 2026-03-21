@@ -41,6 +41,7 @@ function Badge({ className, variant, dot, dotColor, children, ...props }: BadgeP
     <div className={cn(badgeVariants({ variant }), className)} {...props}>
       {dot && (
         <span
+          // dotColor override lets pages align badge dots with domain-specific palettes.
           className={cn("h-1.5 w-1.5 rounded-full", dotColor || variantColorMap[variant || "default"])}
         />
       )}

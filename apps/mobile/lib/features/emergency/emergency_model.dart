@@ -229,6 +229,8 @@ class TeamAssignment {
       teamName: json['team_name'] as String? ?? '',
       status: json['status'] as String? ?? 'pending',
       assignedBy: json['assigned_by'] as String?,
+      // Keep the model usable when historical payloads omit assigned_at.
+      // We prefer "best effort" rendering over hard parse failures in inbox UI.
       assignedAt: _parseDateTime(json['assigned_at']) ?? DateTime.now(),
       acceptedBy: json['accepted_by'] as String?,
       acceptedAt: _parseDateTime(json['accepted_at']),
@@ -409,6 +411,8 @@ class Emergency {
             if (item is Map) {
               return TeamAssignment.fromRtdb(item);
             }
+            // Ignore malformed entries instead of failing the entire emergency;
+            // server data can contain mixed RTDB/API shapes during migrations.
             return null;
           })
           .whereType<TeamAssignment>()
@@ -440,6 +444,8 @@ class Emergency {
 
   /// Calculate remaining time before emergency expires.
   Duration get remainingTime {
+    // Compare in UTC to avoid negative jumps when device timezone changes while
+    // the countdown is visible.
     final expiresAtUtc = expiresAt.isUtc ? expiresAt : expiresAt.toUtc();
     final nowUtc = DateTime.now().toUtc();
     if (nowUtc.isAfter(expiresAtUtc)) return Duration.zero;

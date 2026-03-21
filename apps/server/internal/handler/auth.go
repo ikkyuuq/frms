@@ -86,6 +86,7 @@ func (h *AuthHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 
 	// Validate against new role system
 	if !model.ValidRoles[model.UserRole(req.Role)] {
+		// Keep role validation at the edge so service layer can assume normalized values.
 		respondBadRequest(w, "Invalid role. Must be: user, responder, responder_admin, or admin")
 		return
 	}
@@ -128,6 +129,8 @@ func (h *AuthHandler) RegisterDeviceToken(w http.ResponseWriter, r *http.Request
 		respondBadRequest(w, "installation_id is required")
 		return
 	}
+	// Platform + installation_id is the composite identity used for endpoint
+	// upsert/revocation across token rotations.
 	if !isSupportedNotificationPlatform(req.Platform) {
 		respondBadRequest(w, "platform must be one of: web, android, ios")
 		return

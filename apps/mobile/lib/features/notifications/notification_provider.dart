@@ -40,6 +40,8 @@ class NotificationNotifier extends AsyncNotifier<NotificationState> {
 
     try {
       final notifications = await repository.getNotifications();
+      // Compute unread locally from fetched list to keep badge and list snapshot
+      // consistent even if unread-count endpoint lags briefly.
       final unreadCount = notifications.where((n) => !n.isRead).length;
 
       return NotificationState(
@@ -65,7 +67,8 @@ class NotificationNotifier extends AsyncNotifier<NotificationState> {
     try {
       await repository.markAsRead(notificationId);
 
-      // Update local state
+      // Apply optimistic local update after server success to avoid full refetch
+      // and keep swipe/tap interactions snappy.
       final currentState = state.value;
       if (currentState != null) {
         final updatedNotifications = currentState.notifications.map((n) {

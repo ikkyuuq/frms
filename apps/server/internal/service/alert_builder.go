@@ -72,6 +72,8 @@ func (b *AlertBuilder) WithMetadata(key string, value any) *AlertBuilder {
 }
 
 func (b *AlertBuilder) WithExcludedIDs(ids []string) *AlertBuilder {
+	// Exclusions are evaluated at dispatch time and are not persisted as part of
+	// the canonical alert payload.
 	b.alert.ExcludeUserIDs = ids
 	return b
 }

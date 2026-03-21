@@ -42,6 +42,7 @@ class _EmergencyDetailSheetState extends ConsumerState<EmergencyDetailSheet> {
       error: (error, stack) => _ErrorView(error: error.toString()),
       data: (emergency) {
         if (emergency == null) {
+          // Defer navigation side effects until after build completes.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _safePop();
           });
@@ -105,6 +106,7 @@ class _EmergencyContentState extends State<_EmergencyContent> {
   void _startTimerIfNeeded() {
     _timer?.cancel();
     if (_emergency.status == EmergencyStatus.pending && !_emergency.isExpired) {
+      // Pending view shows a live countdown, so we repaint once per second.
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() {});
       });
@@ -130,6 +132,7 @@ class _EmergencyContentState extends State<_EmergencyContent> {
     } else if (status == EmergencyStatus.accepted ||
         status == EmergencyStatus.assigned ||
         status == EmergencyStatus.dispatched) {
+      // These states share the same responder-progress UI with status-aware copy.
       return _AcceptedView(emergency: _emergency);
     } else if (status == EmergencyStatus.resolved) {
       return _ResolvedView(onClose: () => Navigator.pop(context));

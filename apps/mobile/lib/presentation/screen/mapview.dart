@@ -150,7 +150,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     _deviceDataMap.clear();
     _emergencyDataMap.clear();
 
-    // Wait for style to load, then re-add layers
+    // Mapbox style swaps drop runtime-added layers/annotations, so overlays must
+    // be rebuilt after the new style is ready.
     Future.delayed(const Duration(milliseconds: 500), () {
       if (_isDisposed || !mounted) return;
       _ensureOverlays();
@@ -315,7 +316,8 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     }
     HapticFeedback.heavyImpact();
 
-    // Check if emergency is assigned to user's team
+    // Route to team-specific sheet when the emergency is explicitly assigned to
+    // one of the user's teams so they can act immediately.
     final myTeamIds = ref.read(myTeamIdsProvider);
     final isMyTeamEmergency =
         emergency.teamAssignments.isNotEmpty &&
@@ -874,21 +876,22 @@ class _MapViewScreenState extends ConsumerState<MapViewScreen> {
     final emergencyStream = ref.watch(
       emergencyStreamProvider(initialEmergency?.id),
     );
-    // Use stream data if available, otherwise fall back to initial fetch
+    // Stream can briefly be loading when screen resumes; keep initial fetch as
+    // fallback to avoid flicker/empty-state jumps.
     final currentEmergency = emergencyStream.when(
       data: (streamEmergency) => streamEmergency,
       loading: () => initialEmergency,
       error: (_, __) => initialEmergency,
     );
 
-    // Sync theme changes
+    // Run style sync after build to avoid mutating map state during widget build.
     if (_lastBrightness != null && _lastBrightness != brightness) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncMapStyle(brightness);
       });
     }
 
-    // Update markers when devices change
+    // Marker updates are also deferred to post-frame to prevent side effects in build.
     if (_layersReady && _annotationManager != null && devices.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _updateDeviceMarkers(devices, brightness);
@@ -1466,6 +1469,8 @@ class _DeviceMarkerClickListener extends OnPointAnnotationClickListener {
 
     for (final entry in deviceDataMap.entries) {
       final device = entry.value;
+      // Annotation API does not carry app-level IDs here, so we match by
+      // coordinate with a small tolerance for float precision noise.
       if ((coords.lng - device.longitude).abs() < 0.0001 &&
           (coords.lat - device.latitude).abs() < 0.0001) {
         onDeviceTapped(device, true);
@@ -1492,6 +1497,8 @@ class _EmergencyMarkerClickListener extends OnPointAnnotationClickListener {
     for (final entry in emergencyDataMap.entries) {
       final emergency = entry.value;
       if (emergency.location == null) continue;
+      // Same coordinate-matching strategy as device markers; keeps listener
+      // independent from annotation metadata/state synchronization.
       if ((coords.lng - emergency.location!.longitude).abs() < 0.0001 &&
           (coords.lat - emergency.location!.latitude).abs() < 0.0001) {
         onEmergencyTapped(emergency);

@@ -130,6 +130,8 @@ class MonitoringPoint {
       case 'combined':
         return FloodDataSource.combined;
       default:
+        // Default to weather so unknown backend enum values degrade gracefully
+        // instead of blocking map rendering.
         return FloodDataSource.weather;
     }
   }
@@ -145,6 +147,7 @@ class MonitoringPoint {
       case 'emergency':
         return AlertSeverity.emergency;
       default:
+        // Treat unknown severities as none to avoid false-positive alerts.
         return AlertSeverity.none;
     }
   }
@@ -180,6 +183,8 @@ class MonitoringPoint {
     DateTime? lastUpdated,
     bool? isOnline,
   }) {
+    // Like other copyWith helpers in this codebase, null means "keep current".
+    // Explicitly clearing optional fields requires constructing a new instance.
     return MonitoringPoint(
       id: id ?? this.id,
       name: name ?? this.name,
@@ -205,6 +210,8 @@ class MonitoringPoint {
         other.id == id &&
         other.riskScore == riskScore &&
         other.alertSeverity == alertSeverity &&
+        // lastUpdated participates so Riverpod consumers repaint when new sensor
+        // data arrives even if severity/score did not cross thresholds.
         other.lastUpdated == lastUpdated;
   }
 
@@ -279,6 +286,8 @@ class FloodMonitorState {
   }) {
     return FloodMonitorState(
       points: points ?? this.points,
+      // copyWith keeps currentLocation sticky; explicit reset should use
+      // FloodMonitorState.initial() to avoid accidental nulling on partial updates.
       currentLocation: currentLocation ?? this.currentLocation,
       overallRiskScore: overallRiskScore ?? this.overallRiskScore,
       highestAlert: highestAlert ?? this.highestAlert,
@@ -294,6 +303,8 @@ class FloodMonitorState {
         listEquals(other.points, points) &&
         other.currentLocation == currentLocation &&
         other.overallRiskScore == overallRiskScore &&
+        // highestAlert participates even when score is unchanged so alert badge
+        // transitions still trigger reactive rebuilds.
         other.highestAlert == highestAlert;
   }
 

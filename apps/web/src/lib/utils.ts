@@ -2,6 +2,7 @@ import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
+  // twMerge resolves Tailwind class conflicts after conditional composition.
   return twMerge(clsx(inputs));
 }
 
@@ -17,6 +18,7 @@ export function formatRelativeTime(date: string | Date): string {
   if (diffMin < 60) return `${diffMin}m ago`;
   if (diffHr < 24) return `${diffHr}h ago`;
   if (diffDay < 7) return `${diffDay}d ago`;
+  // Fall back to locale date for older events to keep labels compact in tables.
   return d.toLocaleDateString();
 }
 
@@ -41,6 +43,7 @@ export function getStatusColor(status: string): string {
     case "dispatched":
       return "info";
     case "on_scene":
+      // Backward-compatible status from older emergency lifecycle versions.
       return "success";
     case "resolved":
       return "success";

@@ -17,6 +17,8 @@ func NewDeviceService(deviceRepo *repository.DeviceRepository) *DeviceService {
 }
 
 func (s *DeviceService) GetAllDevices(ctx context.Context) ([]model.Device, error) {
+	// Keep logging at service layer so repository stays transport-agnostic and
+	// handlers receive consistent errors without duplicated log noise.
 	devices, err := s.deviceRepo.FindAll(ctx)
 	if err != nil {
 		log := util.GetLogger()
@@ -27,6 +29,8 @@ func (s *DeviceService) GetAllDevices(ctx context.Context) ([]model.Device, erro
 }
 
 func (s *DeviceService) GetDeviceByID(ctx context.Context, deviceID string) (*model.Device, error) {
+	// Not-found semantics are preserved from repository so handlers can translate
+	// to 404 without service-specific wrapping.
 	device, err := s.deviceRepo.FindByID(ctx, deviceID)
 	if err != nil {
 		return nil, err
@@ -35,6 +39,8 @@ func (s *DeviceService) GetDeviceByID(ctx context.Context, deviceID string) (*mo
 }
 
 func (s *DeviceService) GetDeviceReadings(ctx context.Context, deviceID string, options repository.ReadingQueryOptions) ([]model.DeviceReading, error) {
+	// Query options are passed through unchanged to preserve caller-controlled
+	// pagination/filter semantics.
 	readings, err := s.deviceRepo.GetReadings(ctx, deviceID, options)
 	if err != nil {
 		return nil, err

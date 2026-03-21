@@ -10,6 +10,7 @@ createRoot(document.getElementById("root")!).render(
 );
 
 requestAnimationFrame(() => {
+  // Remove static splash only after first paint to avoid white flashes on slow devices.
   const splash = document.getElementById("boot-splash");
   if (splash) {
     splash.remove();

@@ -111,6 +111,8 @@ func DefaultTestAccounts(domain string) []TestAccount {
 	}
 
 	for i := range accounts {
+		// Deterministic credentials simplify local QA automation; this data is only
+		// intended for non-production seeded environments.
 		accounts[i].Password = accounts[i].Email
 	}
 
@@ -177,6 +179,8 @@ func (s *TestAccountSeeder) Seed(ctx context.Context, domain string) (*SeedSumma
 		}
 
 		if err := s.auth.SetCustomUserClaims(ctx, account.FirebaseUID, claims); err != nil {
+			// Claims must mirror DB assignments or auth middleware can authorize a
+			// different scope than relational data expects.
 			return nil, fmt.Errorf("sync custom claims for %s: %w", account.Key, err)
 		}
 	}
@@ -189,6 +193,8 @@ func (s *TestAccountSeeder) Seed(ctx context.Context, domain string) (*SeedSumma
 }
 
 func (s *TestAccountSeeder) upsertFirebaseUser(ctx context.Context, account TestAccount) (*firebaseauth.UserRecord, error) {
+	// Search both current and historical emails to keep seed reruns idempotent
+	// after naming convention changes.
 	user, err := s.findFirebaseUserByEmails(ctx, append([]string{account.Email}, account.LegacyEmails...))
 	if err != nil {
 		return nil, err
@@ -222,6 +228,8 @@ func (s *TestAccountSeeder) upsertDatabaseUser(ctx context.Context, account Test
 			return nil, err
 		}
 
+		// Fall back to legacy emails so we re-link migrated QA users instead of
+		// creating duplicate rows.
 		user, err = s.findDatabaseUserByEmails(ctx, append([]string{account.Email}, account.LegacyEmails...))
 		if err != nil {
 			return nil, err

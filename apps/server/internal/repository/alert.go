@@ -83,6 +83,8 @@ func (r *AlertRepository) FindAlertByID(ctx context.Context, alertID string) (*m
 	log := util.GetLogger()
 
 	query := `SELECT id, event, severity, source, ST_Y(location) as latitude, ST_X(location) as longitude, status, message, metadata, created_at, updated_at FROM alerts WHERE id = $1`
+	// NOTE: source_type is not selected in legacy read queries; callers currently
+	// rely on source/severity/event and may need extension when source typing is required.
 	var alert model.Alert
 	alert.Location = &model.Location{}
 	err := r.db.QueryRow(ctx, query, alertID).Scan(&alert.ID, &alert.Event, &alert.Severity, &alert.Source, &alert.Location.Latitude, &alert.Location.Longitude, &alert.Status, &alert.Message, &alert.Metadata, &alert.CreatedAt, &alert.UpdatedAt)
@@ -201,6 +203,7 @@ func (r *AlertRepository) FindAlertsByLocation(ctx context.Context, lat, lng, ra
 	log := util.GetLogger()
 
 	query := `SELECT id, event, severity, source, ST_Y(location) as latitude, ST_X(location) as longitude, status FROM alerts WHERE ST_DistanceSphere(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)) <= $3`
+	// ST_DistanceSphere operates in meters, so radius is converted from kilometers.
 	rows, err := r.db.Query(ctx, query, lng, lat, radiusKm*1000)
 	if err != nil {
 		log.Error().Err(err).Float64("lat", lat).Float64("lng", lng).Float64("radius", radiusKm).Msg("Failed to query alerts by location")
@@ -225,6 +228,8 @@ func (r *AlertRepository) FindAlertsByLocation(ctx context.Context, lat, lng, ra
 func (r *AlertRepository) FindAlertsRecent(ctx context.Context, limit int) ([]model.Alert, error) {
 	log := util.GetLogger()
 
+	// ORDER BY created_at DESC ensures API consumers always see newest alerts first,
+	// which matches the timeline ordering used throughout the UI.
 	query := `SELECT id, event, severity, source, ST_Y(location) as latitude, ST_X(location) as longitude, status, message, metadata, created_at, updated_at FROM alerts ORDER BY created_at DESC LIMIT $1`
 	rows, err := r.db.Query(ctx, query, limit)
 	if err != nil {

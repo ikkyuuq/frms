@@ -21,6 +21,8 @@ func NewWeatherHandler(weatherService *service.WeatherService) *WeatherHandler {
 func parseLatLon(r *http.Request) (float64, float64, bool) {
 	lat := chi.URLParam(r, "lat")
 	lon := chi.URLParam(r, "lon")
+	// Keep parser strict (no defaults) so cache keys and downstream provider calls
+	// never run on implicit coordinates.
 	if lat == "" || lon == "" {
 		return 0, 0, false
 	}
@@ -32,6 +34,7 @@ func parseLatLon(r *http.Request) (float64, float64, bool) {
 	if err != nil {
 		return 0, 0, false
 	}
+	// Range validation is delegated to upstream weather providers; we only enforce numeric input here.
 	return latF, lonF, true
 }
 
@@ -126,7 +129,9 @@ func (h *WeatherHandler) GetPrecipitationTile(w http.ResponseWriter, r *http.Req
 	}
 
 	w.Header().Set("Content-Type", "image/png")
+	// Short cache keeps map panning responsive without serving stale radar frames for too long.
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.WriteHeader(http.StatusOK)
+	// Best-effort tile write; client disconnects are non-actionable at this layer.
 	w.Write(tileData)
 }

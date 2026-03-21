@@ -24,6 +24,8 @@ class NavButton extends StatelessWidget {
         onPressed: onPressed,
         icon: Icon(icon, size: 20),
         style: ButtonStyle(
+          // Keep a guaranteed minimum hit target for one-handed use in the
+          // bottom navigation bar.
           minimumSize: WidgetStateProperty.all(const Size(40, 40)),
           padding: WidgetStateProperty.all(const EdgeInsets.all(10)),
           iconColor: WidgetStateProperty.all(foreground),

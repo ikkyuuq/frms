@@ -51,6 +51,7 @@ class _AdminEmergencyManagementSheetState
     final teamsAsync = ref.watch(myTeamsProvider);
     final myAuthorityAsync = ref.watch(myAuthorityProvider);
     final detailAsync = ref.watch(emergencyDetailProvider(emergency.id));
+    // Keep sheet usable with snapshot data while detail fetch catches up.
     final detail = detailAsync.value ?? emergency;
 
     return ModernBottomSheet(
@@ -88,6 +89,7 @@ class _AdminEmergencyManagementSheetState
           if (emergency.teamAssignments.isNotEmpty)
             _buildTeamAssignmentInfo(context, colorScheme)
           else if (emergency.status == EmergencyStatus.accepted)
+            // Team selection is only valid after authority acceptance.
             teamsAsync.when(
               data: (teams) => _buildTeamSelector(context, teams, colorScheme),
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -613,6 +615,7 @@ class _AdminEmergencyManagementSheetState
     return emergency.events
         .where((event) => event.eventType == 'note_added')
         .toList()
+      // Newest-first ordering surfaces the latest operational update immediately.
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
@@ -623,6 +626,7 @@ class _AdminEmergencyManagementSheetState
   String? _buildPhoneNumber(String? countryCode, String? phone) {
     if (phone == null || phone.trim().isEmpty) return null;
     final trimmed = phone.trim();
+    // Normalize to dialable format (best-effort E.164 style) before launching dialer.
     if (trimmed.startsWith('+')) return trimmed;
     if (countryCode != null && countryCode.trim().isNotEmpty) {
       final code = countryCode.trim();
@@ -668,6 +672,7 @@ class _AdminEmergencyManagementSheetState
   void _tryPop(BuildContext context) {
     if (!context.mounted) return;
     final route = ModalRoute.of(context);
+    // Guard against popping the wrong route when dialogs/sheets overlap.
     if (route == null || !route.isCurrent) return;
     if (Navigator.canPop(context)) {
       Navigator.maybePop(context);
@@ -683,6 +688,7 @@ class _AdminEmergencyManagementSheetState
     final isTerminal =
         emergency.isTerminal || emergency.status == EmergencyStatus.resolved;
 
+    // Action set is derived from lifecycle state to enforce workflow ordering.
     // Terminal state - no actions
     if (isTerminal) {
       return Container(

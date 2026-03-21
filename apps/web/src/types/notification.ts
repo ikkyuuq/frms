@@ -10,6 +10,7 @@ export interface Notification {
   sent_at?: string;
   error_message?: string;
   created_at: string;
+  // Embedded alert payload is returned by joined notification endpoints.
   alert: Alert;
 }
 

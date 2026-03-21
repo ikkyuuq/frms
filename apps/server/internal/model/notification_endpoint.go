@@ -19,11 +19,14 @@ const (
 )
 
 type NotificationEndpoint struct {
-	ID              string                     `json:"id"`
-	UserID          string                     `json:"user_id"`
-	Token           string                     `json:"token"`
-	Platform        NotificationPlatform       `json:"platform"`
-	InstallationID  string                     `json:"installation_id"`
+	ID       string               `json:"id"`
+	UserID   string               `json:"user_id"`
+	Token    string               `json:"token"`
+	Platform NotificationPlatform `json:"platform"`
+	// InstallationID is stable per app install and used to deduplicate endpoint
+	// upserts when push tokens rotate.
+	InstallationID string `json:"installation_id"`
+	// AppVersion is optional because older clients may not report build metadata.
 	AppVersion      *string                    `json:"app_version,omitempty"`
 	Status          NotificationEndpointStatus `json:"status"`
 	FailureCount    int                        `json:"failure_count"`

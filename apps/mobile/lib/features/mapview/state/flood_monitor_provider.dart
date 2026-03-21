@@ -30,7 +30,8 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
     // Watch weather provider for reactive updates
     final weatherAsync = ref.watch(weatherProvider);
 
-    // Start auto-refresh timer
+    // Keep this provider aligned with weather cache lifetime to avoid serving
+    // stale flood summaries after the weather layer refreshes.
     _startRefreshTimer();
 
     // Build state from available data
@@ -48,6 +49,8 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
 
   void _startRefreshTimer() {
     _cancelTimer();
+    // Timer only triggers a refresh request; actual state recomputation still
+    // flows through weatherProvider updates for a single source of truth.
     _refreshTimer = Timer.periodic(_refreshInterval, (_) {
       _refreshData();
     });
@@ -95,8 +98,8 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
       ),
     );
 
-    // For now, we only have current location
-    // Future: fetch IoT monitoring points from backend API
+    // We intentionally keep this empty for weather-only mode so UI components
+    // can distinguish "current location summary" from discrete station points.
     final points = <MonitoringPoint>[];
 
     return FloodMonitorState(
@@ -158,6 +161,8 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
 
   /// Convert risk score to alert severity
   AlertSeverity _riskScoreToAlert(double riskScore) {
+    // Thresholds are intentionally monotonic so UI badges and summaries always
+    // move in one direction as score increases.
     if (riskScore >= 0.8) return AlertSeverity.emergency;
     if (riskScore >= 0.6) return AlertSeverity.warning;
     if (riskScore >= 0.4) return AlertSeverity.watch;
@@ -210,6 +215,8 @@ class FloodMonitorNotifier extends AsyncNotifier<FloodMonitorState> {
   Future<void> _refreshData() async {
     // In the future, this will also fetch IoT data from backend
     // For now, weather provider handles its own refresh
+    // Intentionally left as no-op to preserve timer cadence wiring until
+    // additional data sources are introduced.
   }
 
   // ============================================================

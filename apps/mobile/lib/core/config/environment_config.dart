@@ -22,6 +22,7 @@ class EnvironmentConfig {
 
   /// Base URL for API requests
   static String get apiBaseUrl =>
+      // Android emulator fallback keeps local onboarding working without .env.
       dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8080';
 
   /// Firebase Realtime Database URL

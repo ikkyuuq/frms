@@ -54,6 +54,8 @@ class UserSettingsNotifier extends AsyncNotifier<UserSettingsState> {
     final authState = ref.watch(authProvider);
 
     if (authState is! Authenticated) {
+      // Keep provider deterministic for signed-out sessions and app startup;
+      // callers can render defaults without branching on auth state.
       return const UserSettingsState();
     }
 
@@ -71,7 +73,7 @@ class UserSettingsNotifier extends AsyncNotifier<UserSettingsState> {
 
       return settings;
     } catch (e) {
-      // Return default settings on error
+      // Fail soft so settings UI still renders and can retry manually.
       return const UserSettingsState();
     }
   }
@@ -175,6 +177,8 @@ class UserSettingsNotifier extends AsyncNotifier<UserSettingsState> {
 
     // Start new debounce timer
     _debounceTimer = Timer(_debounceDuration, () {
+      // Fire-and-forget save: UI already reflects optimistic value and any
+      // persistence failure is surfaced through the state's error field.
       _saveNotifyRadius(clampedRadius);
     });
   }

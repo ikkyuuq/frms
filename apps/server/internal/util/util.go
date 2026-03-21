@@ -10,6 +10,7 @@ import (
 // CreateSeverity determines alert severity based on configured fixed distance thresholds.
 func CreateSeverity(distance float64, threshold model.Threshold) model.AlertSeverity {
 	if !threshold.IsConfigured() {
+		// Empty severity tells callers to skip alerting until device thresholds are configured.
 		return ""
 	}
 
@@ -31,6 +32,7 @@ func SeverityLevel(s model.AlertSeverity) int {
 		model.AlertSeverityDanger:   2,
 		model.AlertSeverityCritical: 3,
 	}
+	// Unknown severities map to zero so threshold checks fail closed.
 	return levels[s]
 }
 
@@ -40,6 +42,8 @@ func LoadTLSConfig(ca []byte) *tls.Config {
 	}
 
 	if ca != nil {
+		// Extend system trust store instead of replacing it so public CAs continue
+		// to validate when a custom broker CA is provided.
 		certpool, err := x509.SystemCertPool()
 		if err != nil || certpool == nil {
 			certpool = x509.NewCertPool()

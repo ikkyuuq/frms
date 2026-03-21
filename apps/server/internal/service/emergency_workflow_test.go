@@ -45,6 +45,7 @@ func TestEmergencyWorkflow(t *testing.T) {
 
 	team2 := operator.CreateTeam(authority, "Rescue Bravo")
 	operator.AssignUserToTeam(team2, lead2, "lead")
+	// Shared fixture graph keeps scenarios comparable across state transitions.
 
 	// --- Workflows ---
 

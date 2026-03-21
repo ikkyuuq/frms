@@ -24,6 +24,7 @@ export default function NotificationsPage() {
   const markAllRead = useMutation({
     mutationFn: notificationService.markAllRead,
     onSuccess: () => {
+      // Invalidate both list and badge counters so header and page stay consistent.
       qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["notifications", "unread-count"] });
     },
@@ -47,6 +48,7 @@ export default function NotificationsPage() {
       case "info":
         return <Info className="h-5 w-5 text-info-600" />;
       default:
+        // Default to success icon for unknown severities to avoid overstating risk.
         return <CheckCircle className="h-5 w-5 text-success-600" />;
     }
   }
@@ -63,6 +65,7 @@ export default function NotificationsPage() {
           className="shrink-0"
           onClick={() => markAllRead.mutate()}
         >
+          {/* Endpoint is idempotent, so this stays enabled even when all are read. */}
           <CheckCheck className="mr-1 h-4 w-4" />
           <span className="hidden sm:inline">Mark all read</span>
           <span className="sm:hidden">Read all</span>
@@ -89,6 +92,7 @@ export default function NotificationsPage() {
               className={`cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-zinc-800/50 ${!n.is_read ? "border-l-4 border-l-primary-500" : ""}`}
               onClick={() => !n.is_read && markRead.mutate(n.id)}
             >
+              {/* Row-level click mirrors mobile UX for quick triage acknowledgement. */}
               <CardContent className="flex items-start gap-2.5 p-3 sm:gap-4 sm:p-4">
                 <div className="mt-0.5 shrink-0">
                   {severityIcon(n.alert?.severity ?? "info")}

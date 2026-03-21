@@ -36,6 +36,8 @@ func (rl *RateLimiter) cleanup() {
 	for range ticker.C {
 		rl.mu.Lock()
 		for ip, v := range rl.visitors {
+			// Keep entries for 2x window to reduce churn for active clients while
+			// eventually reclaiming memory from dormant addresses.
 			if time.Since(v.lastSeen) > rl.window*2 {
 				delete(rl.visitors, ip)
 			}
@@ -49,12 +51,15 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr
 		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+			// NOTE: This trusts raw header value (possibly a comma-separated chain).
+			// Deployments should ensure a trusted proxy sanitizes X-Forwarded-For.
 			ip = fwd
 		}
 
 		rl.mu.Lock()
 		v, exists := rl.visitors[ip]
 		if !exists || time.Since(v.lastSeen) > rl.window {
+			// Reset count on window rollover (fixed-window limiter semantics).
 			v = &visitor{lastSeen: time.Now()}
 			rl.visitors[ip] = v
 		}
@@ -64,6 +69,7 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 
 		if exceeded {
 			w.Header().Set("Content-Type", "application/json")
+			// Retry-After is coarse because limiter is fixed-window, not token-bucket.
 			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)
 			w.Write([]byte(`{"success":false,"message":"rate limit exceeded"}`))

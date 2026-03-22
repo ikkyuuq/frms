@@ -41,6 +41,8 @@ func NewEmergencyService(
 
 const EmergencyExpiryMinutes = 30
 
+const emergencyDispatchAttemptTimeout = 8 * time.Second
+
 func (s *EmergencyService) CreateEmergency(ctx context.Context, emergency *model.Emergency) (string, error) {
 	log := util.GetLogger()
 
@@ -114,14 +116,27 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 		WithExcludedIDs([]string{requesterUserID}).
 		Build()
 
-	id, err := s.alertService.CreateAlert(ctx, alert)
+	alertDispatchCtx, cancelDispatch := context.WithTimeout(context.WithoutCancel(ctx), emergencyDispatchAttemptTimeout)
+	defer cancelDispatch()
+
+	id, err := s.alertService.CreateAlert(alertDispatchCtx, alert)
+	dispatchDeferred := err != nil
 	if id != nil {
 		createdAlertID = *id
 		alert.ID = createdAlertID
 	}
-	if err != nil {
+	if err != nil && id == nil {
 		log.Error().Err(err).Str("emergency_id", emergency.ID).Msg("Failed to create emergency alert")
 		return fmt.Errorf("failed to create emergency alert: %w", err)
+	}
+	if err != nil {
+		// Dispatch can fail under transient downstream/network pressure. Keep the
+		// emergency and pending alert so the background AlertEngine can retry.
+		log.Warn().
+			Err(err).
+			Str("emergency_id", emergency.ID).
+			Str("alert_id", alert.ID).
+			Msg("Emergency alert dispatch deferred for retry")
 	}
 
 	if err := s.emergencyRepo.UpdateEmergencyAlertID(ctx, emergency.ID, alert.ID); err != nil {
@@ -136,6 +151,11 @@ func (s *EmergencyService) TriggerEmergency(ctx context.Context, firebaseUID, re
 	}
 
 	rollbackNeeded = false
+	if dispatchDeferred {
+		log.Info().Str("alert_id", alert.ID).Str("emergency_id", emergency.ID).Msg("Emergency trigger accepted with deferred dispatch")
+		return nil
+	}
+
 	log.Info().Str("alert_id", alert.ID).Str("emergency_id", emergency.ID).Msg("Emergency alert dispatched")
 	return nil
 }

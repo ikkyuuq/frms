@@ -20,6 +20,18 @@ export const emergencyService = {
       method: "POST",
       // Payload mirrors mobile/web trigger schema so shared validation applies.
       body: JSON.stringify(payload),
+    }).catch(async (error) => {
+      // On weak networks the request can timeout client-side after the backend
+      // already accepted it. Reconcile by checking for an active emergency.
+      try {
+        const existing = await apiFetch<Emergency>("/emergency/mine");
+        if (existing) {
+          return existing;
+        }
+      } catch {
+        // No active emergency found; rethrow original trigger failure below.
+      }
+      throw error;
     }),
 
   cancel: () => apiFetch<void>("/emergency/cancel", { method: "POST" }),

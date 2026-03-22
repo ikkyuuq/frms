@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/fms/fms-server/internal/middleware"
 	"github.com/fms/fms-server/internal/model"
@@ -15,6 +17,8 @@ type EmergencyHandler struct {
 	emergencyService *service.EmergencyService
 	userService      *service.UserService
 }
+
+const emergencyTriggerMaxDuration = 45 * time.Second
 
 func NewEmergencyHandler(emergencyService *service.EmergencyService, userService *service.UserService) *EmergencyHandler {
 	return &EmergencyHandler{emergencyService: emergencyService, userService: userService}
@@ -56,7 +60,10 @@ func (h *EmergencyHandler) TriggerEmergency(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if err := h.emergencyService.TriggerEmergency(r.Context(), user.FirebaseUID, user.ID, req.Message, req.EmergencyType, req.NumberOfPeople, req.Location); err != nil {
+	triggerCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), emergencyTriggerMaxDuration)
+	defer cancel()
+
+	if err := h.emergencyService.TriggerEmergency(triggerCtx, user.FirebaseUID, user.ID, req.Message, req.EmergencyType, req.NumberOfPeople, req.Location); err != nil {
 		log.Error().Err(err).Str("user_id", user.ID).Msg("Failed to trigger emergency")
 		respondBadRequest(w, err.Error())
 		return

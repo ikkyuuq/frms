@@ -55,6 +55,7 @@ type ScopeSource = "global" | "authority" | "user" | "none";
 type StatusFilter = "all" | "active" | "inactive" | "maintenance";
 type SeverityFilter = "all" | "critical" | "danger" | "info";
 type TrendView = "water" | "temperature_humidity" | "pressure" | "combined";
+type RangePreset = "daily" | "monthly" | "custom";
 
 type TrendChartPoint = {
   timestamp: string;
@@ -71,13 +72,18 @@ type TrendChartPoint = {
 };
 
 const MAX_SLICE_SAMPLES = 1000;
-const DEFAULT_SLICE_SAMPLES = 300;
 
 const TREND_VIEW_OPTIONS = [
   { value: "water" as TrendView, label: "Water" },
   { value: "temperature_humidity" as TrendView, label: "Temp + Humidity" },
   { value: "pressure" as TrendView, label: "Pressure" },
   { value: "combined" as TrendView, label: "Combined" },
+];
+
+const RANGE_PRESET_OPTIONS = [
+  { value: "daily" as RangePreset, label: "Daily" },
+  { value: "monthly" as RangePreset, label: "Monthly" },
+  { value: "custom" as RangePreset, label: "Custom Range" },
 ];
 
 const TIME_SLICE_OPTIONS = [
@@ -167,6 +173,33 @@ function clampEndBySliceBoundary(
   const boundedEnd = Math.min(Math.max(endDate.getTime(), minEndTime), maxEndTime);
 
   return toDatetimeLocalValue(new Date(boundedEnd));
+}
+
+function getPresetRangeWindow(preset: Exclude<RangePreset, "custom">) {
+  const now = new Date();
+  const start = new Date(now);
+
+  const sliceMinutes = preset === "daily" ? 5 : 60;
+  if (preset === "daily") {
+    start.setHours(start.getHours() - 24);
+  } else {
+    start.setDate(start.getDate() - 30);
+  }
+
+  const sampleCount = Math.max(
+    1,
+    Math.min(
+      MAX_SLICE_SAMPLES,
+      Math.ceil((now.getTime() - start.getTime()) / (sliceMinutes * 60 * 1000)),
+    ),
+  );
+
+  return {
+    startLocal: toDatetimeLocalValue(start),
+    endLocal: toDatetimeLocalValue(now),
+    sliceMinutes,
+    sampleCount,
+  };
 }
 
 function normalizeTrendReadings(readings: DeviceReading[] | undefined): TrendChartPoint[] {
@@ -271,10 +304,8 @@ function isWithinRadius(
 
 export default function HomePage() {
   const { user } = useAuth();
-  const initialEndLocal = toDatetimeLocalValue(new Date());
-  const initialStartLocal = toDatetimeLocalValue(
-    new Date(Date.now() - DEFAULT_SLICE_SAMPLES * 5 * 60 * 1000),
-  );
+  const initialPresetWindowRef = useRef(getPresetRangeWindow("daily"));
+  const initialPresetWindow = initialPresetWindowRef.current;
   const isSuperAdmin = user?.role === "admin";
   const isAdminAuthority = user?.role === "responder_admin";
   const isAuthority = hasRole(user, "responder");
@@ -282,10 +313,17 @@ export default function HomePage() {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [focusDeviceId, setFocusDeviceId] = useState("");
   const [trendView, setTrendView] = useState<TrendView>("water");
-  const [timeSliceMinutes, setTimeSliceMinutes] = useState(5);
-  const [sliceSampleLimit, setSliceSampleLimit] = useState(DEFAULT_SLICE_SAMPLES);
-  const [rangeStartLocal, setRangeStartLocal] = useState(initialStartLocal);
-  const [rangeEndLocal, setRangeEndLocal] = useState(initialEndLocal);
+  const [rangePreset, setRangePreset] = useState<RangePreset>("daily");
+  const [timeSliceMinutes, setTimeSliceMinutes] = useState(
+    initialPresetWindow.sliceMinutes,
+  );
+  const [sliceSampleLimit, setSliceSampleLimit] = useState(
+    initialPresetWindow.sampleCount,
+  );
+  const [rangeStartLocal, setRangeStartLocal] = useState(
+    initialPresetWindow.startLocal,
+  );
+  const [rangeEndLocal, setRangeEndLocal] = useState(initialPresetWindow.endLocal);
   const prevWaterRef = useRef<Record<string, number>>({});
   const [waterDeltas, setWaterDeltas] = useState<Record<string, number>>({});
 
@@ -613,6 +651,9 @@ export default function HomePage() {
   }, [isRangeValid, trendView]);
 
   const onRangeStartChange = (value: string) => {
+    if (rangePreset !== "custom") {
+      setRangePreset("custom");
+    }
     setRangeStartLocal(value);
     setRangeEndLocal((currentEnd) =>
       clampEndBySliceBoundary(value, currentEnd, timeSliceMinutes, sliceSampleLimit),
@@ -620,6 +661,9 @@ export default function HomePage() {
   };
 
   const onRangeEndChange = (value: string) => {
+    if (rangePreset !== "custom") {
+      setRangePreset("custom");
+    }
     setRangeEndLocal(
       clampEndBySliceBoundary(
         rangeStartLocal,
@@ -634,6 +678,10 @@ export default function HomePage() {
     const parsed = Number(value);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
 
+    if (rangePreset !== "custom") {
+      setRangePreset("custom");
+    }
+
     setTimeSliceMinutes(parsed);
     setRangeEndLocal((currentEnd) =>
       clampEndBySliceBoundary(rangeStartLocal, currentEnd, parsed, sliceSampleLimit),
@@ -644,10 +692,32 @@ export default function HomePage() {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
 
+    if (rangePreset !== "custom") {
+      setRangePreset("custom");
+    }
+
     const bounded = Math.max(1, Math.min(MAX_SLICE_SAMPLES, Math.trunc(parsed)));
     setSliceSampleLimit(bounded);
     setRangeEndLocal((currentEnd) =>
       clampEndBySliceBoundary(rangeStartLocal, currentEnd, timeSliceMinutes, bounded),
+    );
+  };
+
+  const onRangePresetChange = (preset: RangePreset) => {
+    setRangePreset(preset);
+    if (preset === "custom") return;
+
+    const window = getPresetRangeWindow(preset);
+    setTimeSliceMinutes(window.sliceMinutes);
+    setSliceSampleLimit(window.sampleCount);
+    setRangeStartLocal(window.startLocal);
+    setRangeEndLocal(
+      clampEndBySliceBoundary(
+        window.startLocal,
+        window.endLocal,
+        window.sliceMinutes,
+        window.sampleCount,
+      ),
     );
   };
 
@@ -1056,7 +1126,15 @@ export default function HomePage() {
                   <Download className="h-3.5 w-3.5" /> Export CSV
                 </Button>
               </div>
-              <div className="mt-2 grid gap-2 lg:grid-cols-2">
+              <div className="mt-2 grid gap-2">
+                <SegmentedControl
+                  options={RANGE_PRESET_OPTIONS}
+                  value={rangePreset}
+                  onChange={onRangePresetChange}
+                  size="sm"
+                  className="w-fit"
+                />
+                <div className="grid gap-2 lg:grid-cols-2">
                 <Select
                   value={focusDeviceId}
                   onChange={(e) => setFocusDeviceId(e.target.value)}
@@ -1096,21 +1174,32 @@ export default function HomePage() {
                     aria-label="Slice sample limit"
                   />
                 </div>
-                <Input
-                  type="datetime-local"
-                  value={rangeStartLocal}
-                  onChange={(e) => onRangeStartChange(e.target.value)}
-                  className="h-8 text-xs"
-                  aria-label="Range start"
-                />
-                <Input
-                  type="datetime-local"
-                  value={rangeEndLocal}
-                  onChange={(e) => onRangeEndChange(e.target.value)}
-                  max={clampedEndLocal}
-                  className="h-8 text-xs"
-                  aria-label="Range end"
-                />
+                  {rangePreset === "custom" ? (
+                    <>
+                      <Input
+                        type="datetime-local"
+                        value={rangeStartLocal}
+                        onChange={(e) => onRangeStartChange(e.target.value)}
+                        className="h-8 text-xs"
+                        aria-label="Range start"
+                      />
+                      <Input
+                        type="datetime-local"
+                        value={rangeEndLocal}
+                        onChange={(e) => onRangeEndChange(e.target.value)}
+                        max={clampedEndLocal}
+                        className="h-8 text-xs"
+                        aria-label="Range end"
+                      />
+                    </>
+                  ) : (
+                    <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] text-gray-600 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300 lg:col-span-2">
+                      {rangePreset === "daily"
+                        ? "Daily preset: last 24 hours"
+                        : "Monthly preset: last 30 days"}
+                    </div>
+                  )}
+                </div>
               </div>
               <p className="mt-2 text-[11px] text-gray-500 dark:text-zinc-400">
                 Max boundary: {sliceSampleLimit} slices x {timeSliceMinutes} min.
